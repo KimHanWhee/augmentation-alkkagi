@@ -1,0 +1,43 @@
+# Unity (project lives in augmentation-alkkagi/)
+augmentation-alkkagi/[Ll]ibrary/
+augmentation-alkkagi/[Tt]emp/
+augmentation-alkkagi/[Oo]bj/
+augmentation-alkkagi/[Bb]uild/
+augmentation-alkkagi/[Bb]uilds/
+augmentation-alkkagi/[Ll]ogs/
+augmentation-alkkagi/[Uu]ser[Ss]ettings/
+augmentation-alkkagi/[Mm]emoryCaptures/
+augmentation-alkkagi/[Rr]ecordings/
+
+# IDE / generated
+*.csproj
+*.sln
+*.slnx
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+.vs/
+.vscode/
+.idea/
+
+# Unity crash/build artifacts
+sysinfo.txt
+*.apk
+*.aab
+*.unitypackage
+crashlytics-build.properties
+
+# Local tool state
+.bkit/
+.claude/settings.local.json
+
+# OS
+.DS_Store
+Thumbs.db
