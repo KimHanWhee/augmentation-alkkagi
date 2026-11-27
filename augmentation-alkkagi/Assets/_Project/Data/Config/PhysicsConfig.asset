@@ -14,14 +14,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: Alkkagi.Gameplay::Alkkagi.Gameplay.Config.PhysicsConfig
   _stoneRadius: 0.3
   _stoneMass: 1
-  _linearDamping: 1.5
+  _linearDamping: 2
   _angularDamping: 2
   _bounciness: 0.8
   _friction: 0.1
   _minDragDistance: 0.2
-  _maxDragDistance: 2.5
-  _maxImpulse: 10
-  _powerCurveExponent: 1.5
+  _maxDragDistance: 2
+  _maxImpulse: 18
+  _powerCurveExponent: 1.2
   _settleSpeedThreshold: 0.05
   _settleHoldSeconds: 0.25
   _maxSimulationSeconds: 10
