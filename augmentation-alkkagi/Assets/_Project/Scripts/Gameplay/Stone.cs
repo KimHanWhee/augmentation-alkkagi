@@ -1,0 +1,103 @@
+using System.Collections;
+using Alkkagi.Core;
+using Alkkagi.Gameplay.Config;
+using UnityEngine;
+
+namespace Alkkagi.Gameplay
+{
+    [RequireComponent(typeof(Rigidbody2D), typeof(CircleCollider2D), typeof(SpriteRenderer))]
+    public sealed class Stone : MonoBehaviour
+    {
+        private Rigidbody2D _body;
+        private CircleCollider2D _collider;
+        private SpriteRenderer _renderer;
+
+        public int Id { get; private set; }
+        public int Owner { get; private set; }
+        public bool IsOut { get; private set; }
+        public Vector2 Position => _body.position;
+        public float Speed => _body.linearVelocity.magnitude;
+
+        private void Awake()
+        {
+            _body = GetComponent<Rigidbody2D>();
+            _collider = GetComponent<CircleCollider2D>();
+            _renderer = GetComponent<SpriteRenderer>();
+        }
+
+        public void Init(int id, int owner, Color color, PhysicsConfig config, PhysicsMaterial2D material)
+        {
+            Id = id;
+            Owner = owner;
+            name = $"Stone_{id}_P{owner}";
+
+            _renderer.sprite = PlaceholderSprites.Circle;
+            _renderer.color = color;
+            transform.localScale = Vector3.one * (config.StoneRadius * 2f);
+            // Sprite is 1 unit across, so a 0.5 radius matches it at any scale.
+            _collider.radius = 0.5f;
+
+            _body.gravityScale = 0f;
+            _body.mass = config.StoneMass;
+            _body.linearDamping = config.LinearDamping;
+            _body.angularDamping = config.AngularDamping;
+            // Hard shots move several radii per step; discrete detection would let stones pass through each other.
+            _body.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
+            _body.interpolation = RigidbodyInterpolation2D.Interpolate;
+            _body.sharedMaterial = material;
+        }
+
+        public void ApplyShot(in Shot shot)
+        {
+            _body.AddForce(shot.Direction.ToUnity() * shot.Impulse, ForceMode2D.Impulse);
+        }
+
+        public void Stop()
+        {
+            _body.linearVelocity = Vector2.zero;
+            _body.angularVelocity = 0f;
+        }
+
+        public void Fall(float duration)
+        {
+            IsOut = true;
+            // Keep sliding outward while falling, but stop hitting stones still on the board.
+            _collider.enabled = false;
+            StartCoroutine(FallRoutine(duration));
+        }
+
+        private IEnumerator FallRoutine(float duration)
+        {
+            Vector3 startScale = transform.localScale;
+            Color startColor = _renderer.color;
+            for (float t = 0f; t < duration; t += Time.deltaTime)
+            {
+                float k = 1f - t / duration;
+                transform.localScale = startScale * k;
+                _renderer.color = new Color(startColor.r, startColor.g, startColor.b, startColor.a * k);
+                yield return null;
+            }
+            gameObject.SetActive(false);
+        }
+
+        private void OnCollisionEnter2D(Collision2D collision)
+        {
+            if (!collision.gameObject.TryGetComponent(out Stone other)) return;
+            // Both stones get this callback; only one reports so effects fire once per hit.
+            if (Id < other.Id) return;
+
+            float impulse = 0f;
+            Vector2 point = Vector2.zero;
+            int count = collision.contactCount;
+            for (int i = 0; i < count; i++)
+            {
+                var contact = collision.GetContact(i);
+                impulse += contact.normalImpulse;
+                point += contact.point;
+            }
+            if (count > 0) point /= count;
+
+            GameEvents.RaiseCollision(new CollisionInfo(point, impulse, collision.relativeVelocity.magnitude));
+        }
+    }
+}

@@ -6,12 +6,30 @@ namespace Alkkagi.Gameplay.Config
     [CreateAssetMenu(menuName = "Alkkagi/Game Config", fileName = "GameConfig")]
     public sealed class GameConfig : ScriptableObject
     {
+        [Header("Board")]
         [Tooltip("Half the side length of the square board, in Unity units.")]
         [SerializeField, Min(0.5f)] private float _boardHalfSize = 4f;
         [SerializeField, Min(1)] private int _stonesPerPlayer = 5;
 
+        [Header("Spawn layout")]
+        [Tooltip("Distance from the board center to each player's starting row.")]
+        [SerializeField, Min(0f)] private float _spawnRowOffset = 2.5f;
+        [Tooltip("Horizontal distance between stones in a row.")]
+        [SerializeField, Min(0f)] private float _spawnSpacing = 1.2f;
+        [SerializeField] private Color[] _playerColors = { new Color(0.95f, 0.95f, 0.92f), new Color(0.15f, 0.15f, 0.18f) };
+
+        [Header("View")]
+        [Tooltip("Extra space around the board in the camera view, in Unity units.")]
+        [SerializeField, Min(0f)] private float _cameraPadding = 1f;
+
         public float BoardHalfSize => _boardHalfSize;
         public int StonesPerPlayer => _stonesPerPlayer;
+        public float SpawnRowOffset => _spawnRowOffset;
+        public float SpawnSpacing => _spawnSpacing;
+        public int PlayerCount => _playerColors.Length;
+        public float CameraPadding => _cameraPadding;
+
+        public Color GetPlayerColor(int player) => _playerColors[player];
 
         public BoardRules CreateBoardRules() => new BoardRules(_boardHalfSize);
     }

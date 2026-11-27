@@ -1,0 +1,19 @@
+{
+    "name": "Alkkagi.Editor",
+    "rootNamespace": "Alkkagi.Editor",
+    "references": [
+        "Alkkagi.Core",
+        "Alkkagi.Gameplay"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
