@@ -1,0 +1,44 @@
+using System;
+using Alkkagi.Core;
+using UnityEngine;
+
+namespace Alkkagi.Gameplay
+{
+    public readonly struct CollisionInfo
+    {
+        public Vector2 Point { get; }
+        /// <summary>Sum of contact normal impulses. Use for effect strength.</summary>
+        public float Impulse { get; }
+        public float RelativeSpeed { get; }
+
+        public CollisionInfo(Vector2 point, float impulse, float relativeSpeed)
+        {
+            Point = point;
+            Impulse = impulse;
+            RelativeSpeed = relativeSpeed;
+        }
+    }
+
+    public static class GameEvents
+    {
+        public static event Action<Stone, Shot> OnShoot;
+        public static event Action<CollisionInfo> OnCollision;
+        public static event Action<Stone> OnStoneOut;
+        public static event Action<SettleState> OnSettled;
+
+        public static void RaiseShoot(Stone stone, Shot shot) => OnShoot?.Invoke(stone, shot);
+        public static void RaiseCollision(CollisionInfo info) => OnCollision?.Invoke(info);
+        public static void RaiseStoneOut(Stone stone) => OnStoneOut?.Invoke(stone);
+        public static void RaiseSettled(SettleState state) => OnSettled?.Invoke(state);
+
+        // Static events survive play sessions when domain reload is disabled; clear stale subscribers.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetSubscribers()
+        {
+            OnShoot = null;
+            OnCollision = null;
+            OnStoneOut = null;
+            OnSettled = null;
+        }
+    }
+}

@@ -36,6 +36,7 @@ crashlytics-build.properties
 
 # Local tool state
 .bkit/
+.serena/
 .claude/settings.local.json
 
 # OS

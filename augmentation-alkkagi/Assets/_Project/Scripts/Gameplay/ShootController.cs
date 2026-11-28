@@ -1,0 +1,128 @@
+using Alkkagi.Core;
+using Alkkagi.Gameplay.Config;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Alkkagi.Gameplay
+{
+    /// <summary>Slingshot input: press a stone, pull away from the target, release to shoot.</summary>
+    public sealed class ShootController : MonoBehaviour
+    {
+        [SerializeField] private Camera _camera;
+        [SerializeField] private Board _board;
+        [SerializeField] private PhysicsConfig _physicsConfig;
+        [SerializeField] private LineRenderer _pullLine;
+        [SerializeField] private LineRenderer _aimLine;
+
+        [Header("Aim visuals")]
+        [Tooltip("Aim line length at full power, in Unity units.")]
+        [SerializeField, Min(0f)] private float _aimLineMaxLength = 3f;
+        [SerializeField] private Color _weakColor = new Color(1f, 1f, 1f, 0.9f);
+        [SerializeField] private Color _strongColor = new Color(1f, 0.25f, 0.2f, 1f);
+        [SerializeField] private Color _cancelColor = new Color(1f, 1f, 1f, 0.25f);
+
+        private Stone _selected;
+        private ShotSettings _shotSettings;
+
+        private void Awake()
+        {
+            HideLines();
+        }
+
+        private void Update()
+        {
+            var pointer = Pointer.current;
+            if (pointer == null) return;
+
+            Vector2 world = _camera.ScreenToWorldPoint(pointer.position.ReadValue());
+
+            if (_selected == null)
+            {
+                if (pointer.press.wasPressedThisFrame && !_board.IsSimulating) TrySelect(world);
+                return;
+            }
+
+            if (_selected.IsOut || CancelPressed())
+            {
+                EndAim();
+                return;
+            }
+
+            Vector2 pull = world - _selected.Position;
+            var shot = ShotCalculator.FromPull(pull.ToNumerics(), _shotSettings);
+
+            if (pointer.press.wasReleasedThisFrame)
+            {
+                if (shot.IsValid)
+                {
+                    _selected.ApplyShot(shot);
+                    GameEvents.RaiseShoot(_selected, shot);
+                }
+                EndAim();
+                return;
+            }
+
+            DrawLines(world, shot);
+        }
+
+        private void TrySelect(Vector2 world)
+        {
+            var hit = Physics2D.OverlapPoint(world);
+            if (hit == null || !hit.TryGetComponent(out Stone stone) || stone.IsOut) return;
+
+            _selected = stone;
+            // Read per aim so values edited in play mode apply on the next shot.
+            _shotSettings = _physicsConfig.ToShotSettings();
+        }
+
+        private static bool CancelPressed()
+        {
+            var keyboard = Keyboard.current;
+            var mouse = Mouse.current;
+            return (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
+                || (mouse != null && mouse.rightButton.wasPressedThisFrame);
+        }
+
+        private void DrawLines(Vector2 pointerWorld, in Shot shot)
+        {
+            Vector2 origin = _selected.Position;
+
+            _pullLine.enabled = true;
+            _pullLine.SetPosition(0, origin);
+            _pullLine.SetPosition(1, pointerWorld);
+
+            if (!shot.IsValid)
+            {
+                SetLineColor(_pullLine, _cancelColor);
+                _aimLine.enabled = false;
+                return;
+            }
+
+            Color color = Color.Lerp(_weakColor, _strongColor, shot.Power01);
+            SetLineColor(_pullLine, color);
+
+            _aimLine.enabled = true;
+            SetLineColor(_aimLine, color);
+            _aimLine.SetPosition(0, origin);
+            _aimLine.SetPosition(1, origin + shot.Direction.ToUnity() * (_aimLineMaxLength * shot.Power01));
+        }
+
+        private static void SetLineColor(LineRenderer line, Color color)
+        {
+            line.startColor = color;
+            line.endColor = color;
+        }
+
+        private void EndAim()
+        {
+            _selected = null;
+            HideLines();
+        }
+
+        private void HideLines()
+        {
+            _pullLine.enabled = false;
+            _aimLine.enabled = false;
+        }
+    }
+}
