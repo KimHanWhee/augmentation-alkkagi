@@ -22,12 +22,16 @@ namespace Alkkagi.Gameplay.Config
         [Tooltip("Extra space around the board in the camera view, in Unity units.")]
         [SerializeField, Min(0f)] private float _cameraPadding = 1f;
 
+        [Header("Feel")]
+        [SerializeField] private FeelSettings _feel = new FeelSettings();
+
         public float BoardHalfSize => _boardHalfSize;
         public int StonesPerPlayer => _stonesPerPlayer;
         public float SpawnRowOffset => _spawnRowOffset;
         public float SpawnSpacing => _spawnSpacing;
         public int PlayerCount => _playerColors.Length;
         public float CameraPadding => _cameraPadding;
+        public FeelSettings Feel => _feel;
 
         public Color GetPlayerColor(int player) => _playerColors[player];
 

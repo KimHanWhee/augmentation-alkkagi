@@ -1,5 +1,6 @@
 using Alkkagi.Gameplay;
 using Alkkagi.Gameplay.Config;
+using Alkkagi.Gameplay.Feel;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -19,7 +20,7 @@ namespace Alkkagi.Editor
         private const string LineMaterialPath = MaterialsFolder + "/Line.mat";
         private const string LineShaderName = "Universal Render Pipeline/2D/Sprite-Unlit-Default";
 
-        private static readonly string[] GeneratedRoots = { "Board", "ShootController", "SandboxDebug" };
+        private static readonly string[] GeneratedRoots = { "Board", "ShootController", "SandboxDebug", "Feedback" };
 
         private const int SurfaceSortingOrder = -10;
         private const int LineSortingOrder = 10;
@@ -60,6 +61,7 @@ namespace Alkkagi.Editor
             var board = CreateBoard(gameConfig, physicsConfig);
             CreateShootController(camera, board, physicsConfig, lineMaterial);
             CreateDebug(board);
+            CreateFeedback(camera, gameConfig);
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
@@ -121,6 +123,23 @@ namespace Alkkagi.Editor
             var debug = go.AddComponent<SandboxDebug>();
             var so = new SerializedObject(debug);
             so.FindProperty("_board").objectReferenceValue = board;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void CreateFeedback(Camera camera, GameConfig gameConfig)
+        {
+            if (!camera.TryGetComponent(out CameraShake shake)) shake = camera.gameObject.AddComponent<CameraShake>();
+
+            var go = new GameObject("Feedback");
+            var hitStop = go.AddComponent<HitStop>();
+            var sound = go.AddComponent<ImpactSound>();
+            var feedback = go.AddComponent<ImpactFeedback>();
+
+            var so = new SerializedObject(feedback);
+            so.FindProperty("_gameConfig").objectReferenceValue = gameConfig;
+            so.FindProperty("_cameraShake").objectReferenceValue = shake;
+            so.FindProperty("_hitStop").objectReferenceValue = hitStop;
+            so.FindProperty("_impactSound").objectReferenceValue = sound;
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
