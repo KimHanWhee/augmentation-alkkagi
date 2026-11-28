@@ -3,6 +3,9 @@
     "rootNamespace": "Alkkagi.Tests.EditMode",
     "references": [
         "Alkkagi.Core",
+        "Alkkagi.Net.Abstractions",
+        "Alkkagi.Net.Authority",
+        "Alkkagi.Net.Local",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],
