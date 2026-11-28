@@ -66,4 +66,4 @@ Assets/
 - M4 전까지 네트워크 구현체(WebSocket/UGS) 코드는 작성하지 않는다. `IGameNetwork`와 `LocalHotseatNetwork`만.
 
 ## 현재 마일스톤
-M1 — 손맛 (docs/GDD.md §8 참고)
+M2 — 룰 (docs/GDD.md §8 참고). M1(손맛) 완료: `Sandbox` 씬은 조작감 튜닝용으로 유지.
