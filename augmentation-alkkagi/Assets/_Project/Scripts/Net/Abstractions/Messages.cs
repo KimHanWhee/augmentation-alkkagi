@@ -8,10 +8,17 @@ namespace Alkkagi.Net
     public static class MessageTypes
     {
         public const string Ready = "READY";
+        public const string PickAugment = "PICK_AUGMENT";
+        public const string RerollAugment = "REROLL_AUGMENT";
         public const string Shoot = "SHOOT";
         public const string TurnCommit = "TURN_COMMIT";
+        public const string UseAugment = "USE_AUGMENT";
 
         public const string RoomState = "ROOM_STATE";
+        public const string AugmentOffer = "AUGMENT_OFFER";
+        public const string AugmentPicked = "AUGMENT_PICKED";
+        public const string AugmentUsed = "AUGMENT_USED";
+        public const string AugmentRejected = "AUGMENT_REJECTED";
         public const string RoundStart = "ROUND_START";
         public const string TurnStart = "TURN_START";
         public const string TurnResult = "TURN_RESULT";
@@ -27,6 +34,10 @@ namespace Alkkagi.Net
         public const string WrongPhase = "WRONG_PHASE";
         public const string NotYourTurn = "NOT_YOUR_TURN";
         public const string InvalidStone = "INVALID_STONE";
+        public const string InvalidAugment = "INVALID_AUGMENT";
+        public const string NoCharges = "NO_CHARGES";
+        public const string InvalidTarget = "INVALID_TARGET";
+        public const string NoRerolls = "NO_REROLLS";
     }
 
     [Serializable]
@@ -56,6 +67,23 @@ namespace Alkkagi.Net
         public float vx;
         public float vy;
         public float radius;
+        public List<StoneEffectDto> effects = new List<StoneEffectDto>();
+    }
+
+    [Serializable]
+    public sealed class StoneEffectDto
+    {
+        public string id;
+        /// <summary>Last turn the effect is active; removed when that turn ends.</summary>
+        public int untilTurn;
+    }
+
+    /// <summary>A round-limited passive that fired during the shot (reported by the shooter).</summary>
+    [Serializable]
+    public sealed class ChargeUseDto
+    {
+        public string playerId;
+        public string augmentId;
     }
 
     [Serializable]
@@ -85,11 +113,80 @@ namespace Alkkagi.Net
     {
         public List<StoneDto> stones = new List<StoneDto>();
         public List<int> outStoneIds = new List<int>();
+        public List<ChargeUseDto> chargeUses = new List<ChargeUseDto>();
 
         public TurnCommitMsg() : base(MessageTypes.TurnCommit) { }
     }
 
+    [Serializable]
+    public sealed class PickAugmentMsg : NetMessage
+    {
+        public string augmentId;
+
+        public PickAugmentMsg() : base(MessageTypes.PickAugment) { }
+    }
+
+    [Serializable]
+    public sealed class RerollAugmentMsg : NetMessage
+    {
+        public RerollAugmentMsg() : base(MessageTypes.RerollAugment) { }
+    }
+
+    [Serializable]
+    public sealed class UseAugmentMsg : NetMessage
+    {
+        public string augmentId;
+        /// <summary>Required only for augments that need a target.</summary>
+        public int? targetStoneId;
+
+        public UseAugmentMsg() : base(MessageTypes.UseAugment) { }
+    }
+
     // ---- Authority -> client ----
+
+    /// <summary>Sent only to the player it belongs to.</summary>
+    [Serializable]
+    public sealed class AugmentOfferMsg : AuthorityMessage
+    {
+        public string playerId;
+        public List<string> options = new List<string>();
+        public bool canReroll;
+        /// <summary>Milliseconds left to pick, or 0 for no limit (same device / bot).</summary>
+        public int deadlineMs;
+
+        public AugmentOfferMsg() : base(MessageTypes.AugmentOffer) { }
+    }
+
+    [Serializable]
+    public sealed class AugmentPickedMsg : AuthorityMessage
+    {
+        public string playerId;
+        public string augmentId;
+
+        public AugmentPickedMsg() : base(MessageTypes.AugmentPicked) { }
+    }
+
+    [Serializable]
+    public sealed class AugmentUsedMsg : AuthorityMessage
+    {
+        public string playerId;
+        public string augmentId;
+        public int? targetStoneId;
+        public int chargesLeft;
+
+        public AugmentUsedMsg() : base(MessageTypes.AugmentUsed) { }
+    }
+
+    /// <summary>Sent only to the player whose USE_AUGMENT was refused.</summary>
+    [Serializable]
+    public sealed class AugmentRejectedMsg : AuthorityMessage
+    {
+        public string augmentId;
+        /// <summary>One of ErrorCodes.</summary>
+        public string reason;
+
+        public AugmentRejectedMsg() : base(MessageTypes.AugmentRejected) { }
+    }
 
     [Serializable]
     public sealed class RoomStateMsg : AuthorityMessage
@@ -105,7 +202,7 @@ namespace Alkkagi.Net
     {
         public int round;
         public List<StoneDto> stones = new List<StoneDto>();
-        /// <summary>Active augment charges per player. Empty until augments land in M3.</summary>
+        /// <summary>Remaining charges of round-limited augments, per player id then augment id.</summary>
         public Dictionary<string, Dictionary<string, int>> charges = new Dictionary<string, Dictionary<string, int>>();
 
         public RoundStartMsg() : base(MessageTypes.RoundStart) { }
@@ -125,6 +222,8 @@ namespace Alkkagi.Net
     {
         public List<StoneDto> stones = new List<StoneDto>();
         public List<int> outStoneIds = new List<int>();
+        /// <summary>Remaining charges after this turn (passives such as cushion may have fired).</summary>
+        public Dictionary<string, Dictionary<string, int>> charges = new Dictionary<string, Dictionary<string, int>>();
 
         public TurnResultMsg() : base(MessageTypes.TurnResult) { }
     }

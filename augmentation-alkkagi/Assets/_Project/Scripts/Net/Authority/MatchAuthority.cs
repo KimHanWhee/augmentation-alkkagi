@@ -3,12 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Alkkagi.Core;
+using Alkkagi.Core.Augments;
 
 namespace Alkkagi.Net.Authority
 {
     /// <summary>
     /// Authority side of docs/NETWORK.md: validates client requests against MatchState and
-    /// publishes confirmed state. Transport-free so any host (hotseat, UGS host) can embed it.
+    /// publishes confirmed state. Transport-free so any host (same device, UGS host) can embed it.
     /// </summary>
     public sealed class MatchAuthority
     {
@@ -28,9 +29,9 @@ namespace Alkkagi.Net.Authority
 
         public MatchPhase Phase => _state.Phase;
 
-        public MatchAuthority(MatchSettings settings)
+        public MatchAuthority(MatchSettings settings, AugmentSetup augments = null)
         {
-            _state = new MatchState(settings);
+            _state = new MatchState(settings, augments);
         }
 
         public void Join(string playerId, string nickname)
@@ -60,7 +61,7 @@ namespace Alkkagi.Net.Authority
                 return;
             }
             // A stale ready flag set mid-round would skip the other player's confirmation at round end.
-            if (_state.Phase == MatchPhase.Aim || _state.Phase == MatchPhase.Simulating)
+            if (_state.Phase != MatchPhase.Lobby && _state.Phase != MatchPhase.RoundEnd && _state.Phase != MatchPhase.MatchEnd)
             {
                 SendError(playerId, ErrorCodes.WrongPhase, $"Not allowed during {_state.Phase}.");
                 return;
@@ -71,20 +72,44 @@ namespace Alkkagi.Net.Authority
 
             if (_players.Count < _state.Settings.PlayerCount || _players.Any(p => !p.Ready)) return;
 
-            switch (_state.Phase)
+            ClearReady();
+            if (_state.Phase == MatchPhase.RoundEnd) _state.StartNextRound();
+            else _state.StartMatch();
+            AnnounceRoundOrSelection();
+        }
+
+        public void PickAugment(string playerId, PickAugmentMsg msg)
+        {
+            int index = IndexOf(playerId);
+            if (index < 0)
             {
-                case MatchPhase.Lobby:
-                case MatchPhase.MatchEnd:
-                    ClearReady();
-                    _state.StartMatch();
-                    BroadcastRoundStart();
-                    break;
-                case MatchPhase.RoundEnd:
-                    ClearReady();
-                    _state.StartNextRound();
-                    BroadcastRoundStart();
-                    break;
+                SendError(playerId, ErrorCodes.UnknownPlayer, "Join the room first.");
+                return;
             }
+
+            var result = _state.PickAugment(index, msg.augmentId);
+            if (result != CommandResult.Ok)
+            {
+                SendRejection(playerId, result);
+                return;
+            }
+
+            Broadcast(new AugmentPickedMsg { playerId = playerId, augmentId = msg.augmentId });
+            if (_state.Phase == MatchPhase.Aim) BroadcastRoundStart();
+        }
+
+        public void RerollAugment(string playerId)
+        {
+            int index = IndexOf(playerId);
+            if (index < 0)
+            {
+                SendError(playerId, ErrorCodes.UnknownPlayer, "Join the room first.");
+                return;
+            }
+
+            var result = _state.RerollAugment(index);
+            if (result != CommandResult.Ok) SendRejection(playerId, result);
+            else SendOffer(index);
         }
 
         public void Shoot(string playerId, ShootMsg msg)
@@ -100,6 +125,32 @@ namespace Alkkagi.Net.Authority
             if (result != CommandResult.Ok) SendRejection(playerId, result);
         }
 
+        public void UseAugment(string playerId, UseAugmentMsg msg)
+        {
+            int index = IndexOf(playerId);
+            if (index < 0)
+            {
+                SendError(playerId, ErrorCodes.UnknownPlayer, "Join the room first.");
+                return;
+            }
+
+            var result = _state.UseAugment(index, msg.augmentId, msg.targetStoneId);
+            if (result != CommandResult.Ok)
+            {
+                // NETWORK.md: refused augment use goes back to the requester only, as AUGMENT_REJECTED.
+                Send(playerId, new AugmentRejectedMsg { augmentId = msg.augmentId, reason = ToErrorCode(result) });
+                return;
+            }
+
+            Broadcast(new AugmentUsedMsg
+            {
+                playerId = playerId,
+                augmentId = msg.augmentId,
+                targetStoneId = msg.targetStoneId,
+                chargesLeft = _state.GetLoadout(index).Find(msg.augmentId).ChargesLeft,
+            });
+        }
+
         public void TurnCommit(string playerId, TurnCommitMsg msg)
         {
             int index = IndexOf(playerId);
@@ -110,7 +161,19 @@ namespace Alkkagi.Net.Authority
             }
 
             var stones = msg.stones.Select(FromDto).ToList();
-            var result = _state.CommitTurn(index, stones, msg.outStoneIds, out var outcome);
+            var chargeUses = new List<ChargeUse>(msg.chargeUses.Count);
+            foreach (var use in msg.chargeUses)
+            {
+                int owner = IndexOf(use.playerId);
+                if (owner < 0)
+                {
+                    SendRejection(playerId, CommandResult.InvalidAugment);
+                    return;
+                }
+                chargeUses.Add(new ChargeUse(owner, use.augmentId));
+            }
+
+            var result = _state.CommitTurn(index, stones, msg.outStoneIds, chargeUses, out var outcome);
             if (result != CommandResult.Ok)
             {
                 SendRejection(playerId, result);
@@ -120,6 +183,7 @@ namespace Alkkagi.Net.Authority
             var turnResult = new TurnResultMsg();
             turnResult.stones.AddRange(_state.Stones.Select(ToDto));
             turnResult.outStoneIds.AddRange(msg.outStoneIds);
+            FillCharges(turnResult.charges);
             Broadcast(turnResult);
 
             switch (outcome)
@@ -140,6 +204,33 @@ namespace Alkkagi.Net.Authority
             }
         }
 
+        private void AnnounceRoundOrSelection()
+        {
+            if (_state.Phase != MatchPhase.AugmentSelect)
+            {
+                BroadcastRoundStart();
+                return;
+            }
+            for (int i = 0; i < _players.Count; i++)
+            {
+                if (!_state.GetOffer(i).IsDone) SendOffer(i);
+            }
+        }
+
+        private void SendOffer(int index)
+        {
+            var offer = _state.GetOffer(index);
+            var msg = new AugmentOfferMsg
+            {
+                playerId = _players[index].Id,
+                canReroll = offer.RerollsLeft > 0,
+                // Same device and bot play have no pick timer; online (M4) sets one.
+                deadlineMs = 0,
+            };
+            msg.options.AddRange(offer.Options);
+            Send(_players[index].Id, msg);
+        }
+
         private void BroadcastRoomState()
         {
             var msg = new RoomStateMsg { hostId = _players.Count > 0 ? _players[0].Id : null };
@@ -151,6 +242,7 @@ namespace Alkkagi.Net.Authority
         {
             var msg = new RoundStartMsg { round = _state.Round };
             msg.stones.AddRange(_state.Stones.Select(ToDto));
+            FillCharges(msg.charges);
             Broadcast(msg);
             BroadcastTurnStart();
         }
@@ -175,19 +267,51 @@ namespace Alkkagi.Net.Authority
             for (int i = 0; i < _players.Count; i++) score[_players[i].Id] = _state.Scores[i];
         }
 
+        private void FillCharges(Dictionary<string, Dictionary<string, int>> charges)
+        {
+            for (int i = 0; i < _players.Count; i++)
+            {
+                var perAugment = new Dictionary<string, int>();
+                foreach (var item in _state.GetLoadout(i).Items)
+                {
+                    if (item.TracksCharges) perAugment[item.Def.Id] = item.ChargesLeft;
+                }
+                charges[_players[i].Id] = perAugment;
+            }
+        }
+
         private void SendRejection(string playerId, CommandResult result)
+        {
+            SendError(playerId, ToErrorCode(result), Describe(result));
+        }
+
+        private string Describe(CommandResult result)
         {
             switch (result)
             {
-                case CommandResult.WrongPhase:
-                    SendError(playerId, ErrorCodes.WrongPhase, $"Not allowed during {_state.Phase}.");
-                    break;
-                case CommandResult.NotYourTurn:
-                    SendError(playerId, ErrorCodes.NotYourTurn, "It is not your turn.");
-                    break;
-                case CommandResult.InvalidStone:
-                    SendError(playerId, ErrorCodes.InvalidStone, "Unknown, dead, or foreign stone.");
-                    break;
+                case CommandResult.WrongPhase: return $"Not allowed during {_state.Phase}.";
+                case CommandResult.NotYourTurn: return "It is not your turn.";
+                case CommandResult.InvalidStone: return "Unknown, dead, frozen, or foreign stone.";
+                case CommandResult.InvalidAugment: return "Augment not offered, not owned, or wrong kind.";
+                case CommandResult.NoCharges: return "No charges left this round.";
+                case CommandResult.InvalidTarget: return "Missing or invalid target stone.";
+                case CommandResult.NoRerolls: return "No rerolls left.";
+                default: return result.ToString();
+            }
+        }
+
+        private static string ToErrorCode(CommandResult result)
+        {
+            switch (result)
+            {
+                case CommandResult.WrongPhase: return ErrorCodes.WrongPhase;
+                case CommandResult.NotYourTurn: return ErrorCodes.NotYourTurn;
+                case CommandResult.InvalidStone: return ErrorCodes.InvalidStone;
+                case CommandResult.InvalidAugment: return ErrorCodes.InvalidAugment;
+                case CommandResult.NoCharges: return ErrorCodes.NoCharges;
+                case CommandResult.InvalidTarget: return ErrorCodes.InvalidTarget;
+                case CommandResult.NoRerolls: return ErrorCodes.NoRerolls;
+                default: throw new ArgumentOutOfRangeException(nameof(result), result, "Not an error.");
             }
         }
 
@@ -213,18 +337,23 @@ namespace Alkkagi.Net.Authority
 
         private int IndexOf(string playerId) => _players.FindIndex(p => p.Id == playerId);
 
-        private StoneDto ToDto(StoneData s) => new StoneDto
+        private StoneDto ToDto(StoneData s)
         {
-            id = s.Id,
-            owner = _players[s.Owner].Id,
-            x = s.Position.X,
-            y = s.Position.Y,
-            vx = s.Velocity.X,
-            vy = s.Velocity.Y,
-            radius = s.Radius,
-        };
+            var dto = new StoneDto
+            {
+                id = s.Id,
+                owner = _players[s.Owner].Id,
+                x = s.Position.X,
+                y = s.Position.Y,
+                vx = s.Velocity.X,
+                vy = s.Velocity.Y,
+                radius = s.Radius,
+            };
+            foreach (var effect in s.Effects) dto.effects.Add(new StoneEffectDto { id = effect.Id, untilTurn = effect.UntilTurn });
+            return dto;
+        }
 
-        // Owner and radius from clients are ignored by MatchState; only id and motion matter.
+        // Owner, radius, and effects from clients are ignored by MatchState; only id and motion matter.
         private static StoneData FromDto(StoneDto d) =>
             new StoneData(d.id, MatchState.NoPlayer, new Vector2(d.x, d.y), new Vector2(d.vx, d.vy), d.radius);
     }

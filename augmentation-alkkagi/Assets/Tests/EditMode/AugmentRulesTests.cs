@@ -12,19 +12,11 @@ namespace Alkkagi.Tests.EditMode
     {
         // 2 stones each: P0 owns 0,1; P1 owns 2,3. First to 2 rounds.
         private static readonly MatchSettings Settings = new MatchSettings(2, 2, 2.5f, 1.2f, 0.3f);
-        private static readonly AugmentRules Rules = new AugmentRules(3, 4, 1, 2);
+        private static readonly AugmentRules Rules = TestAugments.Rules;
         private static readonly StoneData[] NoMoves = Array.Empty<StoneData>();
         private static readonly int[] NoOuts = Array.Empty<int>();
 
-        private static AugmentCatalog Catalog() => new AugmentCatalog(new[]
-        {
-            new AugmentDef("heavy", AugmentKind.Passive),
-            new AugmentDef("power_up", AugmentKind.Passive),
-            new AugmentDef("knockback", AugmentKind.Passive),
-            new AugmentDef("cushion", AugmentKind.Passive, chargesPerRound: 1),
-            new AugmentDef("freeze", AugmentKind.Active, AugmentWindow.Aim, 1, AugmentTarget.OpponentStone, StoneEffects.Frozen, 2),
-            new AugmentDef("brake", AugmentKind.Active, AugmentWindow.Simulating, 2),
-        });
+        private static AugmentCatalog Catalog() => TestAugments.Catalog();
 
         private static MatchState NewState(int seed = 7, AugmentCatalog catalog = null) =>
             new MatchState(Settings, new AugmentSetup(catalog ?? Catalog(), Rules, new Random(seed)));
