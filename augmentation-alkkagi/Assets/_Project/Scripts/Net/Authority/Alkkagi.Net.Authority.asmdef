@@ -1,0 +1,14 @@
+{
+    "name": "Alkkagi.Net.Authority",
+    "rootNamespace": "Alkkagi.Net.Authority",
+    "references": ["Alkkagi.Core", "Alkkagi.Net.Abstractions"],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

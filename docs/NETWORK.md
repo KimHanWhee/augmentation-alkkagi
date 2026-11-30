@@ -15,7 +15,7 @@
 | type | 언제 | 필드 |
 |---|---|---|
 | `JOIN_ROOM` | 입장 | `roomCode`, `nickname` |
-| `READY` | 로비 준비 | - |
+| `READY` | 로비 시작 / 라운드 사이 진행 / 재대결. 전원이 보내면 진행. 턴 진행 중(`Aim`, `Simulating`)에는 `WRONG_PHASE`로 거절 | - |
 | `PICK_AUGMENT` | 증강 선택 | `augmentId` |
 | `REROLL_AUGMENT` | 리롤 (패배자 1회) | - |
 | `SHOOT` | 발사 (슈터) | `stoneId`, `dirX`, `dirY`, `power` |
@@ -36,7 +36,7 @@
 | `AUGMENT_USED` | 액티브 사용 승인 | `playerId`, `augmentId`, `targetStoneId?`, `chargesLeft` |
 | `AUGMENT_REJECTED` | 액티브 사용 거절 | `augmentId`, `reason` |
 | `TURN_RESULT` | 턴 확정 (정답 상태) | `stones[]`, `outStoneIds[]` |
-| `ROUND_END` | 라운드 종료 | `winnerId`, `score{}` |
+| `ROUND_END` | 라운드 종료 | `winnerId` (무승부면 `null`), `score{}` |
 | `MATCH_END` | 매치 종료 | `winnerId`, `score{}` |
 | `ERROR` | 잘못된 요청 | `code`, `message` |
 
@@ -47,7 +47,24 @@
 
 // charges: 플레이어별 액티브 남은 횟수
 { "p1": { "freeze": 1, "brake": 2 }, "p2": { "double_shot": 1 } }
+
+// player (ROOM_STATE.players[])
+{ "playerId": "p1", "nickname": "A", "ready": false }
 ```
+- `SHOOT.power`: 0~1로 정규화한 세기. 물리 튜닝 값(최대 충격량 등)과 무관
+- `ROOM_STATE.hostId`: 먼저 입장한 플레이어
+- `TODO(M4)`: 온라인 클라이언트가 자기 `playerId`를 알 방법이 없다. `ROOM_STATE`에 수신자 기준 `selfId`를 넣는 안을 M4에서 확정
+
+## 에러 코드 (`ERROR.code`)
+| code | 의미 |
+|---|---|
+| `UNKNOWN_PLAYER` | 입장하지 않은 플레이어의 요청 |
+| `ROOM_FULL` | 방 인원 초과 |
+| `WRONG_PHASE` | 지금 단계에서 허용되지 않는 요청 |
+| `NOT_YOUR_TURN` | 현재 턴 플레이어가 아님 |
+| `INVALID_STONE` | 없거나, 이미 탈락했거나, 남의 돌 |
+
+`ERROR`는 요청한 플레이어에게만 보낸다. 거절된 요청은 상태를 바꾸지 않는다.
 
 ## 검증 규칙 (권한 주체)
 - `SHOOT`, `SNAPSHOT`, `TURN_COMMIT`: 현재 턴 플레이어가 보낸 것만 수락
@@ -70,8 +87,19 @@ p1      → 권한주체  SNAPSHOT × N (20Hz)
 권한주체 → others  SNAPSHOT_RELAY × N
 p1      → 권한주체  TURN_COMMIT
 권한주체 → all     TURN_RESULT                        # 모두 이 상태로 덮어쓰기
-권한주체 → all     TURN_START(p2) | ROUND_END
+권한주체 → all     TURN_START(p2) | ROUND_END [+ MATCH_END]
 ```
+
+## 시퀀스 (라운드·매치)
+```
+all     → 권한주체  READY                              # 로비: 전원 READY 시 시작
+권한주체 → all     ROUND_START, TURN_START
+...턴 반복...
+권한주체 → all     TURN_RESULT, ROUND_END             # 매치가 끝나면 MATCH_END가 이어짐
+all     → 권한주체  READY                              # 다음 라운드 (매치 종료 후면 재대결)
+권한주체 → all     ROUND_START, TURN_START
+```
+M3부터는 라운드 사이에 증강 선택 페이즈가 들어간다.
 
 ## 연결 끊김
 - 끊긴 플레이어 턴이면 30초 대기 후 턴 스킵 (`TBD`)
@@ -92,6 +120,10 @@ public interface IGameNetwork {
     event Action<TurnResultMsg> OnTurnResult;
     event Action<RoundEndMsg> OnRoundEnd;
     event Action<MatchEndMsg> OnMatchEnd;
+    event Action<ErrorMsg> OnError;
+
+    // 이 클라이언트가 대신 행동하는 플레이어. 같은 기기: 전원, 온라인: 자기 자신
+    IReadOnlyList<string> LocalPlayerIds { get; }
 
     Task JoinRoom(string roomCode, string nickname);
     void SendReady();
@@ -102,5 +134,7 @@ public interface IGameNetwork {
     void SendTurnCommit(TurnCommitMsg msg);
     void SendUseAugment(UseAugmentMsg msg);
 }
-// 구현체: LocalHotseatNetwork(M2~M3), WebSocketNetwork, UgsNetwork(M4)
+// 구현체: LocalHotseatNetwork(M2~), WebSocketNetwork, UgsNetwork(M4)
 ```
+- 현재 코드는 M2 범위만 구현: 증강 관련 멤버는 M3, `SNAPSHOT` 관련은 M4에서 추가
+- 권한 주체 로직은 `MatchAuthority`(`Net/Authority`, 전송 계층 없음)에 한 벌로 두고 `LocalHotseatNetwork`와 UGS 방장이 공유한다

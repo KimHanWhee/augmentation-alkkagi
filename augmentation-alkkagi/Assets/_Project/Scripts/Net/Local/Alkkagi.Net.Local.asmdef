@@ -1,0 +1,14 @@
+{
+    "name": "Alkkagi.Net.Local",
+    "rootNamespace": "Alkkagi.Net.Local",
+    "references": ["Alkkagi.Core", "Alkkagi.Net.Abstractions", "Alkkagi.Net.Authority"],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

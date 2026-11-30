@@ -1,0 +1,19 @@
+{
+    "name": "Alkkagi.Bootstrap",
+    "rootNamespace": "Alkkagi.Bootstrap",
+    "references": [
+        "Alkkagi.Core",
+        "Alkkagi.Gameplay",
+        "Alkkagi.Net.Abstractions",
+        "Alkkagi.Net.Local"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

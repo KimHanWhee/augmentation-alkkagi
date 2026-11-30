@@ -16,7 +16,9 @@ namespace Alkkagi.Gameplay
         public int Owner { get; private set; }
         public bool IsOut { get; private set; }
         public Vector2 Position => _body.position;
+        public Vector2 Velocity => _body.linearVelocity;
         public float Speed => _body.linearVelocity.magnitude;
+        public float Radius { get; private set; }
 
         private void Awake()
         {
@@ -29,6 +31,7 @@ namespace Alkkagi.Gameplay
         {
             Id = id;
             Owner = owner;
+            Radius = config.StoneRadius;
             name = $"Stone_{id}_P{owner}";
 
             _renderer.sprite = PlaceholderSprites.Circle;
@@ -56,6 +59,14 @@ namespace Alkkagi.Gameplay
         {
             _body.linearVelocity = Vector2.zero;
             _body.angularVelocity = 0f;
+        }
+
+        /// <summary>Snap to a confirmed resting position, discarding local drift.</summary>
+        public void Place(Vector2 position)
+        {
+            _body.position = position;
+            transform.position = position;
+            Stop();
         }
 
         public void Fall(float duration)

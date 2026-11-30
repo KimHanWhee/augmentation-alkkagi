@@ -24,6 +24,9 @@ namespace Alkkagi.Gameplay
         private Stone _selected;
         private ShotSettings _shotSettings;
 
+        /// <summary>Which stones may be picked up. Null allows any (sandbox); a match restricts to the current player.</summary>
+        public System.Predicate<Stone> SelectionFilter { get; set; }
+
         private void Awake()
         {
             HideLines();
@@ -69,6 +72,7 @@ namespace Alkkagi.Gameplay
         {
             var hit = Physics2D.OverlapPoint(world);
             if (hit == null || !hit.TryGetComponent(out Stone stone) || stone.IsOut) return;
+            if (SelectionFilter != null && !SelectionFilter(stone)) return;
 
             _selected = stone;
             // Read per aim so values edited in play mode apply on the next shot.

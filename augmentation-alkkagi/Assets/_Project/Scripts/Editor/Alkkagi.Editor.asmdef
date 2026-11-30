@@ -3,7 +3,12 @@
     "rootNamespace": "Alkkagi.Editor",
     "references": [
         "Alkkagi.Core",
-        "Alkkagi.Gameplay"
+        "Alkkagi.Gameplay",
+        "Alkkagi.UI",
+        "Alkkagi.Bootstrap",
+        "UnityEngine.UI",
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Universal.Runtime"
     ],
     "includePlatforms": [
         "Editor"

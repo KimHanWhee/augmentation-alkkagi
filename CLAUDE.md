@@ -21,19 +21,23 @@ Assets/
   _Project/
     Scripts/
       Core/        # 순수 C#. UnityEngine 의존 금지. 룰·상태머신·증강 런타임 상태
-      Gameplay/    # MonoBehaviour. Stone, Board, ShootController
+      Gameplay/    # MonoBehaviour. Stone, Board, ShootController, MatchController, Feel/
       Augments/    # Augment / ActiveAugment ScriptableObject 구현체
-      Net/
+      Net/         # 전부 UnityEngine 의존 금지
         Abstractions/  # IGameNetwork, 메시지 DTO
+        Authority/     # MatchAuthority (권한 주체 로직, 전송 계층 없음)
         Local/         # LocalHotseatNetwork
         WebSocket/     # WebSocketNetwork
         Ugs/           # UgsNetwork
       UI/
+      Bootstrap/   # 네트워크 구현체를 고르는 유일한 곳 (규칙 5)
+      Editor/      # 씬 빌더 등 에디터 전용 도구
     Data/
       Augments/    # 증강 .asset
       Config/      # PhysicsConfig, GameConfig .asset
+    Fonts/         # Pretendard (OFL, LICENSE 파일 함께 유지)
     Prefabs/
-    Scenes/
+    Scenes/        # Match(빌드 0번), Sandbox(조작감 튜닝용)
   Tests/
     EditMode/      # Core 테스트
 ```
@@ -66,4 +70,4 @@ Assets/
 - M4 전까지 네트워크 구현체(WebSocket/UGS) 코드는 작성하지 않는다. `IGameNetwork`와 `LocalHotseatNetwork`만.
 
 ## 현재 마일스톤
-M2 — 룰 (docs/GDD.md §8 참고). M1(손맛) 완료: `Sandbox` 씬은 조작감 튜닝용으로 유지.
+M2.5 — 메뉴·싱글 (docs/GDD.md §2.1, §8 참고). M1(손맛), M2(룰) 완료.

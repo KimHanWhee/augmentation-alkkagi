@@ -3,6 +3,7 @@
     "rootNamespace": "Alkkagi.Gameplay",
     "references": [
         "Alkkagi.Core",
+        "Alkkagi.Net.Abstractions",
         "Unity.InputSystem"
     ],
     "includePlatforms": [],
