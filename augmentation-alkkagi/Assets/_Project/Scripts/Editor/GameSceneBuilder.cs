@@ -3,12 +3,10 @@ using Alkkagi.Gameplay;
 using Alkkagi.Gameplay.Config;
 using Alkkagi.Gameplay.Feel;
 using Alkkagi.UI;
+using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
-using UnityEngine.EventSystems;
-using UnityEngine.InputSystem.UI;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace Alkkagi.Editor
@@ -17,16 +15,13 @@ namespace Alkkagi.Editor
     /// Rebuilds the Sandbox and Match scenes from code, so scene YAML never has to be edited by hand.
     /// Safe to run repeatedly: previously generated root objects are replaced.
     /// </summary>
-    public static class SandboxSceneBuilder
+    public static class GameSceneBuilder
     {
-        private const string SandboxScenePath = "Assets/_Project/Scenes/Sandbox.unity";
-        private const string MatchScenePath = "Assets/_Project/Scenes/Match.unity";
         private const string PhysicsConfigPath = "Assets/_Project/Data/Config/PhysicsConfig.asset";
         private const string GameConfigPath = "Assets/_Project/Data/Config/GameConfig.asset";
         private const string MaterialsFolder = "Assets/_Project/Data/Materials";
         private const string LineMaterialPath = MaterialsFolder + "/Line.mat";
         private const string LineShaderName = "Universal Render Pipeline/2D/Sprite-Unlit-Default";
-        private const string BuiltinFontName = "LegacyRuntime.ttf";
 
         private static readonly string[] GeneratedRoots =
             { "Board", "ShootController", "SandboxDebug", "Feedback", "Match", "Canvas", "EventSystem" };
@@ -35,27 +30,27 @@ namespace Alkkagi.Editor
         private const int LineSortingOrder = 10;
         private const float PullLineWidth = 0.04f;
         private const float AimLineWidth = 0.08f;
-        private static readonly Color CameraBackground = new Color(0.12f, 0.12f, 0.14f);
 
-        private static readonly Vector2 ReferenceResolution = new Vector2(1920, 1080);
-        private const int HudFontSize = 40;
-        private const int BannerFontSize = 56;
-        private const int ButtonFontSize = 40;
-        private static readonly Color BannerColor = new Color(0f, 0f, 0f, 0.75f);
-        private static readonly Color ButtonColor = new Color(0.95f, 0.85f, 0.55f);
-        private static readonly Color TextOutline = new Color(1f, 1f, 1f, 0.6f);
+        private const float HudFontSize = 44f;
+        private const float BannerFontSize = 64f;
+        private const float ButtonFontSize = 40f;
+        private static readonly Vector2 BannerSize = new Vector2(1000f, 460f);
+        private static readonly Vector2 BannerButtonSize = new Vector2(360f, 96f);
+        private static readonly Vector2 ExitButtonSize = new Vector2(200f, 80f);
+        private static readonly Color TurnOutline = new Color(1f, 1f, 1f, 0.8f);
+        private const float TurnOutlineWidth = 0.2f;
 
         [MenuItem("Alkkagi/Build Sandbox Scene")]
-        public static void BuildSandbox() => Build(SandboxScenePath, isMatch: false);
+        public static void BuildSandbox() => Build(SceneBuildUtil.SandboxScenePath, isMatch: false);
 
         [MenuItem("Alkkagi/Build Match Scene")]
-        public static void BuildMatch() => Build(MatchScenePath, isMatch: true);
+        public static void BuildMatch() => Build(SceneBuildUtil.MatchScenePath, isMatch: true);
 
         private static void Build(string scenePath, bool isMatch)
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
-            var scene = OpenOrCreateScene(scenePath);
+            var scene = SceneBuildUtil.OpenOrCreate(scenePath);
 
             // Load after opening: opening a scene unloads unreferenced assets, which would leave these references dead.
             var physicsConfig = AssetDatabase.LoadAssetAtPath<PhysicsConfig>(PhysicsConfigPath);
@@ -66,10 +61,7 @@ namespace Alkkagi.Editor
                 return;
             }
 
-            foreach (var root in scene.GetRootGameObjects())
-            {
-                if (System.Array.IndexOf(GeneratedRoots, root.name) >= 0) Object.DestroyImmediate(root);
-            }
+            SceneBuildUtil.RemoveRoots(scene, GeneratedRoots);
 
             var camera = Camera.main;
             if (camera == null)
@@ -87,41 +79,8 @@ namespace Alkkagi.Editor
             if (isMatch) CreateMatch(board, shooter, gameConfig, physicsConfig);
             else CreateDebug(board);
 
-            EditorSceneManager.MarkSceneDirty(scene);
-            EditorSceneManager.SaveScene(scene);
-            EnsureInBuildSettings();
+            SceneBuildUtil.Save(scene);
             Debug.Log($"[SceneBuilder] Built {scenePath}.");
-        }
-
-        private static Scene OpenOrCreateScene(string path)
-        {
-            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(path) != null)
-                return EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
-
-            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
-            camGo.transform.position = new Vector3(0f, 0f, -10f);
-            var cam = camGo.AddComponent<Camera>();
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = CameraBackground;
-            camGo.AddComponent<AudioListener>();
-            camGo.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
-            EditorApplication.ExecuteMenuItem("GameObject/Light/Global Light 2D");
-            Selection.activeGameObject = null;
-            EditorSceneManager.SaveScene(scene, path);
-            return scene;
-        }
-
-        private static void EnsureInBuildSettings()
-        {
-            // Match is the real game entry; Sandbox stays available for feel tuning.
-            var scenes = new[] { MatchScenePath, SandboxScenePath };
-            var list = new System.Collections.Generic.List<EditorBuildSettingsScene>();
-            foreach (var path in scenes)
-            {
-                if (AssetDatabase.LoadAssetAtPath<SceneAsset>(path) != null) list.Add(new EditorBuildSettingsScene(path, true));
-            }
-            EditorBuildSettings.scenes = list.ToArray();
         }
 
         private static Board CreateBoard(GameConfig gameConfig, PhysicsConfig physicsConfig, bool spawnSandboxOnStart)
@@ -210,9 +169,18 @@ namespace Alkkagi.Editor
             matchSo.FindProperty("_shooter").objectReferenceValue = shooter;
             matchSo.ApplyModifiedPropertiesWithoutUndo();
 
+            var bot = go.AddComponent<BotPlayer>();
+            var botSo = new SerializedObject(bot);
+            botSo.FindProperty("_match").objectReferenceValue = match;
+            botSo.FindProperty("_board").objectReferenceValue = board;
+            botSo.FindProperty("_gameConfig").objectReferenceValue = gameConfig;
+            botSo.FindProperty("_physicsConfig").objectReferenceValue = physicsConfig;
+            botSo.ApplyModifiedPropertiesWithoutUndo();
+
             var bootstrap = go.AddComponent<MatchBootstrap>();
             var bootSo = new SerializedObject(bootstrap);
             bootSo.FindProperty("_match").objectReferenceValue = match;
+            bootSo.FindProperty("_bot").objectReferenceValue = bot;
             bootSo.FindProperty("_gameConfig").objectReferenceValue = gameConfig;
             bootSo.FindProperty("_physicsConfig").objectReferenceValue = physicsConfig;
             bootSo.ApplyModifiedPropertiesWithoutUndo();
@@ -222,92 +190,47 @@ namespace Alkkagi.Editor
 
         private static void CreateHud(MatchController match, GameConfig gameConfig)
         {
-            var font = Resources.GetBuiltinResource<Font>(BuiltinFontName);
+            var canvas = UiFactory.CreateCanvas();
+            UiFactory.CreateEventSystem();
+            var root = canvas.transform;
 
-            var canvasGo = new GameObject("Canvas");
-            var canvas = canvasGo.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            var scaler = canvasGo.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = ReferenceResolution;
-            scaler.matchWidthOrHeight = 0.5f;
-            canvasGo.AddComponent<GraphicRaycaster>();
+            var score = UiFactory.CreateText(root, "Score", string.Empty, HudFontSize, TextAlignmentOptions.Top, new Vector2(1400f, 80f), bold: true);
+            UiFactory.Anchor(score.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(1400f, 80f));
 
-            // Input System only project: the legacy StandaloneInputModule would throw every frame.
-            var eventSystemGo = new GameObject("EventSystem");
-            eventSystemGo.AddComponent<EventSystem>();
-            eventSystemGo.AddComponent<InputSystemUIInputModule>();
-
-            var scoreText = CreateText(canvasGo.transform, "Score", font, HudFontSize, TextAnchor.UpperCenter);
-            Anchor(scoreText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -30f), new Vector2(1200f, 60f));
-
-            var turnText = CreateText(canvasGo.transform, "Turn", font, HudFontSize, TextAnchor.LowerCenter);
-            Anchor(turnText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 30f), new Vector2(800f, 60f));
+            var turn = UiFactory.CreateText(root, "Turn", string.Empty, HudFontSize, TextAlignmentOptions.Bottom, new Vector2(900f, 80f), bold: true);
+            UiFactory.Anchor(turn.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(900f, 80f));
             // Outline keeps the dark P2 color readable on the dark background.
-            turnText.gameObject.AddComponent<Outline>().effectColor = TextOutline;
+            turn.outlineColor = TurnOutline;
+            turn.outlineWidth = TurnOutlineWidth;
 
-            var bannerGo = new GameObject("Banner", typeof(RectTransform));
-            bannerGo.transform.SetParent(canvasGo.transform, false);
-            bannerGo.AddComponent<Image>().color = BannerColor;
-            Anchor((RectTransform)bannerGo.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(900f, 420f));
+            var exit = UiFactory.CreateButton(root, "ExitButton", "나가기", ExitButtonSize, ButtonFontSize);
+            UiFactory.Anchor((RectTransform)exit.transform, new Vector2(0f, 1f), new Vector2(24f, -24f), ExitButtonSize);
 
-            var bannerText = CreateText(bannerGo.transform, "Message", font, BannerFontSize, TextAnchor.MiddleCenter);
-            Anchor(bannerText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 60f), new Vector2(860f, 220f));
+            var banner = UiFactory.CreateImage(root, "Banner", UiFactory.DimColor);
+            UiFactory.Anchor(banner.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, BannerSize);
 
-            var buttonGo = new GameObject("Button", typeof(RectTransform));
-            buttonGo.transform.SetParent(bannerGo.transform, false);
-            var buttonImage = buttonGo.AddComponent<Image>();
-            buttonImage.color = ButtonColor;
-            var button = buttonGo.AddComponent<Button>();
-            button.targetGraphic = buttonImage;
-            Anchor((RectTransform)buttonGo.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, -120f), new Vector2(360f, 90f));
+            var message = UiFactory.CreateText(banner.transform, "Message", string.Empty, BannerFontSize, TextAlignmentOptions.Center, new Vector2(940f, 240f), bold: true);
+            UiFactory.Anchor(message.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 80f), new Vector2(940f, 240f));
 
-            var buttonText = CreateText(buttonGo.transform, "Label", font, ButtonFontSize, TextAnchor.MiddleCenter);
-            buttonText.color = Color.black;
-            Stretch(buttonText.rectTransform);
+            var next = UiFactory.CreateButton(banner.transform, "NextButton", string.Empty, BannerButtonSize, ButtonFontSize, out var nextLabel);
+            UiFactory.Anchor((RectTransform)next.transform, new Vector2(0.5f, 0.5f), new Vector2(-200f, -130f), BannerButtonSize);
 
-            var hud = canvasGo.AddComponent<MatchHud>();
+            var menu = UiFactory.CreateButton(banner.transform, "MenuButton", "메인으로", BannerButtonSize, ButtonFontSize);
+            UiFactory.Anchor((RectTransform)menu.transform, new Vector2(0.5f, 0.5f), new Vector2(200f, -130f), BannerButtonSize);
+
+            var hud = canvas.gameObject.AddComponent<MatchHud>();
             var so = new SerializedObject(hud);
             so.FindProperty("_match").objectReferenceValue = match;
             so.FindProperty("_gameConfig").objectReferenceValue = gameConfig;
-            so.FindProperty("_scoreText").objectReferenceValue = scoreText;
-            so.FindProperty("_turnText").objectReferenceValue = turnText;
-            so.FindProperty("_banner").objectReferenceValue = bannerGo;
-            so.FindProperty("_bannerText").objectReferenceValue = bannerText;
-            so.FindProperty("_bannerButton").objectReferenceValue = button;
-            so.FindProperty("_bannerButtonText").objectReferenceValue = buttonText;
+            so.FindProperty("_scoreText").objectReferenceValue = score;
+            so.FindProperty("_turnText").objectReferenceValue = turn;
+            so.FindProperty("_banner").objectReferenceValue = banner.gameObject;
+            so.FindProperty("_bannerText").objectReferenceValue = message;
+            so.FindProperty("_bannerButton").objectReferenceValue = next;
+            so.FindProperty("_bannerButtonText").objectReferenceValue = nextLabel;
+            so.FindProperty("_menuButton").objectReferenceValue = menu;
+            so.FindProperty("_exitButton").objectReferenceValue = exit;
             so.ApplyModifiedPropertiesWithoutUndo();
-        }
-
-        private static Text CreateText(Transform parent, string name, Font font, int size, TextAnchor alignment)
-        {
-            var go = new GameObject(name, typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            var text = go.AddComponent<Text>();
-            text.font = font;
-            text.fontSize = size;
-            text.alignment = alignment;
-            text.color = Color.white;
-            text.horizontalOverflow = HorizontalWrapMode.Overflow;
-            text.verticalOverflow = VerticalWrapMode.Overflow;
-            return text;
-        }
-
-        private static void Anchor(RectTransform rect, Vector2 anchor, Vector2 position, Vector2 size)
-        {
-            rect.anchorMin = anchor;
-            rect.anchorMax = anchor;
-            rect.pivot = anchor;
-            rect.anchoredPosition = position;
-            rect.sizeDelta = size;
-        }
-
-        private static void Stretch(RectTransform rect)
-        {
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
         }
 
         private static Material GetOrCreateLineMaterial()

@@ -44,6 +44,28 @@ namespace Alkkagi.Gameplay
         public IReadOnlyDictionary<string, int> Score { get; private set; } = new Dictionary<string, int>();
 
         public bool IsLocalTurn => CurrentPlayer >= 0 && _net != null && Contains(_net.LocalPlayerIds, _playerIds[CurrentPlayer]);
+        public bool IsBotTurn => CurrentPlayer >= 0 && _botPlayerIds.Contains(_playerIds[CurrentPlayer]);
+        /// <summary>A person on this device should act now (not a bot, not a remote player).</summary>
+        public bool IsHumanTurn => IsLocalTurn && !IsBotTurn;
+
+        private readonly HashSet<string> _botPlayerIds = new HashSet<string>();
+        private readonly Dictionary<string, string> _labels = new Dictionary<string, string>();
+
+        /// <summary>Players driven by a bot on this device; human input is blocked on their turns.</summary>
+        public void SetBotPlayers(IEnumerable<string> playerIds)
+        {
+            _botPlayerIds.Clear();
+            foreach (var id in playerIds) _botPlayerIds.Add(id);
+        }
+
+        /// <summary>Display names per player id, e.g. "나" / "봇".</summary>
+        public void SetPlayerLabel(string playerId, string label) => _labels[playerId] = label;
+
+        public string GetPlayerLabel(int playerIndex)
+        {
+            if (playerIndex < 0 || playerIndex >= _playerIds.Count) return string.Empty;
+            return _labels.TryGetValue(_playerIds[playerIndex], out var label) ? label : $"P{playerIndex + 1}";
+        }
 
         /// <summary>Called once by the bootstrap before Start.</summary>
         public void Bind(IGameNetwork net)
@@ -91,7 +113,7 @@ namespace Alkkagi.Gameplay
         }
 
         private bool CanSelect(Stone stone) =>
-            View == MatchView.Aiming && IsLocalTurn && stone.Owner == CurrentPlayer;
+            View == MatchView.Aiming && IsHumanTurn && stone.Owner == CurrentPlayer;
 
         // ---- Local events -> requests ----
 

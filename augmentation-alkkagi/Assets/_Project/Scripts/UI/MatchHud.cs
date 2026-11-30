@@ -1,30 +1,35 @@
 using Alkkagi.Core;
 using Alkkagi.Gameplay;
 using Alkkagi.Gameplay.Config;
+using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace Alkkagi.UI
 {
-    /// <summary>
-    /// Minimal M2 match HUD: score, whose turn, and a banner with the next action.
-    /// English placeholder text: the built-in runtime font has no Korean glyphs on WebGL.
-    /// </summary>
+    /// <summary>Match HUD: score, whose turn, round/match banner, and a way back to the menu.</summary>
     public sealed class MatchHud : MonoBehaviour
     {
         [SerializeField] private MatchController _match;
         [SerializeField] private GameConfig _gameConfig;
-        [SerializeField] private Text _scoreText;
-        [SerializeField] private Text _turnText;
+        [SerializeField] private TMP_Text _scoreText;
+        [SerializeField] private TMP_Text _turnText;
         [SerializeField] private GameObject _banner;
-        [SerializeField] private Text _bannerText;
+        [SerializeField] private TMP_Text _bannerText;
         [SerializeField] private Button _bannerButton;
-        [SerializeField] private Text _bannerButtonText;
+        [SerializeField] private TMP_Text _bannerButtonText;
+        [Tooltip("Shown on the banner after the match ends.")]
+        [SerializeField] private Button _menuButton;
+        [Tooltip("Always visible: leave the match.")]
+        [SerializeField] private Button _exitButton;
 
         private void OnEnable()
         {
             _match.StateChanged += Refresh;
             _bannerButton.onClick.AddListener(_match.Ready);
+            _menuButton.onClick.AddListener(GoToMenu);
+            _exitButton.onClick.AddListener(GoToMenu);
             Refresh();
         }
 
@@ -32,7 +37,11 @@ namespace Alkkagi.UI
         {
             _match.StateChanged -= Refresh;
             _bannerButton.onClick.RemoveListener(_match.Ready);
+            _menuButton.onClick.RemoveListener(GoToMenu);
+            _exitButton.onClick.RemoveListener(GoToMenu);
         }
+
+        private static void GoToMenu() => SceneManager.LoadScene(SceneNames.MainMenu);
 
         private void Refresh()
         {
@@ -49,9 +58,9 @@ namespace Alkkagi.UI
                 _scoreText.text = string.Empty;
                 return;
             }
-            _match.Score.TryGetValue(ids[0], out int p1);
-            _match.Score.TryGetValue(ids[1], out int p2);
-            _scoreText.text = $"Round {_match.Round}     P1  {p1} : {p2}  P2";
+            _match.Score.TryGetValue(ids[0], out int first);
+            _match.Score.TryGetValue(ids[1], out int second);
+            _scoreText.text = $"{_match.Round}라운드     {_match.GetPlayerLabel(0)}  {first} : {second}  {_match.GetPlayerLabel(1)}";
         }
 
         private void RefreshTurn()
@@ -64,7 +73,9 @@ namespace Alkkagi.UI
                 _turnText.text = string.Empty;
                 return;
             }
-            _turnText.text = $"P{_match.CurrentPlayer + 1}'s turn";
+
+            string name = _match.GetPlayerLabel(_match.CurrentPlayer);
+            _turnText.text = _match.IsBotTurn && _match.View == MatchView.Aiming ? $"{name} 생각 중…" : $"{name} 차례";
             _turnText.color = _gameConfig.GetPlayerColor(_match.CurrentPlayer);
         }
 
@@ -72,16 +83,13 @@ namespace Alkkagi.UI
         {
             switch (_match.View)
             {
-                case MatchView.Lobby:
-                    ShowBanner("Hotseat 1v1\nTake turns on this device", "Start");
-                    break;
                 case MatchView.RoundOver:
                     ShowBanner(_match.RoundWinner == MatchState.NoPlayer
-                        ? "Draw!\nReplay the round"
-                        : $"P{_match.RoundWinner + 1} wins the round", "Next round");
+                        ? "무승부!\n라운드를 다시 합니다"
+                        : $"{_match.GetPlayerLabel(_match.RoundWinner)} 라운드 승리!", "다음 라운드", showMenu: false);
                     break;
                 case MatchView.MatchOver:
-                    ShowBanner($"P{_match.MatchWinner + 1} wins the match!", "Rematch");
+                    ShowBanner($"{_match.GetPlayerLabel(_match.MatchWinner)} 최종 승리!", "다시 하기", showMenu: true);
                     break;
                 default:
                     _banner.SetActive(false);
@@ -89,11 +97,12 @@ namespace Alkkagi.UI
             }
         }
 
-        private void ShowBanner(string message, string buttonLabel)
+        private void ShowBanner(string message, string buttonLabel, bool showMenu)
         {
             _banner.SetActive(true);
             _bannerText.text = message;
             _bannerButtonText.text = buttonLabel;
+            _menuButton.gameObject.SetActive(showMenu);
         }
     }
 }
