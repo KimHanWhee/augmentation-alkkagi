@@ -4,6 +4,7 @@
     "references": [
         "Alkkagi.Core",
         "Alkkagi.Gameplay",
+        "Alkkagi.Net.Abstractions",
         "UnityEngine.UI",
         "Unity.TextMeshPro"
     ],

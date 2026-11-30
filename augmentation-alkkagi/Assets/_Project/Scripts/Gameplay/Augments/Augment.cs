@@ -1,0 +1,36 @@
+using Alkkagi.Core.Augments;
+using UnityEngine;
+
+namespace Alkkagi.Gameplay.Augments
+{
+    /// <summary>
+    /// Read-only augment definition plus behaviour hooks (CLAUDE.md rules 2-3). Never store runtime
+    /// state on this asset; charges and ownership live in AugmentRuntime / Core.
+    /// Base hooks do nothing, so each augment overrides only what it changes.
+    /// </summary>
+    public abstract class Augment : ScriptableObject
+    {
+        [Tooltip("Matches docs/GDD.md §4.6 and the wire protocol.")]
+        [SerializeField] private string _id;
+        [SerializeField] private string _displayName;
+        [SerializeField, TextArea] private string _description;
+        [Tooltip("Uses per round. 0 = unlimited.")]
+        [SerializeField, Min(0)] private int _chargesPerRound;
+
+        public string Id => _id;
+        public string DisplayName => _displayName;
+        public string Description => _description;
+        public int ChargesPerRound => _chargesPerRound;
+
+        public virtual AugmentDef ToDef() => new AugmentDef(_id, AugmentKind.Passive, chargesPerRound: _chargesPerRound);
+
+        /// <summary>Adjust the owner's stone stats; applied when stones spawn.</summary>
+        public virtual void ModifyStats(ref StoneStats stats) { }
+
+        /// <summary>One of the owner's stones collided with another stone.</summary>
+        public virtual void OnOwnStoneHit(AugmentContext context, Stone own, Stone other, in CollisionInfo hit) { }
+
+        /// <summary>One of the owner's stones just crossed the edge. Return true to keep it in play.</summary>
+        public virtual bool TryRescueFromEdge(AugmentContext context, Stone own) => false;
+    }
+}

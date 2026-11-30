@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using System;
 using Alkkagi.Core;
+using Alkkagi.Gameplay.Augments;
 using Alkkagi.Gameplay.Config;
 using UnityEngine;
 
@@ -15,21 +17,30 @@ namespace Alkkagi.Gameplay
         [SerializeField, Min(0.01f)] private float _fallDuration = 0.35f;
         [Tooltip("Sandbox: spawn the default layout on start. Off when a match controller drives spawning.")]
         [SerializeField] private bool _spawnSandboxOnStart = true;
+        [Tooltip("Color blended onto frozen stones.")]
+        [SerializeField] private Color _frozenTint = new Color(0.55f, 0.85f, 1f);
 
         private readonly List<Stone> _stones = new List<Stone>();
         private readonly List<int> _outThisShot = new List<int>();
+        private static readonly StoneEffect[] FrozenEffect = { new StoneEffect(StoneEffects.Frozen, int.MaxValue) };
         private BoardRules _rules;
         private SettleDetector _settle;
-        private PhysicsMaterial2D _material;
+        // One material per distinct bounciness, so augments can change it per player.
+        private readonly Dictionary<float, PhysicsMaterial2D> _materials = new Dictionary<float, PhysicsMaterial2D>();
 
         public IReadOnlyList<Stone> Stones => _stones;
         public SettleState SettleState => _settle?.State ?? SettleState.Idle;
         public bool IsSimulating => SettleState == SettleState.Moving;
         public float MaxSpeed { get; private set; }
+        public float HalfSize => _gameConfig.BoardHalfSize;
+
+        /// <summary>Per-player stone stats; null uses the config baseline (sandbox).</summary>
+        public Func<int, StoneStats, StoneStats> StatsProvider { get; set; }
+        /// <summary>Asked when a stone crosses the edge; return true if something (e.g. cushion) kept it in play.</summary>
+        public Func<Stone, bool> OutRescue { get; set; }
 
         private void Awake()
         {
-            _material = new PhysicsMaterial2D("Stone");
             ApplyConfig();
         }
 
@@ -63,7 +74,10 @@ namespace Alkkagi.Gameplay
                 go.transform.SetParent(transform, false);
                 go.transform.localPosition = data.Position.ToUnity();
                 var stone = go.AddComponent<Stone>();
-                stone.Init(data.Id, data.Owner, _gameConfig.GetPlayerColor(data.Owner), _physicsConfig, _material);
+                var stats = StoneStats.FromConfig(_physicsConfig);
+                if (StatsProvider != null) stats = StatsProvider(data.Owner, stats);
+                stone.Init(data.Id, data.Owner, _gameConfig.GetPlayerColor(data.Owner), _physicsConfig, stats, MaterialFor(stats.Bounciness));
+                stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint);
                 _stones.Add(stone);
             }
         }
@@ -76,7 +90,9 @@ namespace Alkkagi.Gameplay
             foreach (var stone in _stones)
             {
                 if (stone.IsOut) continue;
-                liveStones.Add(new StoneData(stone.Id, stone.Owner, stone.Position.ToNumerics(), stone.Velocity.ToNumerics(), stone.Radius));
+                // Effects are authority-owned; frozen is mirrored so local consumers (the bot) can see it.
+                var effects = stone.IsFrozen ? FrozenEffect : null;
+                liveStones.Add(new StoneData(stone.Id, stone.Owner, stone.Position.ToNumerics(), stone.Velocity.ToNumerics(), stone.Radius, effects));
             }
             outStoneIds.AddRange(_outThisShot);
         }
@@ -90,17 +106,32 @@ namespace Alkkagi.Gameplay
             foreach (var stone in _stones)
             {
                 if (stone.IsOut) continue;
-                if (byId.TryGetValue(stone.Id, out var data)) stone.Place(data.Position.ToUnity());
+                if (byId.TryGetValue(stone.Id, out var data))
+                {
+                    stone.Place(data.Position.ToUnity());
+                    stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint);
+                }
                 else stone.Fall(_fallDuration);
             }
+        }
+
+        /// <summary>Freeze a stone right away (e.g. on AUGMENT_USED), before the next confirmed state arrives.</summary>
+        public void Freeze(Stone stone) => stone.SetFrozen(true, _frozenTint);
+
+        private PhysicsMaterial2D MaterialFor(float bounciness)
+        {
+            if (_materials.TryGetValue(bounciness, out var material)) return material;
+            material = new PhysicsMaterial2D("Stone") { bounciness = bounciness, friction = _physicsConfig.Friction };
+            _materials.Add(bounciness, material);
+            return material;
         }
 
         private void ApplyConfig()
         {
             _rules = _gameConfig.CreateBoardRules();
             _settle = null;
-            _material.bounciness = _physicsConfig.Bounciness;
-            _material.friction = _physicsConfig.Friction;
+            // Rebuilt lazily so values edited in play mode take effect on the next spawn.
+            _materials.Clear();
 
             _surface.sprite = PlaceholderSprites.Square;
             _surface.color = _surfaceColor;
@@ -123,6 +154,7 @@ namespace Alkkagi.Gameplay
                 if (stone.IsOut) continue;
                 if (_rules.IsOut(stone.Position.ToNumerics()))
                 {
+                    if (OutRescue != null && OutRescue(stone)) continue;
                     stone.Fall(_fallDuration);
                     _outThisShot.Add(stone.Id);
                     GameEvents.RaiseStoneOut(stone);

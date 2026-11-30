@@ -10,12 +10,17 @@ namespace Alkkagi.Gameplay
         /// <summary>Sum of contact normal impulses. Use for effect strength.</summary>
         public float Impulse { get; }
         public float RelativeSpeed { get; }
+        /// <summary>The two stones involved. Reported once per contact, so A and B are in no particular order.</summary>
+        public Stone A { get; }
+        public Stone B { get; }
 
-        public CollisionInfo(Vector2 point, float impulse, float relativeSpeed)
+        public CollisionInfo(Vector2 point, float impulse, float relativeSpeed, Stone a, Stone b)
         {
             Point = point;
             Impulse = impulse;
             RelativeSpeed = relativeSpeed;
+            A = a;
+            B = b;
         }
     }
 

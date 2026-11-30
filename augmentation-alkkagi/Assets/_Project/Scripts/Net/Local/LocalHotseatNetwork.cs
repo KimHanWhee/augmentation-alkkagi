@@ -2,13 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Alkkagi.Core;
+using Alkkagi.Core.Augments;
 using Alkkagi.Net.Authority;
 
 namespace Alkkagi.Net.Local
 {
     /// <summary>
-    /// Two players sharing one device. Embeds the authority in-process and acts for whichever
-    /// player's turn it is, so gameplay code runs exactly as it would against a remote authority.
+    /// Every player on one device (people taking turns, or a person and a bot). Embeds the authority
+    /// in-process and acts for whichever player is due, so gameplay code runs exactly as it would
+    /// against a remote authority.
     /// </summary>
     public sealed class LocalHotseatNetwork : IGameNetwork
     {
@@ -16,12 +18,18 @@ namespace Alkkagi.Net.Local
 
         private readonly MatchAuthority _authority;
         private readonly Queue<AuthorityMessage> _inbox = new Queue<AuthorityMessage>();
+        // Seat-ordered players who still owe a pick in the current selection phase.
+        private readonly List<string> _pendingPickers = new List<string>();
         private bool _pumping;
         private string _currentTurnPlayer;
 
         public event Action<RoomStateMsg> OnRoomState;
+        public event Action<AugmentOfferMsg> OnAugmentOffer;
+        public event Action<AugmentPickedMsg> OnAugmentPicked;
         public event Action<RoundStartMsg> OnRoundStart;
         public event Action<TurnStartMsg> OnTurnStart;
+        public event Action<AugmentUsedMsg> OnAugmentUsed;
+        public event Action<AugmentRejectedMsg> OnAugmentRejected;
         public event Action<TurnResultMsg> OnTurnResult;
         public event Action<RoundEndMsg> OnRoundEnd;
         public event Action<MatchEndMsg> OnMatchEnd;
@@ -29,9 +37,9 @@ namespace Alkkagi.Net.Local
 
         public IReadOnlyList<string> LocalPlayerIds => PlayerIds;
 
-        public LocalHotseatNetwork(MatchSettings settings)
+        public LocalHotseatNetwork(MatchSettings settings, AugmentSetup augments = null)
         {
-            _authority = new MatchAuthority(settings);
+            _authority = new MatchAuthority(settings, augments);
             // Every message is addressed to a local player, so recipients don't filter anything here.
             _authority.MessageSent += (_, msg) => _inbox.Enqueue(msg);
         }
@@ -49,6 +57,18 @@ namespace Alkkagi.Net.Local
             Pump();
         }
 
+        public void SendPickAugment(string augmentId)
+        {
+            _authority.PickAugment(NextPicker(), new PickAugmentMsg { augmentId = augmentId });
+            Pump();
+        }
+
+        public void SendReroll()
+        {
+            _authority.RerollAugment(NextPicker());
+            Pump();
+        }
+
         public void SendShoot(ShootMsg msg)
         {
             _authority.Shoot(_currentTurnPlayer, msg);
@@ -60,6 +80,15 @@ namespace Alkkagi.Net.Local
             _authority.TurnCommit(_currentTurnPlayer, msg);
             Pump();
         }
+
+        public void SendUseAugment(UseAugmentMsg msg)
+        {
+            _authority.UseAugment(_currentTurnPlayer, msg);
+            Pump();
+        }
+
+        // With nobody pending, send as p1 so the authority answers with a proper WRONG_PHASE error.
+        private string NextPicker() => _pendingPickers.Count > 0 ? _pendingPickers[0] : PlayerIds[0];
 
         // Deliver in order and never re-enter: a handler that sends while we dispatch just queues more work.
         private void Pump()
@@ -81,11 +110,28 @@ namespace Alkkagi.Net.Local
             switch (msg)
             {
                 case RoomStateMsg m: OnRoomState?.Invoke(m); break;
-                case RoundStartMsg m: OnRoundStart?.Invoke(m); break;
+                case AugmentOfferMsg m:
+                    if (!_pendingPickers.Contains(m.playerId))
+                    {
+                        _pendingPickers.Add(m.playerId);
+                        _pendingPickers.Sort((a, b) => Array.IndexOf(PlayerIds, a).CompareTo(Array.IndexOf(PlayerIds, b)));
+                    }
+                    OnAugmentOffer?.Invoke(m);
+                    break;
+                case AugmentPickedMsg m:
+                    _pendingPickers.Remove(m.playerId);
+                    OnAugmentPicked?.Invoke(m);
+                    break;
+                case RoundStartMsg m:
+                    _pendingPickers.Clear();
+                    OnRoundStart?.Invoke(m);
+                    break;
                 case TurnStartMsg m:
                     _currentTurnPlayer = m.playerId;
                     OnTurnStart?.Invoke(m);
                     break;
+                case AugmentUsedMsg m: OnAugmentUsed?.Invoke(m); break;
+                case AugmentRejectedMsg m: OnAugmentRejected?.Invoke(m); break;
                 case TurnResultMsg m: OnTurnResult?.Invoke(m); break;
                 case RoundEndMsg m: OnRoundEnd?.Invoke(m); break;
                 case MatchEndMsg m: OnMatchEnd?.Invoke(m); break;

@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Alkkagi.Core;
 using Alkkagi.Core.Bot;
+using Alkkagi.Gameplay.Augments;
 using Alkkagi.Gameplay.Config;
 using UnityEngine;
 
@@ -21,6 +22,7 @@ namespace Alkkagi.Gameplay
         private readonly List<StoneData> _liveBuffer = new List<StoneData>();
         private readonly List<int> _outBuffer = new List<int>();
         private BotBrain _brain;
+        private System.Random _random;
         private Coroutine _pending;
 
         public void Activate(BotDifficulty difficulty)
@@ -30,6 +32,7 @@ namespace Alkkagi.Gameplay
                 _physicsConfig.ToShotSettings(),
                 _gameConfig.CreateBoardRules(),
                 new System.Random());
+            _random = new System.Random();
         }
 
         private void OnEnable() => _match.StateChanged += HandleStateChanged;
@@ -45,6 +48,30 @@ namespace Alkkagi.Gameplay
         {
             if (_brain == null || _pending != null) return;
             if (_match.View == MatchView.Aiming && _match.IsBotTurn) _pending = StartCoroutine(ShootAfterThinking());
+            else if (_match.View == MatchView.AugmentSelect && _match.IsBot(_match.PendingPicker)) _pending = StartCoroutine(PickAfterThinking());
+        }
+
+        private IEnumerator PickAfterThinking()
+        {
+            yield return new WaitForSeconds(_gameConfig.Bots.ThinkSeconds);
+            _pending = null;
+            int seat = _match.PendingPicker;
+            var offer = _match.OfferFor(seat);
+            if (_match.View != MatchView.AugmentSelect || !_match.IsBot(seat) || offer == null) yield break;
+
+            _match.PickAugment(ChooseAugment(offer.options));
+        }
+
+        /// <summary>Passives first: the bot does not use actives yet (docs/GDD.md M3 decision).</summary>
+        private string ChooseAugment(IReadOnlyList<string> options)
+        {
+            var passives = new List<string>();
+            foreach (var id in options)
+            {
+                if (!(_match.Augments?.Library.Find(id) is ActiveAugment)) passives.Add(id);
+            }
+            var pool = passives.Count > 0 ? passives : new List<string>(options);
+            return pool[_random.Next(pool.Count)];
         }
 
         private IEnumerator ShootAfterThinking()

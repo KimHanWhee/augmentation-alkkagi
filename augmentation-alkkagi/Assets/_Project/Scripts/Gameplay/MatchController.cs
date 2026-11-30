@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using Alkkagi.Core;
+using Alkkagi.Core.Augments;
+using Alkkagi.Gameplay.Augments;
 using Alkkagi.Net;
 using UnityEngine;
 
@@ -10,6 +12,7 @@ namespace Alkkagi.Gameplay
     {
         Connecting,
         Lobby,
+        AugmentSelect,
         Aiming,
         Simulating,
         WaitingForResult,
@@ -18,7 +21,7 @@ namespace Alkkagi.Gameplay
     }
 
     /// <summary>
-    /// Client side of a match: turns authority messages into board state and local shots into
+    /// Client side of a match: turns authority messages into board state and local actions into
     /// requests. Knows only IGameNetwork, never a concrete transport (CLAUDE.md rule 5).
     /// </summary>
     public sealed class MatchController : MonoBehaviour
@@ -29,10 +32,17 @@ namespace Alkkagi.Gameplay
         private readonly List<string> _playerIds = new List<string>();
         private readonly List<StoneData> _liveBuffer = new List<StoneData>();
         private readonly List<int> _outBuffer = new List<int>();
+        private readonly HashSet<string> _botPlayerIds = new HashSet<string>();
+        private readonly Dictionary<string, string> _labels = new Dictionary<string, string>();
+        // Open offers this client can see, keyed by player id. Same device sees everyone's.
+        private readonly Dictionary<string, AugmentOfferMsg> _offers = new Dictionary<string, AugmentOfferMsg>();
         private IGameNetwork _net;
+        private AugmentRuntime _augments;
         private int _lastSeq;
 
         public event Action StateChanged;
+        /// <summary>Human-readable notice, e.g. an augment use the authority refused.</summary>
+        public event Action<string> Notice;
 
         public MatchView View { get; private set; } = MatchView.Connecting;
         public int Round { get; private set; }
@@ -42,14 +52,36 @@ namespace Alkkagi.Gameplay
         public int MatchWinner { get; private set; } = MatchState.NoPlayer;
         public IReadOnlyList<string> PlayerIds => _playerIds;
         public IReadOnlyDictionary<string, int> Score { get; private set; } = new Dictionary<string, int>();
+        public AugmentRuntime Augments => _augments;
+        /// <summary>Active augment waiting for the player to click a target stone, or null.</summary>
+        public ActiveAugment Targeting { get; private set; }
 
         public bool IsLocalTurn => CurrentPlayer >= 0 && _net != null && Contains(_net.LocalPlayerIds, _playerIds[CurrentPlayer]);
-        public bool IsBotTurn => CurrentPlayer >= 0 && _botPlayerIds.Contains(_playerIds[CurrentPlayer]);
+        public bool IsBotTurn => CurrentPlayer >= 0 && IsBot(CurrentPlayer);
         /// <summary>A person on this device should act now (not a bot, not a remote player).</summary>
         public bool IsHumanTurn => IsLocalTurn && !IsBotTurn;
 
-        private readonly HashSet<string> _botPlayerIds = new HashSet<string>();
-        private readonly Dictionary<string, string> _labels = new Dictionary<string, string>();
+        public bool IsBot(int playerIndex) =>
+            playerIndex >= 0 && playerIndex < _playerIds.Count && _botPlayerIds.Contains(_playerIds[playerIndex]);
+
+        /// <summary>
+        /// Seat whose offer this client should show or answer next: the first seat with an open offer
+        /// (same as LocalHotseatNetwork's pick attribution), or NoPlayer.
+        /// </summary>
+        public int PendingPicker
+        {
+            get
+            {
+                for (int i = 0; i < _playerIds.Count; i++)
+                {
+                    if (_offers.ContainsKey(_playerIds[i])) return i;
+                }
+                return MatchState.NoPlayer;
+            }
+        }
+
+        public AugmentOfferMsg OfferFor(int playerIndex) =>
+            playerIndex >= 0 && playerIndex < _playerIds.Count && _offers.TryGetValue(_playerIds[playerIndex], out var offer) ? offer : null;
 
         /// <summary>Players driven by a bot on this device; human input is blocked on their turns.</summary>
         public void SetBotPlayers(IEnumerable<string> playerIds)
@@ -67,13 +99,24 @@ namespace Alkkagi.Gameplay
             return _labels.TryGetValue(_playerIds[playerIndex], out var label) ? label : $"P{playerIndex + 1}";
         }
 
-        /// <summary>Called once by the bootstrap before Start.</summary>
-        public void Bind(IGameNetwork net)
+        /// <summary>Called once by the bootstrap before Start. Pass a library to play with augments.</summary>
+        public void Bind(IGameNetwork net, AugmentLibrary augmentLibrary = null)
         {
             _net = net;
+            if (augmentLibrary != null)
+            {
+                _augments = new AugmentRuntime(augmentLibrary, _board, MatchSettings.SupportedPlayerCount);
+                _board.StatsProvider = (owner, baseline) => _augments.StatsFor(owner, baseline);
+                _board.OutRescue = _augments.TryRescue;
+            }
+
             _net.OnRoomState += HandleRoomState;
+            _net.OnAugmentOffer += HandleAugmentOffer;
+            _net.OnAugmentPicked += HandleAugmentPicked;
             _net.OnRoundStart += HandleRoundStart;
             _net.OnTurnStart += HandleTurnStart;
+            _net.OnAugmentUsed += HandleAugmentUsed;
+            _net.OnAugmentRejected += HandleAugmentRejected;
             _net.OnTurnResult += HandleTurnResult;
             _net.OnRoundEnd += HandleRoundEnd;
             _net.OnMatchEnd += HandleMatchEnd;
@@ -83,29 +126,69 @@ namespace Alkkagi.Gameplay
         /// <summary>Lobby: start. Round over: next round. Match over: rematch.</summary>
         public void Ready() => _net.SendReady();
 
+        public void PickAugment(string augmentId) => _net.SendPickAugment(augmentId);
+
+        public void RerollAugment() => _net.SendReroll();
+
+        /// <summary>True when the current human player may press this active augment right now.</summary>
+        public bool CanUseNow(ActiveAugment augment)
+        {
+            if (_augments == null || !IsHumanTurn || Targeting != null) return false;
+            if (!_augments.HasCharge(CurrentPlayer, augment.Id)) return false;
+            return (augment.Window == AugmentWindow.Aim && View == MatchView.Aiming)
+                || (augment.Window == AugmentWindow.Simulating && View == MatchView.Simulating);
+        }
+
+        /// <summary>Use now, or start picking a target first if the augment needs one.</summary>
+        public void UseAugment(ActiveAugment augment)
+        {
+            if (!CanUseNow(augment)) return;
+            if (augment.NeedsTarget)
+            {
+                Targeting = augment;
+                StateChanged?.Invoke();
+                return;
+            }
+            _net.SendUseAugment(new UseAugmentMsg { augmentId = augment.Id });
+        }
+
+        public void CancelTargeting()
+        {
+            if (Targeting == null) return;
+            Targeting = null;
+            StateChanged?.Invoke();
+        }
+
         private void Awake()
         {
             _shooter.SelectionFilter = CanSelect;
+            _shooter.StoneClickInterceptor = InterceptTargetClick;
         }
 
         private void OnEnable()
         {
             GameEvents.OnShoot += HandleLocalShot;
             GameEvents.OnSettled += HandleSettled;
+            GameEvents.OnCollision += HandleCollision;
         }
 
         private void OnDisable()
         {
             GameEvents.OnShoot -= HandleLocalShot;
             GameEvents.OnSettled -= HandleSettled;
+            GameEvents.OnCollision -= HandleCollision;
         }
 
         private void OnDestroy()
         {
             if (_net == null) return;
             _net.OnRoomState -= HandleRoomState;
+            _net.OnAugmentOffer -= HandleAugmentOffer;
+            _net.OnAugmentPicked -= HandleAugmentPicked;
             _net.OnRoundStart -= HandleRoundStart;
             _net.OnTurnStart -= HandleTurnStart;
+            _net.OnAugmentUsed -= HandleAugmentUsed;
+            _net.OnAugmentRejected -= HandleAugmentRejected;
             _net.OnTurnResult -= HandleTurnResult;
             _net.OnRoundEnd -= HandleRoundEnd;
             _net.OnMatchEnd -= HandleMatchEnd;
@@ -113,13 +196,27 @@ namespace Alkkagi.Gameplay
         }
 
         private bool CanSelect(Stone stone) =>
-            View == MatchView.Aiming && IsHumanTurn && stone.Owner == CurrentPlayer;
+            View == MatchView.Aiming && IsHumanTurn && Targeting == null && stone.Owner == CurrentPlayer && !stone.IsFrozen;
+
+        private bool InterceptTargetClick(Stone stone)
+        {
+            if (Targeting == null) return false;
+            // Only opponent stones are valid targets for the M3 set; anything else just keeps targeting open.
+            if (Targeting.Target == AugmentTarget.OpponentStone && stone.Owner != CurrentPlayer)
+            {
+                _net.SendUseAugment(new UseAugmentMsg { augmentId = Targeting.Id, targetStoneId = stone.Id });
+                Targeting = null;
+                StateChanged?.Invoke();
+            }
+            return true;
+        }
 
         // ---- Local events -> requests ----
 
         private void HandleLocalShot(Stone stone, Shot shot)
         {
             if (View != MatchView.Aiming) return;
+            _augments?.BeginShot(stone);
             _net.SendShoot(new ShootMsg
             {
                 stoneId = stone.Id,
@@ -130,6 +227,13 @@ namespace Alkkagi.Gameplay
             SetView(MatchView.Simulating);
         }
 
+        private void HandleCollision(CollisionInfo hit)
+        {
+            // Only the shooter's client simulates, and only while the shot is live.
+            if (_augments == null || View != MatchView.Simulating || !IsLocalTurn) return;
+            _augments.HandleCollision(hit);
+        }
+
         private void HandleSettled(SettleState state)
         {
             if (View != MatchView.Simulating) return;
@@ -138,6 +242,11 @@ namespace Alkkagi.Gameplay
             var msg = new TurnCommitMsg();
             foreach (var s in _liveBuffer) msg.stones.Add(ToDto(s));
             msg.outStoneIds.AddRange(_outBuffer);
+            if (_augments != null)
+            {
+                foreach (var use in _augments.PendingUses)
+                    msg.chargeUses.Add(new ChargeUseDto { playerId = _playerIds[use.Player], augmentId = use.AugmentId });
+            }
 
             // Set before sending: a local authority may answer synchronously inside SendTurnCommit.
             SetView(MatchView.WaitingForResult);
@@ -163,12 +272,36 @@ namespace Alkkagi.Gameplay
             else StateChanged?.Invoke();
         }
 
+        private void HandleAugmentOffer(AugmentOfferMsg msg)
+        {
+            if (!Accept(msg)) return;
+            // First offer of a new match: forget the previous match's picks.
+            if (View == MatchView.Lobby || View == MatchView.Connecting || View == MatchView.MatchOver)
+            {
+                _augments?.ResetMatch();
+                Round = 0;
+                Score = new Dictionary<string, int>();
+            }
+            _offers[msg.playerId] = msg;
+            SetView(MatchView.AugmentSelect);
+        }
+
+        private void HandleAugmentPicked(AugmentPickedMsg msg)
+        {
+            if (!Accept(msg)) return;
+            _offers.Remove(msg.playerId);
+            _augments?.Grant(_playerIds.IndexOf(msg.playerId), msg.augmentId);
+            StateChanged?.Invoke();
+        }
+
         private void HandleRoundStart(RoundStartMsg msg)
         {
             if (!Accept(msg)) return;
+            _offers.Clear();
             Round = msg.round;
             RoundWinner = MatchState.NoPlayer;
             MatchWinner = MatchState.NoPlayer;
+            ApplyCharges(msg.charges);
             var stones = new List<StoneData>(msg.stones.Count);
             foreach (var dto in msg.stones) stones.Add(FromDto(dto));
             _board.Spawn(stones);
@@ -178,12 +311,31 @@ namespace Alkkagi.Gameplay
         {
             if (!Accept(msg)) return;
             CurrentPlayer = _playerIds.IndexOf(msg.playerId);
+            Targeting = null;
+            _augments?.EndTurn();
             SetView(MatchView.Aiming);
+        }
+
+        private void HandleAugmentUsed(AugmentUsedMsg msg)
+        {
+            if (!Accept(msg) || _augments == null) return;
+            int player = _playerIds.IndexOf(msg.playerId);
+            _augments.SetCharge(player, msg.augmentId, msg.chargesLeft);
+            _augments.ApplyActive(player, msg.augmentId, msg.targetStoneId.HasValue ? FindStone(msg.targetStoneId.Value) : null);
+            StateChanged?.Invoke();
+        }
+
+        private void HandleAugmentRejected(AugmentRejectedMsg msg)
+        {
+            if (!Accept(msg)) return;
+            Debug.LogWarning($"[MatchController] Augment {msg.augmentId} refused: {msg.reason}");
+            Notice?.Invoke(msg.reason);
         }
 
         private void HandleTurnResult(TurnResultMsg msg)
         {
             if (!Accept(msg)) return;
+            ApplyCharges(msg.charges);
             var stones = new List<StoneData>(msg.stones.Count);
             foreach (var dto in msg.stones) stones.Add(FromDto(dto));
             _board.ApplyConfirmedState(stones);
@@ -211,6 +363,25 @@ namespace Alkkagi.Gameplay
             Debug.LogWarning($"[MatchController] Authority rejected request: {msg.code} {msg.message}");
         }
 
+        private void ApplyCharges(Dictionary<string, Dictionary<string, int>> charges)
+        {
+            if (_augments == null) return;
+            foreach (var pair in charges)
+            {
+                int player = _playerIds.IndexOf(pair.Key);
+                if (player >= 0) _augments.SetCharges(player, pair.Value);
+            }
+        }
+
+        private Stone FindStone(int id)
+        {
+            foreach (var stone in _board.Stones)
+            {
+                if (stone.Id == id) return stone;
+            }
+            return null;
+        }
+
         private void SetView(MatchView view)
         {
             View = view;
@@ -228,9 +399,17 @@ namespace Alkkagi.Gameplay
             radius = s.Radius,
         };
 
-        private StoneData FromDto(StoneDto d) =>
-            new StoneData(d.id, _playerIds.IndexOf(d.owner),
-                new System.Numerics.Vector2(d.x, d.y), new System.Numerics.Vector2(d.vx, d.vy), d.radius);
+        private StoneData FromDto(StoneDto d)
+        {
+            List<StoneEffect> effects = null;
+            if (d.effects != null && d.effects.Count > 0)
+            {
+                effects = new List<StoneEffect>(d.effects.Count);
+                foreach (var e in d.effects) effects.Add(new StoneEffect(e.id, e.untilTurn));
+            }
+            return new StoneData(d.id, _playerIds.IndexOf(d.owner),
+                new System.Numerics.Vector2(d.x, d.y), new System.Numerics.Vector2(d.vx, d.vy), d.radius, effects);
+        }
 
         private static bool Contains(IReadOnlyList<string> list, string value)
         {

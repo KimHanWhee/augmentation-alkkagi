@@ -4,6 +4,7 @@
     "references": [
         "Alkkagi.Core",
         "Alkkagi.Gameplay",
+        "Alkkagi.Augments",
         "Alkkagi.UI",
         "Alkkagi.Bootstrap",
         "UnityEngine.UI",

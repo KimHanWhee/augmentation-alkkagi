@@ -1,5 +1,7 @@
 using System;
+using Alkkagi.Core.Augments;
 using Alkkagi.Gameplay;
+using Alkkagi.Gameplay.Augments;
 using Alkkagi.Gameplay.Config;
 using Alkkagi.Net.Local;
 using UnityEngine;
@@ -17,13 +19,18 @@ namespace Alkkagi.Bootstrap
         [SerializeField] private BotPlayer _bot;
         [SerializeField] private GameConfig _gameConfig;
         [SerializeField] private PhysicsConfig _physicsConfig;
+        [Tooltip("Leave empty to play without augments.")]
+        [SerializeField] private AugmentLibrary _augmentLibrary;
 
         private async void Start()
         {
             try
             {
-                var net = new LocalHotseatNetwork(_gameConfig.ToMatchSettings(_physicsConfig.StoneRadius));
-                _match.Bind(net);
+                AugmentSetup augments = _augmentLibrary != null
+                    ? new AugmentSetup(_augmentLibrary.ToCatalog(), _gameConfig.ToAugmentRules(), new System.Random())
+                    : null;
+                var net = new LocalHotseatNetwork(_gameConfig.ToMatchSettings(_physicsConfig.StoneRadius), augments);
+                _match.Bind(net, _augmentLibrary);
 
                 if (MatchLaunch.Mode == MatchMode.VsBot)
                 {

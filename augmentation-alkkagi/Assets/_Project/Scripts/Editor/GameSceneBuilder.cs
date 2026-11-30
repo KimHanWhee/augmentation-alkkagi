@@ -183,12 +183,15 @@ namespace Alkkagi.Editor
             bootSo.FindProperty("_bot").objectReferenceValue = bot;
             bootSo.FindProperty("_gameConfig").objectReferenceValue = gameConfig;
             bootSo.FindProperty("_physicsConfig").objectReferenceValue = physicsConfig;
+            bootSo.FindProperty("_augmentLibrary").objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<Alkkagi.Gameplay.Augments.AugmentLibrary>(AugmentAssetBuilder.LibraryPath);
             bootSo.ApplyModifiedPropertiesWithoutUndo();
 
-            CreateHud(match, gameConfig);
+            var canvas = CreateHud(match, gameConfig);
+            CreateAugmentHud(canvas.transform, match);
         }
 
-        private static void CreateHud(MatchController match, GameConfig gameConfig)
+        private static Canvas CreateHud(MatchController match, GameConfig gameConfig)
         {
             var canvas = UiFactory.CreateCanvas();
             UiFactory.CreateEventSystem();
@@ -231,6 +234,96 @@ namespace Alkkagi.Editor
             so.FindProperty("_menuButton").objectReferenceValue = menu;
             so.FindProperty("_exitButton").objectReferenceValue = exit;
             so.ApplyModifiedPropertiesWithoutUndo();
+            return canvas;
+        }
+
+        private const int AugmentCardCount = 4;
+        private const int ActiveSlotCount = 2;
+        private static readonly Vector2 CardSize = new Vector2(380f, 440f);
+        private const float CardSpacing = 32f;
+        private static readonly Vector2 ActiveButtonSize = new Vector2(340f, 90f);
+        private static readonly Vector2 OwnedTextSize = new Vector2(560f, 320f);
+        private const float OwnedFontSize = 32f;
+        private const float CardNameSize = 52f;
+        private const float CardDescriptionSize = 32f;
+
+        private static void CreateAugmentHud(Transform canvas, MatchController match)
+        {
+            // Owned augments, one column per seat under the top corners.
+            var ownedLeft = UiFactory.CreateText(canvas, "OwnedP1", string.Empty, OwnedFontSize, TextAlignmentOptions.TopLeft, OwnedTextSize);
+            UiFactory.Anchor(ownedLeft.rectTransform, new Vector2(0f, 1f), new Vector2(24f, -130f), OwnedTextSize);
+            var ownedRight = UiFactory.CreateText(canvas, "OwnedP2", string.Empty, OwnedFontSize, TextAlignmentOptions.TopRight, OwnedTextSize);
+            UiFactory.Anchor(ownedRight.rectTransform, new Vector2(1f, 1f), new Vector2(-24f, -130f), OwnedTextSize);
+
+            // Active augment buttons, bottom right.
+            var activeButtons = new Button[ActiveSlotCount];
+            var activeLabels = new TextMeshProUGUI[ActiveSlotCount];
+            for (int i = 0; i < ActiveSlotCount; i++)
+            {
+                activeButtons[i] = UiFactory.CreateButton(canvas, $"Active{i}", string.Empty, ActiveButtonSize, ButtonFontSize, out activeLabels[i]);
+                UiFactory.Anchor((RectTransform)activeButtons[i].transform, new Vector2(1f, 0f),
+                    new Vector2(-24f, 24f + i * (ActiveButtonSize.y + 16f)), ActiveButtonSize);
+            }
+            var cancel = UiFactory.CreateButton(canvas, "CancelTarget", "취소", ActiveButtonSize, ButtonFontSize);
+            UiFactory.Anchor((RectTransform)cancel.transform, new Vector2(1f, 0f),
+                new Vector2(-24f, 24f + ActiveSlotCount * (ActiveButtonSize.y + 16f)), ActiveButtonSize);
+            var hint = UiFactory.CreateText(canvas, "TargetHint", string.Empty, HudFontSize, TextAlignmentOptions.Center, new Vector2(1400f, 80f), bold: true);
+            UiFactory.Anchor(hint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 120f), new Vector2(1400f, 80f));
+
+            // Selection overlay with up to four cards and a reroll button.
+            var panel = UiFactory.CreateImage(canvas, "AugmentSelect", UiFactory.DimColor);
+            UiFactory.Stretch(panel.rectTransform);
+            var title = UiFactory.CreateText(panel.transform, "Title", string.Empty, BannerFontSize, TextAlignmentOptions.Center, new Vector2(1600f, 120f), bold: true);
+            UiFactory.Anchor(title.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 330f), new Vector2(1600f, 120f));
+
+            var row = UiFactory.CreateRect(panel.transform, "Cards");
+            UiFactory.Anchor(row, new Vector2(0.5f, 0.5f), new Vector2(0f, 10f), new Vector2(1700f, CardSize.y));
+            var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.spacing = CardSpacing;
+            layout.childControlWidth = false;
+            layout.childControlHeight = false;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+
+            var cards = new Button[AugmentCardCount];
+            var names = new TextMeshProUGUI[AugmentCardCount];
+            var descriptions = new TextMeshProUGUI[AugmentCardCount];
+            for (int i = 0; i < AugmentCardCount; i++)
+            {
+                cards[i] = UiFactory.CreateButton(row, $"Card{i}", string.Empty, CardSize, CardNameSize, out names[i]);
+                UiFactory.Anchor(names[i].rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -30f), new Vector2(CardSize.x - 40f, 90f));
+                descriptions[i] = UiFactory.CreateText(cards[i].transform, "Description", string.Empty, CardDescriptionSize,
+                    TextAlignmentOptions.Top, new Vector2(CardSize.x - 48f, 280f));
+                descriptions[i].color = UiFactory.ButtonTextColor;
+                UiFactory.Anchor(descriptions[i].rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -140f), new Vector2(CardSize.x - 48f, 280f));
+            }
+
+            var reroll = UiFactory.CreateButton(panel.transform, "Reroll", "리롤", BannerButtonSize, ButtonFontSize);
+            UiFactory.Anchor((RectTransform)reroll.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, -320f), BannerButtonSize);
+
+            var hud = canvas.gameObject.AddComponent<AugmentHud>();
+            var so = new SerializedObject(hud);
+            so.FindProperty("_match").objectReferenceValue = match;
+            so.FindProperty("_selectPanel").objectReferenceValue = panel.gameObject;
+            so.FindProperty("_selectTitle").objectReferenceValue = title;
+            SetArray(so, "_cards", cards);
+            SetArray(so, "_cardNames", names);
+            SetArray(so, "_cardDescriptions", descriptions);
+            so.FindProperty("_rerollButton").objectReferenceValue = reroll;
+            SetArray(so, "_activeButtons", activeButtons);
+            SetArray(so, "_activeLabels", activeLabels);
+            so.FindProperty("_cancelTargetButton").objectReferenceValue = cancel;
+            so.FindProperty("_hintText").objectReferenceValue = hint;
+            SetArray(so, "_ownedTexts", new Object[] { ownedLeft, ownedRight });
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void SetArray(SerializedObject so, string property, Object[] values)
+        {
+            var array = so.FindProperty(property);
+            array.arraySize = values.Length;
+            for (int i = 0; i < values.Length; i++) array.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
         }
 
         private static Material GetOrCreateLineMaterial()

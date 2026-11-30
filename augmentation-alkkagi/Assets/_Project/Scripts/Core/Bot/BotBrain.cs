@@ -74,7 +74,7 @@ namespace Alkkagi.Core.Bot
             _candidates.Clear();
             foreach (var shooter in stones)
             {
-                if (shooter.Owner != botPlayer) continue;
+                if (shooter.Owner != botPlayer || !shooter.CanBeShot) continue;
                 foreach (var target in stones)
                 {
                     if (target.Owner == botPlayer) continue;
