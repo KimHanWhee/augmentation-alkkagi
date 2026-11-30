@@ -1,6 +1,7 @@
 using Alkkagi.Core;
 using Alkkagi.Gameplay;
 using Alkkagi.Gameplay.Config;
+using Alkkagi.Gameplay.Online;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -8,9 +9,11 @@ using UnityEngine.UI;
 
 namespace Alkkagi.UI
 {
-    /// <summary>Match HUD: score, whose turn, round/match banner, and a way back to the menu.</summary>
+    /// <summary>Match HUD: score, whose turn, lobby and round/match banners, and a way back to the menu.</summary>
     public sealed class MatchHud : MonoBehaviour
     {
+        private const int PlayersPerMatch = 2;
+
         [SerializeField] private MatchController _match;
         [SerializeField] private GameConfig _gameConfig;
         [SerializeField] private TMP_Text _scoreText;
@@ -24,10 +27,16 @@ namespace Alkkagi.UI
         [Tooltip("Always visible: leave the match.")]
         [SerializeField] private Button _exitButton;
 
+        // Online: this side pressed ready and waits for the other one. Cleared when the view moves on.
+        private bool _waitingForOpponent;
+        private MatchView _lastView;
+
+        private static bool IsOnline => MatchLaunch.Mode == MatchMode.Online;
+
         private void OnEnable()
         {
             _match.StateChanged += Refresh;
-            _bannerButton.onClick.AddListener(_match.Ready);
+            _bannerButton.onClick.AddListener(PressReady);
             _menuButton.onClick.AddListener(GoToMenu);
             _exitButton.onClick.AddListener(GoToMenu);
             Refresh();
@@ -36,15 +45,29 @@ namespace Alkkagi.UI
         private void OnDisable()
         {
             _match.StateChanged -= Refresh;
-            _bannerButton.onClick.RemoveListener(_match.Ready);
+            _bannerButton.onClick.RemoveListener(PressReady);
             _menuButton.onClick.RemoveListener(GoToMenu);
             _exitButton.onClick.RemoveListener(GoToMenu);
         }
 
+        // Leaving the scene also leaves any online room (MatchBootstrap.OnDestroy).
         private static void GoToMenu() => SceneManager.LoadScene(SceneNames.MainMenu);
+
+        private void PressReady()
+        {
+            _match.Ready();
+            if (!IsOnline) return;
+            _waitingForOpponent = true;
+            Refresh();
+        }
 
         private void Refresh()
         {
+            if (_match.View != _lastView)
+            {
+                _lastView = _match.View;
+                _waitingForOpponent = false;
+            }
             RefreshScore();
             RefreshTurn();
             RefreshBanner();
@@ -83,13 +106,23 @@ namespace Alkkagi.UI
         {
             switch (_match.View)
             {
+                case MatchView.Lobby when IsOnline:
+                    ShowLobby();
+                    break;
+                case MatchView.AugmentSelect when IsOnline && _match.PendingPicker == MatchState.NoPlayer:
+                    // Our pick is in; the augment panel stays hidden until the opponent finishes.
+                    ShowBanner("상대가 증강을 고르는 중…", null, showMenu: false);
+                    break;
                 case MatchView.RoundOver:
-                    ShowBanner(_match.RoundWinner == MatchState.NoPlayer
+                    ShowReadyBanner(_match.RoundWinner == MatchState.NoPlayer
                         ? "무승부!\n라운드를 다시 합니다"
                         : $"{_match.GetPlayerLabel(_match.RoundWinner)} 라운드 승리!", "다음 라운드", showMenu: false);
                     break;
                 case MatchView.MatchOver:
-                    ShowBanner($"{_match.GetPlayerLabel(_match.MatchWinner)} 최종 승리!", "다시 하기", showMenu: true);
+                    ShowReadyBanner($"{_match.GetPlayerLabel(_match.MatchWinner)} 최종 승리!", "다시 하기", showMenu: true);
+                    break;
+                case MatchView.ConnectionLost:
+                    ShowBanner(_match.ConnectionLostReason, null, showMenu: true);
                     break;
                 default:
                     _banner.SetActive(false);
@@ -97,11 +130,30 @@ namespace Alkkagi.UI
             }
         }
 
+        private void ShowLobby()
+        {
+            string code = OnlineServices.Sessions?.Active?.RoomCode ?? string.Empty;
+            if (_match.PlayerIds.Count < PlayersPerMatch)
+                ShowBanner($"방 코드  {code}\n<size=60%>상대를 기다리는 중…</size>", null, showMenu: false);
+            else if (_waitingForOpponent)
+                ShowBanner("상대가 시작하기를 기다리는 중…", null, showMenu: false);
+            else
+                ShowBanner("상대가 들어왔어요!", "시작", showMenu: false);
+        }
+
+        private void ShowReadyBanner(string message, string buttonLabel, bool showMenu)
+        {
+            if (_waitingForOpponent) ShowBanner($"{message}\n<size=60%>상대를 기다리는 중…</size>", null, showMenu);
+            else ShowBanner(message, buttonLabel, showMenu);
+        }
+
+        /// <summary>A null button label hides the main button.</summary>
         private void ShowBanner(string message, string buttonLabel, bool showMenu)
         {
             _banner.SetActive(true);
             _bannerText.text = message;
-            _bannerButtonText.text = buttonLabel;
+            _bannerButton.gameObject.SetActive(buttonLabel != null);
+            if (buttonLabel != null) _bannerButtonText.text = buttonLabel;
             _menuButton.gameObject.SetActive(showMenu);
         }
     }

@@ -22,6 +22,8 @@ namespace Alkkagi.Editor
         private static readonly Vector2 TitleBox = new Vector2(1400f, 200f);
         private static readonly Vector2 HeadingBox = new Vector2(1200f, 120f);
         private static readonly Vector2 RowSize = new Vector2(560f, 60f);
+        private static readonly Vector2 StatusBox = new Vector2(1200f, 70f);
+        private const int RoomCodeMaxLength = 12;
         private static readonly Color Background = new Color(0.12f, 0.12f, 0.14f);
 
         [MenuItem("Alkkagi/Build Main Menu Scene")]
@@ -56,7 +58,7 @@ namespace Alkkagi.Editor
             var multiPanel = UiFactory.CreateColumnPanel(root, "MultiPanel", PanelSpacing);
             Heading(multiPanel, "멀티플레이");
             var sameDevice = MenuButton(multiPanel, "SameDeviceButton", "같은 기기 (1대1)");
-            var online = MenuButton(multiPanel, "OnlineButton", "온라인 (준비 중)");
+            var online = MenuButton(multiPanel, "OnlineButton", "온라인 (1대1)");
             backButtons.Add(MenuButton(multiPanel, "BackButton", "뒤로"));
 
             var settingsPanel = UiFactory.CreateColumnPanel(root, "SettingsPanel", PanelSpacing);
@@ -67,12 +69,27 @@ namespace Alkkagi.Editor
             var hitStop = UiFactory.CreateToggle(settingsPanel, "HitStop", "타격 정지 효과", RowSize, LabelFontSize);
             backButtons.Add(MenuButton(settingsPanel, "BackButton", "뒤로"));
 
+            var onlinePanel = UiFactory.CreateColumnPanel(root, "OnlinePanel", PanelSpacing);
+            Heading(onlinePanel, "온라인");
+            var host = MenuButton(onlinePanel, "HostButton", "방 만들기");
+            var code = UiFactory.CreateInputField(onlinePanel, "RoomCode", "방 코드 입력", ButtonSize, ButtonFontSize);
+            code.characterLimit = RoomCodeMaxLength;
+            code.characterValidation = TMP_InputField.CharacterValidation.Alphanumeric;
+            var join = MenuButton(onlinePanel, "JoinButton", "코드로 참가");
+            var status = UiFactory.CreateText(onlinePanel, "Status", string.Empty, LabelFontSize, TextAlignmentOptions.Center, StatusBox);
+            backButtons.Add(MenuButton(onlinePanel, "BackButton", "뒤로"));
+
             var controller = canvas.gameObject.AddComponent<MainMenuController>();
             var so = new SerializedObject(controller);
             Set(so, "_mainPanel", main.gameObject);
             Set(so, "_singlePanel", singlePanel.gameObject);
             Set(so, "_multiPanel", multiPanel.gameObject);
             Set(so, "_settingsPanel", settingsPanel.gameObject);
+            Set(so, "_onlinePanel", onlinePanel.gameObject);
+            Set(so, "_hostButton", host);
+            Set(so, "_roomCodeInput", code);
+            Set(so, "_joinButton", join);
+            Set(so, "_onlineStatus", status);
             Set(so, "_singleButton", single);
             Set(so, "_multiButton", multi);
             Set(so, "_settingsButton", settings);

@@ -92,8 +92,31 @@ namespace Alkkagi.Net.Ugs
 
         private static async Task EnsureSignedInAsync()
         {
-            if (UnityServices.State != ServicesInitializationState.Initialized) await UnityServices.InitializeAsync();
+            if (UnityServices.State != ServicesInitializationState.Initialized) await UnityServices.InitializeAsync(CreateOptions());
             if (!AuthenticationService.Instance.IsSignedIn) await AuthenticationService.Instance.SignInAnonymouslyAsync();
+        }
+
+        private static InitializationOptions CreateOptions()
+        {
+            var options = new InitializationOptions();
+#if UNITY_EDITOR
+            // Multiplayer Play Mode clones share this machine's cached sign-in, so they would all be one
+            // player and could not join each other. Each clone has its own project folder, so key the profile on it.
+            options.SetProfile(EditorProfile(UnityEngine.Application.dataPath));
+#endif
+            return options;
+        }
+
+        private static string EditorProfile(string projectPath)
+        {
+            // FNV-1a: string.GetHashCode is not guaranteed stable across runs.
+            uint hash = 2166136261;
+            foreach (char c in projectPath)
+            {
+                hash ^= c;
+                hash *= 16777619;
+            }
+            return "editor" + hash.ToString("x8");
         }
     }
 }
