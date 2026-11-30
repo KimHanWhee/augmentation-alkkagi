@@ -27,6 +27,9 @@ namespace Alkkagi.Gameplay
         /// <summary>Which stones may be picked up. Null allows any (sandbox); a match restricts to the current player.</summary>
         public System.Predicate<Stone> SelectionFilter { get; set; }
 
+        /// <summary>Gets first look at a clicked stone (e.g. picking an augment target). Return true to consume the click.</summary>
+        public System.Func<Stone, bool> StoneClickInterceptor { get; set; }
+
         private void Awake()
         {
             HideLines();
@@ -72,6 +75,7 @@ namespace Alkkagi.Gameplay
         {
             var hit = Physics2D.OverlapPoint(world);
             if (hit == null || !hit.TryGetComponent(out Stone stone) || stone.IsOut) return;
+            if (StoneClickInterceptor != null && StoneClickInterceptor(stone)) return;
             if (SelectionFilter != null && !SelectionFilter(stone)) return;
 
             _selected = stone;

@@ -1,5 +1,6 @@
 using System.Collections;
 using Alkkagi.Core;
+using Alkkagi.Gameplay.Augments;
 using Alkkagi.Gameplay.Config;
 using UnityEngine;
 
@@ -11,10 +12,13 @@ namespace Alkkagi.Gameplay
         private Rigidbody2D _body;
         private CircleCollider2D _collider;
         private SpriteRenderer _renderer;
+        private Color _baseColor;
+        private float _impulseMultiplier = 1f;
 
         public int Id { get; private set; }
         public int Owner { get; private set; }
         public bool IsOut { get; private set; }
+        public bool IsFrozen { get; private set; }
         public Vector2 Position => _body.position;
         public Vector2 Velocity => _body.linearVelocity;
         public float Speed => _body.linearVelocity.magnitude;
@@ -27,12 +31,14 @@ namespace Alkkagi.Gameplay
             _renderer = GetComponent<SpriteRenderer>();
         }
 
-        public void Init(int id, int owner, Color color, PhysicsConfig config, PhysicsMaterial2D material)
+        public void Init(int id, int owner, Color color, PhysicsConfig config, StoneStats stats, PhysicsMaterial2D material)
         {
             Id = id;
             Owner = owner;
             Radius = config.StoneRadius;
             name = $"Stone_{id}_P{owner}";
+            _baseColor = color;
+            _impulseMultiplier = stats.ImpulseMultiplier;
 
             _renderer.sprite = PlaceholderSprites.Circle;
             _renderer.color = color;
@@ -41,8 +47,8 @@ namespace Alkkagi.Gameplay
             _collider.radius = 0.5f;
 
             _body.gravityScale = 0f;
-            _body.mass = config.StoneMass;
-            _body.linearDamping = config.LinearDamping;
+            _body.mass = stats.Mass;
+            _body.linearDamping = stats.LinearDamping;
             _body.angularDamping = config.AngularDamping;
             // Hard shots move several radii per step; discrete detection would let stones pass through each other.
             _body.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
@@ -52,7 +58,14 @@ namespace Alkkagi.Gameplay
 
         public void ApplyShot(in Shot shot)
         {
-            _body.AddForce(shot.Direction.ToUnity() * shot.Impulse, ForceMode2D.Impulse);
+            _body.AddForce(shot.Direction.ToUnity() * (shot.Impulse * _impulseMultiplier), ForceMode2D.Impulse);
+        }
+
+        /// <summary>Extra push from an augment (e.g. knockback). Frozen stones ignore it.</summary>
+        public void AddImpulse(Vector2 impulse)
+        {
+            if (IsFrozen || IsOut) return;
+            _body.AddForce(impulse, ForceMode2D.Impulse);
         }
 
         public void Stop()
@@ -67,6 +80,24 @@ namespace Alkkagi.Gameplay
             _body.position = position;
             transform.position = position;
             Stop();
+        }
+
+        /// <summary>Put the stone back in play at a new position and velocity (e.g. cushion bounce).</summary>
+        public void Redirect(Vector2 position, Vector2 velocity)
+        {
+            _body.position = position;
+            transform.position = position;
+            _body.linearVelocity = velocity;
+        }
+
+        /// <summary>Frozen stones are immovable obstacles (kinematic) until the effect ends.</summary>
+        public void SetFrozen(bool frozen, Color tint)
+        {
+            if (IsFrozen == frozen || IsOut) return;
+            IsFrozen = frozen;
+            Stop();
+            _body.bodyType = frozen ? RigidbodyType2D.Kinematic : RigidbodyType2D.Dynamic;
+            _renderer.color = frozen ? Color.Lerp(_baseColor, tint, 0.6f) : _baseColor;
         }
 
         public void Fall(float duration)
@@ -95,7 +126,9 @@ namespace Alkkagi.Gameplay
         {
             if (!collision.gameObject.TryGetComponent(out Stone other)) return;
             // Both stones get this callback; only one reports so effects fire once per hit.
-            if (Id < other.Id) return;
+            // A kinematic (frozen) stone may not get its own callback, so the dynamic side always reports then.
+            bool otherReports = !other.IsFrozen && Id < other.Id;
+            if (otherReports || IsFrozen && !other.IsFrozen) return;
 
             float impulse = 0f;
             Vector2 point = Vector2.zero;
@@ -108,7 +141,7 @@ namespace Alkkagi.Gameplay
             }
             if (count > 0) point /= count;
 
-            GameEvents.RaiseCollision(new CollisionInfo(point, impulse, collision.relativeVelocity.magnitude));
+            GameEvents.RaiseCollision(new CollisionInfo(point, impulse, collision.relativeVelocity.magnitude, this, other));
         }
     }
 }

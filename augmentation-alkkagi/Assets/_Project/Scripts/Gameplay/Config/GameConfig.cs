@@ -1,4 +1,5 @@
 using Alkkagi.Core;
+using Alkkagi.Core.Augments;
 using UnityEngine;
 
 namespace Alkkagi.Gameplay.Config
@@ -13,6 +14,13 @@ namespace Alkkagi.Gameplay.Config
 
         [Header("Match")]
         [SerializeField, Min(1)] private int _roundsToWin = 3;
+
+        [Header("Augments (docs/GDD.md §4.1-4.2)")]
+        [SerializeField, Min(1)] private int _augmentOptions = 3;
+        [Tooltip("Options for the previous round's loser.")]
+        [SerializeField, Min(1)] private int _comebackOptions = 4;
+        [SerializeField, Min(0)] private int _comebackRerolls = 1;
+        [SerializeField, Min(0)] private int _maxActiveAugments = 2;
 
         [Header("Spawn layout")]
         [Tooltip("Distance from the board center to each player's starting row.")]
@@ -40,6 +48,9 @@ namespace Alkkagi.Gameplay.Config
         public Color GetPlayerColor(int player) => _playerColors[player];
 
         public BoardRules CreateBoardRules() => new BoardRules(_boardHalfSize);
+
+        public AugmentRules ToAugmentRules() =>
+            new AugmentRules(_augmentOptions, _comebackOptions, _comebackRerolls, _maxActiveAugments);
 
         public MatchSettings ToMatchSettings(float stoneRadius) =>
             new MatchSettings(_stonesPerPlayer, _roundsToWin, _spawnRowOffset, _spawnSpacing, stoneRadius);

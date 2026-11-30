@@ -1,0 +1,97 @@
+using System.Collections.Generic;
+using Alkkagi.Augments;
+using Alkkagi.Core;
+using Alkkagi.Core.Augments;
+using Alkkagi.Gameplay.Augments;
+using UnityEditor;
+using UnityEngine;
+
+namespace Alkkagi.Editor
+{
+    /// <summary>
+    /// Creates (or updates) the M3 augment assets and the library from docs/GDD.md §4.6.
+    /// Numbers are starting points for tuning; edit the assets afterwards, rerunning only resets text and ids.
+    /// </summary>
+    public static class AugmentAssetBuilder
+    {
+        public const string Folder = "Assets/_Project/Data/Augments";
+        public const string LibraryPath = Folder + "/AugmentLibrary.asset";
+
+        [MenuItem("Alkkagi/Build Augment Assets")]
+        public static void Build()
+        {
+            if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets/_Project/Data", "Augments");
+
+            var augments = new List<Augment>
+            {
+                Make<StatAugment>("heavy", "무거운 돌", "내 돌의 질량이 1.5배가 됩니다.\n잘 밀리지 않고, 부딪힌 돌을 더 세게 밀어냅니다.",
+                    so => SetFloat(so, "_massMultiplier", 1.5f)),
+                Make<StatAugment>("power_up", "강타", "발사 세기가 20% 강해집니다.",
+                    so => SetFloat(so, "_impulseMultiplier", 1.2f)),
+                Make<KnockbackAugment>("knockback", "철권", "내 돌에 맞은 상대 돌이 1.4배 더 세게 밀려납니다.", null),
+                Make<CushionAugment>("cushion", "쿠션 벽", "라운드마다 한 번, 판 밖으로 나가는 내 돌을 튕겨 돌려보냅니다.",
+                    so => SetInt(so, "_chargesPerRound", 1)),
+                Make<FreezeAugment>("freeze", "동결", "조준 중 사용 · 라운드 1회\n상대 돌 하나를 2턴 동안 얼립니다. 얼린 돌은 쏠 수 없고 밀리지도 않습니다.",
+                    so =>
+                    {
+                        SetInt(so, "_chargesPerRound", 1);
+                        so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
+                        so.FindProperty("_target").enumValueIndex = (int)AugmentTarget.OpponentStone;
+                        so.FindProperty("_targetEffectId").stringValue = StoneEffects.Frozen;
+                        SetInt(so, "_targetEffectTurns", 2);
+                    }),
+                Make<BrakeAugment>("brake", "브레이크", "발사 후 사용 · 라운드 2회\n굴러가는 내 돌을 즉시 멈춥니다.",
+                    so =>
+                    {
+                        SetInt(so, "_chargesPerRound", 2);
+                        so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Simulating;
+                        so.FindProperty("_target").enumValueIndex = (int)AugmentTarget.None;
+                    }),
+            };
+
+            var library = AssetDatabase.LoadAssetAtPath<AugmentLibrary>(LibraryPath);
+            if (library == null)
+            {
+                library = ScriptableObject.CreateInstance<AugmentLibrary>();
+                AssetDatabase.CreateAsset(library, LibraryPath);
+            }
+            var libSo = new SerializedObject(library);
+            var list = libSo.FindProperty("_augments");
+            list.arraySize = augments.Count;
+            for (int i = 0; i < augments.Count; i++) list.GetArrayElementAtIndex(i).objectReferenceValue = augments[i];
+            libSo.ApplyModifiedPropertiesWithoutUndo();
+
+            // Fails loudly here if a definition is inconsistent, instead of at match start.
+            library.ToCatalog();
+
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[AugmentAssetBuilder] {augments.Count} augments in {LibraryPath}");
+        }
+
+        private static T Make<T>(string id, string displayName, string description, System.Action<SerializedObject> configure)
+            where T : Augment
+        {
+            string path = $"{Folder}/{id}.asset";
+            var asset = AssetDatabase.LoadAssetAtPath<T>(path);
+            bool created = asset == null;
+            if (created)
+            {
+                asset = ScriptableObject.CreateInstance<T>();
+                AssetDatabase.CreateAsset(asset, path);
+            }
+
+            var so = new SerializedObject(asset);
+            so.FindProperty("_id").stringValue = id;
+            so.FindProperty("_displayName").stringValue = displayName;
+            so.FindProperty("_description").stringValue = description;
+            // Tuning numbers are only seeded on creation so later edits in the inspector survive a rebuild.
+            if (created) configure?.Invoke(so);
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return asset;
+        }
+
+        private static void SetFloat(SerializedObject so, string name, float value) => so.FindProperty(name).floatValue = value;
+
+        private static void SetInt(SerializedObject so, string name, int value) => so.FindProperty(name).intValue = value;
+    }
+}

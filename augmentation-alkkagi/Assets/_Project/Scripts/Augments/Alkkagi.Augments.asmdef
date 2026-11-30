@@ -1,0 +1,17 @@
+{
+    "name": "Alkkagi.Augments",
+    "rootNamespace": "Alkkagi.Augments",
+    "references": [
+        "Alkkagi.Core",
+        "Alkkagi.Gameplay"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

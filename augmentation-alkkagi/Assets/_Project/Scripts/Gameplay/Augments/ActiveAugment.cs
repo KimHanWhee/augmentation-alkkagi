@@ -1,0 +1,26 @@
+using Alkkagi.Core.Augments;
+using UnityEngine;
+
+namespace Alkkagi.Gameplay.Augments
+{
+    /// <summary>An augment the player triggers with a button (docs/GDD.md §4.4).</summary>
+    public abstract class ActiveAugment : Augment
+    {
+        [SerializeField] private AugmentWindow _window = AugmentWindow.Aim;
+        [SerializeField] private AugmentTarget _target = AugmentTarget.None;
+        [Tooltip("Stone effect put on the target by the authority, e.g. \"frozen\". Empty for none.")]
+        [SerializeField] private string _targetEffectId;
+        [Tooltip("Turn ends the target effect survives after the current turn.")]
+        [SerializeField, Min(0)] private int _targetEffectTurns;
+
+        public AugmentWindow Window => _window;
+        public bool NeedsTarget => _target != AugmentTarget.None;
+        public AugmentTarget Target => _target;
+
+        public override AugmentDef ToDef() => new AugmentDef(Id, AugmentKind.Active, _window, ChargesPerRound, _target,
+            string.IsNullOrEmpty(_targetEffectId) ? null : _targetEffectId, _targetEffectTurns);
+
+        /// <summary>Called after the authority approved the use (AUGMENT_USED). Target is null when not needed.</summary>
+        public abstract void Apply(AugmentContext context, Stone target);
+    }
+}

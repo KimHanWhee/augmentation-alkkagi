@@ -183,6 +183,8 @@ namespace Alkkagi.Editor
             bootSo.FindProperty("_bot").objectReferenceValue = bot;
             bootSo.FindProperty("_gameConfig").objectReferenceValue = gameConfig;
             bootSo.FindProperty("_physicsConfig").objectReferenceValue = physicsConfig;
+            bootSo.FindProperty("_augmentLibrary").objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<Alkkagi.Gameplay.Augments.AugmentLibrary>(AugmentAssetBuilder.LibraryPath);
             bootSo.ApplyModifiedPropertiesWithoutUndo();
 
             CreateHud(match, gameConfig);

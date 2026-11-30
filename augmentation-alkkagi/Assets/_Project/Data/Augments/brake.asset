@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1b32b08fff9f401449421874cb20e65c, type: 3}
+  m_Name: brake
+  m_EditorClassIdentifier: Alkkagi.Augments::Alkkagi.Augments.BrakeAugment
+  _id: brake
+  _displayName: "\uBE0C\uB808\uC774\uD06C"
+  _description: "\uBC1C\uC0AC \uD6C4 \uC0AC\uC6A9 \xB7 \uB77C\uC6B4\uB4DC 2\uD68C\n\uAD74\uB7EC\uAC00\uB294
+    \uB0B4 \uB3CC\uC744 \uC989\uC2DC \uBA48\uCDA5\uB2C8\uB2E4."
+  _chargesPerRound: 2
+  _window: 2
+  _target: 0
+  _targetEffectId: 
+  _targetEffectTurns: 0
