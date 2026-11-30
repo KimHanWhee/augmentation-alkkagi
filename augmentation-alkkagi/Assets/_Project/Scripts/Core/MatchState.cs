@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using Alkkagi.Core.Augments;
 
 namespace Alkkagi.Core
 {
     public enum MatchPhase
     {
         Lobby,
+        AugmentSelect,
         Aim,
         Simulating,
         RoundEnd,
@@ -18,6 +20,10 @@ namespace Alkkagi.Core
         WrongPhase,
         NotYourTurn,
         InvalidStone,
+        InvalidAugment,
+        NoCharges,
+        InvalidTarget,
+        NoRerolls,
     }
 
     public enum TurnOutcome
@@ -29,17 +35,36 @@ namespace Alkkagi.Core
         MatchWon,
     }
 
+    /// <summary>A round-limited passive that fired during a shot (e.g. cushion), reported by the shooter.</summary>
+    public readonly struct ChargeUse
+    {
+        public int Player { get; }
+        public string AugmentId { get; }
+
+        public ChargeUse(int player, string augmentId)
+        {
+            Player = player;
+            AugmentId = augmentId;
+        }
+    }
+
     /// <summary>
-    /// Authoritative 1v1 match rules (docs/GDD.md §3, §5). Rejected commands never change state.
+    /// Authoritative 1v1 match rules (docs/GDD.md §3-5). Rejected commands never change state.
+    /// Without an AugmentSetup the augment selection phase is skipped entirely.
     /// </summary>
     public sealed class MatchState
     {
         public const int NoPlayer = -1;
+        private static readonly ChargeUse[] NoChargeUses = Array.Empty<ChargeUse>();
 
         private readonly MatchSettings _settings;
+        private readonly AugmentSetup _augments;
         private readonly SortedDictionary<int, StoneData> _stones = new SortedDictionary<int, StoneData>();
         private readonly int[] _scores;
+        private readonly AugmentLoadout[] _loadouts;
+        private readonly AugmentOffer[] _offers;
         private int _roundFirstPlayer;
+        private int _pendingFirstPlayer;
 
         public MatchPhase Phase { get; private set; } = MatchPhase.Lobby;
         /// <summary>1-based count of rounds started, including replays after a draw.</summary>
@@ -53,12 +78,26 @@ namespace Alkkagi.Core
         public IReadOnlyList<int> Scores => _scores;
         public IEnumerable<StoneData> Stones => _stones.Values;
         public MatchSettings Settings => _settings;
+        public bool HasAugments => _augments != null;
 
-        public MatchState(MatchSettings settings)
+        public MatchState(MatchSettings settings, AugmentSetup augments = null)
         {
             _settings = settings;
+            _augments = augments;
             _scores = new int[settings.PlayerCount];
+            _loadouts = new AugmentLoadout[settings.PlayerCount];
+            _offers = new AugmentOffer[settings.PlayerCount];
+            for (int i = 0; i < settings.PlayerCount; i++)
+            {
+                _loadouts[i] = new AugmentLoadout();
+                _offers[i] = new AugmentOffer();
+            }
         }
+
+        public AugmentLoadout GetLoadout(int player) => _loadouts[player];
+
+        /// <summary>The player's offer for the current selection phase.</summary>
+        public AugmentOffer GetOffer(int player) => _offers[player];
 
         /// <summary>Starts a new match from the lobby or as a rematch after MatchEnd.</summary>
         public void StartMatch()
@@ -67,10 +106,11 @@ namespace Alkkagi.Core
                 throw new InvalidOperationException($"Cannot start a match during {Phase}.");
 
             Array.Clear(_scores, 0, _scores.Length);
+            foreach (var loadout in _loadouts) loadout.Clear();
             Round = 0;
             RoundWinner = NoPlayer;
             MatchWinner = NoPlayer;
-            BeginRound(0);
+            PrepareRound(firstPlayer: 0, comebackPlayer: NoPlayer);
         }
 
         public void StartNextRound()
@@ -78,24 +118,88 @@ namespace Alkkagi.Core
             if (Phase != MatchPhase.RoundEnd)
                 throw new InvalidOperationException($"Cannot start the next round during {Phase}.");
 
-            // Draw replays with the same opener; otherwise the loser opens to soften snowballing.
-            int first = RoundWinner == NoPlayer ? _roundFirstPlayer : OpponentOf(RoundWinner);
-            BeginRound(first);
+            // Draw replays with the same opener and no comeback bonus; otherwise the loser opens and gets the bonus.
+            if (RoundWinner == NoPlayer) PrepareRound(_roundFirstPlayer, NoPlayer);
+            else
+            {
+                int loser = OpponentOf(RoundWinner);
+                PrepareRound(loser, loser);
+            }
+        }
+
+        public CommandResult PickAugment(int player, string augmentId)
+        {
+            if (Phase != MatchPhase.AugmentSelect) return CommandResult.WrongPhase;
+            var offer = _offers[player];
+            if (offer.IsDone) return CommandResult.WrongPhase;
+            if (!Contains(offer.Options, augmentId) || !_augments.Catalog.TryGet(augmentId, out var def))
+                return CommandResult.InvalidAugment;
+
+            offer.Picked = augmentId;
+            _loadouts[player].Add(def);
+            if (AllOffersDone()) BeginRound(_pendingFirstPlayer);
+            return CommandResult.Ok;
+        }
+
+        public CommandResult RerollAugment(int player)
+        {
+            if (Phase != MatchPhase.AugmentSelect) return CommandResult.WrongPhase;
+            var offer = _offers[player];
+            if (offer.IsDone) return CommandResult.WrongPhase;
+            if (offer.RerollsLeft <= 0) return CommandResult.NoRerolls;
+
+            var previous = new List<string>(offer.Options);
+            offer.SetOptions(AugmentDraw.Draw(_augments.Catalog, _loadouts[player], _augments.Rules,
+                previous.Count, _augments.Random, previous));
+            offer.RerollsLeft--;
+            return CommandResult.Ok;
         }
 
         public CommandResult Shoot(int player, int stoneId)
         {
             if (Phase != MatchPhase.Aim) return CommandResult.WrongPhase;
             if (player != CurrentPlayer) return CommandResult.NotYourTurn;
-            if (!_stones.TryGetValue(stoneId, out var stone) || stone.Owner != player) return CommandResult.InvalidStone;
+            if (!_stones.TryGetValue(stoneId, out var stone) || stone.Owner != player || !stone.CanBeShot)
+                return CommandResult.InvalidStone;
 
             Phase = MatchPhase.Simulating;
             return CommandResult.Ok;
         }
 
+        /// <param name="targetStoneId">Required when the augment needs a target; ignored otherwise.</param>
+        public CommandResult UseAugment(int player, string augmentId, int? targetStoneId)
+        {
+            if (Phase != MatchPhase.Aim && Phase != MatchPhase.Simulating) return CommandResult.WrongPhase;
+            if (player != CurrentPlayer) return CommandResult.NotYourTurn;
+
+            var instance = _loadouts[player].Find(augmentId);
+            if (instance == null || instance.Def.Kind != AugmentKind.Active) return CommandResult.InvalidAugment;
+            if (!WindowMatches(instance.Def.Window)) return CommandResult.WrongPhase;
+            if (!instance.CanUse) return CommandResult.NoCharges;
+
+            StoneData target = default;
+            if (instance.Def.NeedsTarget)
+            {
+                if (targetStoneId == null || !_stones.TryGetValue(targetStoneId.Value, out target))
+                    return CommandResult.InvalidTarget;
+                if (instance.Def.Target == AugmentTarget.OpponentStone && target.Owner == player)
+                    return CommandResult.InvalidTarget;
+            }
+
+            instance.Consume();
+            if (instance.Def.TargetEffectId != null)
+                AddEffect(target, new StoneEffect(instance.Def.TargetEffectId, Turn + instance.Def.TargetEffectTurns));
+            return CommandResult.Ok;
+        }
+
+        public CommandResult CommitTurn(int player, IReadOnlyList<StoneData> stones, IReadOnlyCollection<int> outStoneIds, out TurnOutcome outcome) =>
+            CommitTurn(player, stones, outStoneIds, NoChargeUses, out outcome);
+
         /// <param name="stones">Resting state reported by the shooter. Unreported live stones keep their last state.</param>
         /// <param name="outStoneIds">Stones that left the board during this turn.</param>
-        public CommandResult CommitTurn(int player, IReadOnlyList<StoneData> stones, IReadOnlyCollection<int> outStoneIds, out TurnOutcome outcome)
+        /// <param name="chargeUses">Round-limited passives that fired during the shot.</param>
+        public CommandResult CommitTurn(int player, IReadOnlyList<StoneData> stones, IReadOnlyCollection<int> outStoneIds,
+            IReadOnlyList<ChargeUse> chargeUses, out TurnOutcome outcome)
         {
             outcome = TurnOutcome.None;
             if (Phase != MatchPhase.Simulating) return CommandResult.WrongPhase;
@@ -110,13 +214,16 @@ namespace Alkkagi.Core
             {
                 if (!_stones.ContainsKey(id)) return CommandResult.InvalidStone;
             }
+            var chargeResult = ValidateChargeUses(chargeUses);
+            if (chargeResult != CommandResult.Ok) return chargeResult;
 
             foreach (var stone in stones)
             {
-                // Owner and radius stay authoritative; only motion comes from the shooter.
+                // Owner, radius, and effects stay authoritative; only motion comes from the shooter.
                 _stones[stone.Id] = _stones[stone.Id].WithMotion(stone.Position, stone.Velocity);
             }
             foreach (int id in outStoneIds) _stones.Remove(id);
+            foreach (var use in chargeUses) _loadouts[use.Player].Find(use.AugmentId).Consume();
 
             outcome = ResolveTurn();
             return CommandResult.Ok;
@@ -130,6 +237,23 @@ namespace Alkkagi.Core
                 if (stone.Owner == player) count++;
             }
             return count;
+        }
+
+        private CommandResult ValidateChargeUses(IReadOnlyList<ChargeUse> uses)
+        {
+            if (uses.Count == 0) return CommandResult.Ok;
+            var pending = new Dictionary<AugmentInstance, int>();
+            foreach (var use in uses)
+            {
+                if (use.Player < 0 || use.Player >= _loadouts.Length) return CommandResult.InvalidAugment;
+                var instance = _loadouts[use.Player].Find(use.AugmentId);
+                if (instance == null || instance.Def.Kind != AugmentKind.Passive || !instance.TracksCharges)
+                    return CommandResult.InvalidAugment;
+                pending.TryGetValue(instance, out int already);
+                if (already + 1 > instance.ChargesLeft) return CommandResult.NoCharges;
+                pending[instance] = already + 1;
+            }
+            return CommandResult.Ok;
         }
 
         private TurnOutcome ResolveTurn()
@@ -167,8 +291,33 @@ namespace Alkkagi.Core
             // Strict alternation: knocking out a stone never grants an extra turn.
             CurrentPlayer = OpponentOf(CurrentPlayer);
             Turn++;
+            ExpireEffects();
             Phase = MatchPhase.Aim;
             return TurnOutcome.NextTurn;
+        }
+
+        private void PrepareRound(int firstPlayer, int comebackPlayer)
+        {
+            _pendingFirstPlayer = firstPlayer;
+            if (_augments == null)
+            {
+                BeginRound(firstPlayer);
+                return;
+            }
+
+            Phase = MatchPhase.AugmentSelect;
+            var rules = _augments.Rules;
+            for (int player = 0; player < _offers.Length; player++)
+            {
+                bool comeback = player == comebackPlayer;
+                var offer = _offers[player];
+                offer.Picked = null;
+                offer.RerollsLeft = comeback ? rules.ComebackRerolls : 0;
+                offer.SetOptions(AugmentDraw.Draw(_augments.Catalog, _loadouts[player], rules,
+                    comeback ? rules.ComebackOptions : rules.OptionsPerOffer, _augments.Random));
+            }
+            // Nothing left to offer anyone (catalog exhausted): go straight to the round.
+            if (AllOffersDone()) BeginRound(firstPlayer);
         }
 
         private void BeginRound(int firstPlayer)
@@ -180,8 +329,59 @@ namespace Alkkagi.Core
 
             _stones.Clear();
             foreach (var stone in StoneLayout.CreateRows(_settings)) _stones.Add(stone.Id, stone);
+            foreach (var loadout in _loadouts) loadout.RechargeAll();
 
             Phase = MatchPhase.Aim;
+        }
+
+        private bool AllOffersDone()
+        {
+            foreach (var offer in _offers)
+            {
+                if (!offer.IsDone) return false;
+            }
+            return true;
+        }
+
+        private bool WindowMatches(AugmentWindow window) =>
+            (window == AugmentWindow.Aim && Phase == MatchPhase.Aim)
+            || (window == AugmentWindow.Simulating && Phase == MatchPhase.Simulating);
+
+        private void AddEffect(StoneData target, StoneEffect effect)
+        {
+            var effects = new List<StoneEffect>();
+            foreach (var existing in target.Effects)
+            {
+                // Re-applying the same effect refreshes it instead of stacking.
+                if (existing.Id != effect.Id) effects.Add(existing);
+            }
+            effects.Add(effect);
+            _stones[target.Id] = target.WithEffects(effects);
+        }
+
+        private void ExpireEffects()
+        {
+            var ids = new List<int>(_stones.Keys);
+            foreach (int id in ids)
+            {
+                var stone = _stones[id];
+                if (stone.Effects.Count == 0) continue;
+                var kept = new List<StoneEffect>();
+                foreach (var effect in stone.Effects)
+                {
+                    if (effect.UntilTurn >= Turn) kept.Add(effect);
+                }
+                if (kept.Count != stone.Effects.Count) _stones[id] = stone.WithEffects(kept);
+            }
+        }
+
+        private static bool Contains(IReadOnlyList<string> list, string value)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i] == value) return true;
+            }
+            return false;
         }
 
         private static int OpponentOf(int player) => 1 - player;
