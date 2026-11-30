@@ -28,6 +28,9 @@ namespace Alkkagi.Net.Local
         public event Action<AugmentPickedMsg> OnAugmentPicked;
         public event Action<RoundStartMsg> OnRoundStart;
         public event Action<TurnStartMsg> OnTurnStart;
+        // Everyone shares the screen, so there is no remote view to feed and no connection to lose.
+        public event Action<SnapshotRelayMsg> OnSnapshot { add { } remove { } }
+        public event Action<string> OnConnectionLost { add { } remove { } }
         public event Action<AugmentUsedMsg> OnAugmentUsed;
         public event Action<AugmentRejectedMsg> OnAugmentRejected;
         public event Action<TurnResultMsg> OnTurnResult;
@@ -80,6 +83,8 @@ namespace Alkkagi.Net.Local
             _authority.TurnCommit(_currentTurnPlayer, msg);
             Pump();
         }
+
+        public void SendSnapshot(SnapshotMsg msg) { }
 
         public void SendUseAugment(UseAugmentMsg msg)
         {

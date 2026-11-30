@@ -6,7 +6,6 @@ namespace Alkkagi.Net
 {
     /// <summary>
     /// Transport-agnostic link to the match authority (docs/NETWORK.md).
-    /// Snapshot members are added with M4.
     /// </summary>
     public interface IGameNetwork
     {
@@ -15,12 +14,16 @@ namespace Alkkagi.Net
         event Action<AugmentPickedMsg> OnAugmentPicked;
         event Action<RoundStartMsg> OnRoundStart;
         event Action<TurnStartMsg> OnTurnStart;
+        /// <summary>Live stone positions from the remote shooter (online only).</summary>
+        event Action<SnapshotRelayMsg> OnSnapshot;
         event Action<AugmentUsedMsg> OnAugmentUsed;
         event Action<AugmentRejectedMsg> OnAugmentRejected;
         event Action<TurnResultMsg> OnTurnResult;
         event Action<RoundEndMsg> OnRoundEnd;
         event Action<MatchEndMsg> OnMatchEnd;
         event Action<ErrorMsg> OnError;
+        /// <summary>The link to the authority or the other player is gone; the reason is player-facing text.</summary>
+        event Action<string> OnConnectionLost;
 
         /// <summary>Players this client acts for. Same device: every player (bots included); online: just this client's player.</summary>
         IReadOnlyList<string> LocalPlayerIds { get; }
@@ -36,6 +39,8 @@ namespace Alkkagi.Net
         void SendReroll();
         void SendShoot(ShootMsg msg);
         void SendTurnCommit(TurnCommitMsg msg);
+        /// <summary>Shooter only, while simulating. No-op where nobody is watching remotely.</summary>
+        void SendSnapshot(SnapshotMsg msg);
         void SendUseAugment(UseAugmentMsg msg);
     }
 }
