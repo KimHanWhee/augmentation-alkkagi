@@ -29,9 +29,13 @@ namespace Alkkagi.Gameplay.Config
         [Header("Feel")]
         [SerializeField] private FeelSettings _feel = new FeelSettings();
 
+        [Header("Bot")]
+        [SerializeField] private BotSettings _bots = new BotSettings();
+
         public float BoardHalfSize => _boardHalfSize;
         public float CameraPadding => _cameraPadding;
         public FeelSettings Feel => _feel;
+        public BotSettings Bots => _bots;
 
         public Color GetPlayerColor(int player) => _playerColors[player];
 

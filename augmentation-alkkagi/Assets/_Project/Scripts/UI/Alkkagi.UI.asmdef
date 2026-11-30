@@ -4,7 +4,8 @@
     "references": [
         "Alkkagi.Core",
         "Alkkagi.Gameplay",
-        "UnityEngine.UI"
+        "UnityEngine.UI",
+        "Unity.TextMeshPro"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

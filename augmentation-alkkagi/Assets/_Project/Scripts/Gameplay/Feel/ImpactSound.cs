@@ -27,12 +27,13 @@ namespace Alkkagi.Gameplay.Feel
             }
         }
 
-        public void Play(float intensity, FeelSettings feel)
+        /// <param name="masterVolume">Player's SFX volume setting, 0-1.</param>
+        public void Play(float intensity, FeelSettings feel, float masterVolume)
         {
             var source = _sources[_next];
             _next = (_next + 1) % _sources.Length;
 
-            source.volume = Mathf.Lerp(feel.SoundMinVolume, feel.SoundMaxVolume, intensity);
+            source.volume = Mathf.Lerp(feel.SoundMinVolume, feel.SoundMaxVolume, intensity) * masterVolume;
             source.pitch = Mathf.Lerp(feel.SoundPitchSoft, feel.SoundPitchHard, intensity)
                 + Random.Range(-feel.SoundPitchJitter, feel.SoundPitchJitter);
             source.Play();

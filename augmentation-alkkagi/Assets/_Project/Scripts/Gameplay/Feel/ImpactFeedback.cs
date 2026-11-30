@@ -1,4 +1,5 @@
 using Alkkagi.Gameplay.Config;
+using Alkkagi.Gameplay.Settings;
 using UnityEngine;
 
 namespace Alkkagi.Gameplay.Feel
@@ -21,9 +22,12 @@ namespace Alkkagi.Gameplay.Feel
             float intensity = feel.EvaluateIntensity(info.Impulse);
             if (intensity <= 0f) return;
 
-            if (feel.ShakeEnabled) _cameraShake.Shake(feel.ShakeMaxAmplitude * intensity, feel.ShakeDuration);
-            if (feel.HitStopEnabled && intensity >= feel.HitStopMinIntensity) _hitStop.Trigger(feel.HitStopMaxDuration * intensity);
-            if (feel.SoundEnabled) _impactSound.Play(intensity, feel);
+            if (feel.ShakeEnabled && GameSettings.ScreenShake)
+                _cameraShake.Shake(feel.ShakeMaxAmplitude * intensity, feel.ShakeDuration);
+            if (feel.HitStopEnabled && GameSettings.HitStop && intensity >= feel.HitStopMinIntensity)
+                _hitStop.Trigger(feel.HitStopMaxDuration * intensity);
+            if (feel.SoundEnabled && GameSettings.SfxVolume > 0f)
+                _impactSound.Play(intensity, feel, GameSettings.SfxVolume);
         }
     }
 }
