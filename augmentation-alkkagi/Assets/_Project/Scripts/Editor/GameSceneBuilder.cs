@@ -190,6 +190,110 @@ namespace Alkkagi.Editor
 
             var canvas = CreateHud(match, gameConfig);
             CreateAugmentHud(canvas.transform, match);
+            // Last, so it covers the HUD while it is open.
+            CreateWaitingRoom(canvas.transform, match, gameConfig);
+        }
+
+        private static readonly Color WaitingRoomBackground = new Color(0.1f, 0.1f, 0.12f, 1f);
+        private const float RoomTitleSize = 72f;
+        private const float RoomHeadingSize = 48f;
+        private const float RoomTextSize = 40f;
+        private static readonly Vector2 RoomColumnSize = new Vector2(760f, 80f);
+        private static readonly Vector2 ArrowSize = new Vector2(80f, 72f);
+        private static readonly Vector2 AugmentToggleSize = new Vector2(240f, 64f);
+        private static readonly Vector2 RoomActionSize = new Vector2(360f, 96f);
+        private const float LeftColumnX = -440f;
+        private const float RightColumnX = 400f;
+
+        private static void CreateWaitingRoom(Transform canvas, MatchController match, GameConfig gameConfig)
+        {
+            var panel = UiFactory.CreateImage(canvas, "WaitingRoom", WaitingRoomBackground);
+            UiFactory.Stretch(panel.rectTransform);
+            var root = panel.transform;
+
+            var title = UiFactory.CreateText(root, "Title", "대기방", RoomTitleSize, TextAlignmentOptions.Center, new Vector2(800f, 100f), bold: true);
+            UiFactory.Anchor(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(800f, 100f));
+            var code = UiFactory.CreateText(root, "Code", string.Empty, RoomHeadingSize, TextAlignmentOptions.Center, new Vector2(800f, 70f), bold: true);
+            UiFactory.Anchor(code.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -140f), new Vector2(800f, 70f));
+
+            // Left: players.
+            RoomText(root, "PlayersHeading", "참가자", RoomHeadingSize, new Vector2(LeftColumnX, 260f), RoomColumnSize, bold: true);
+            var players = RoomText(root, "Players", string.Empty, RoomTextSize, new Vector2(LeftColumnX, 80f), new Vector2(RoomColumnSize.x, 280f), bold: false);
+            players.alignment = TextAlignmentOptions.TopLeft;
+
+            // Right: settings.
+            RoomText(root, "SettingsHeading", "설정", RoomHeadingSize, new Vector2(RightColumnX, 260f), RoomColumnSize, bold: true);
+            var turn = SettingRow(root, "Turn", "턴 시간제한", 180f, out var turnPrev, out var turnNext);
+            var pick = SettingRow(root, "Pick", "증강 선택 시간", 100f, out var pickPrev, out var pickNext);
+            RoomText(root, "AugmentsHeading", "나올 증강", RoomHeadingSize, new Vector2(RightColumnX, 20f), RoomColumnSize, bold: true);
+
+            var grid = UiFactory.CreateRect(root, "Augments");
+            UiFactory.Anchor(grid, new Vector2(0.5f, 0.5f), new Vector2(RightColumnX, -140f), new Vector2(RoomColumnSize.x, 240f));
+            var layout = grid.gameObject.AddComponent<GridLayoutGroup>();
+            layout.cellSize = AugmentToggleSize;
+            layout.spacing = new Vector2(12f, 12f);
+            layout.childAlignment = TextAnchor.UpperLeft;
+            var template = UiFactory.CreateToggle(grid, "AugmentTemplate", string.Empty, AugmentToggleSize, RoomTextSize * 0.8f);
+            template.gameObject.SetActive(false);
+
+            // Bottom: status and actions.
+            var status = RoomText(root, "Status", string.Empty, RoomTextSize, new Vector2(0f, -330f), new Vector2(1400f, 70f), bold: false);
+            var ready = UiFactory.CreateButton(root, "ReadyButton", "준비", RoomActionSize, ButtonFontSize, out var readyLabel);
+            UiFactory.Anchor((RectTransform)ready.transform, new Vector2(0.5f, 0f), new Vector2(0f, 40f), RoomActionSize);
+            var start = UiFactory.CreateButton(root, "StartButton", "시작", RoomActionSize, ButtonFontSize);
+            UiFactory.Anchor((RectTransform)start.transform, new Vector2(0.5f, 0f), new Vector2(0f, 40f), RoomActionSize);
+            var leave = UiFactory.CreateButton(root, "LeaveButton", "나가기", ExitButtonSize, ButtonFontSize);
+            UiFactory.Anchor((RectTransform)leave.transform, new Vector2(0f, 1f), new Vector2(24f, -24f), ExitButtonSize);
+
+            var hud = canvas.gameObject.AddComponent<WaitingRoomHud>();
+            var so = new SerializedObject(hud);
+            so.FindProperty("_match").objectReferenceValue = match;
+            so.FindProperty("_gameConfig").objectReferenceValue = gameConfig;
+            so.FindProperty("_panel").objectReferenceValue = panel.gameObject;
+            so.FindProperty("_codeText").objectReferenceValue = code;
+            so.FindProperty("_playersText").objectReferenceValue = players;
+            so.FindProperty("_turnValueText").objectReferenceValue = turn;
+            so.FindProperty("_turnPrevButton").objectReferenceValue = turnPrev;
+            so.FindProperty("_turnNextButton").objectReferenceValue = turnNext;
+            so.FindProperty("_pickValueText").objectReferenceValue = pick;
+            so.FindProperty("_pickPrevButton").objectReferenceValue = pickPrev;
+            so.FindProperty("_pickNextButton").objectReferenceValue = pickNext;
+            so.FindProperty("_augmentToggleTemplate").objectReferenceValue = template;
+            so.FindProperty("_readyButton").objectReferenceValue = ready;
+            so.FindProperty("_readyLabel").objectReferenceValue = readyLabel;
+            so.FindProperty("_startButton").objectReferenceValue = start;
+            so.FindProperty("_leaveButton").objectReferenceValue = leave;
+            so.FindProperty("_statusText").objectReferenceValue = status;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static TextMeshProUGUI RoomText(Transform parent, string name, string text, float size, Vector2 position, Vector2 box, bool bold)
+        {
+            var tmp = UiFactory.CreateText(parent, name, text, size, TextAlignmentOptions.Center, box, bold);
+            UiFactory.Anchor(tmp.rectTransform, new Vector2(0.5f, 0.5f), position, box);
+            return tmp;
+        }
+
+        /// <summary>"label   [<] value [>]" in the right column; returns the value text.</summary>
+        private static TextMeshProUGUI SettingRow(Transform parent, string name, string label, float y,
+            out Button prev, out Button next)
+        {
+            const float labelWidth = 320f;
+            const float valueWidth = 220f;
+            float left = RightColumnX - RoomColumnSize.x / 2f;
+
+            var labelText = RoomText(parent, name + "Label", label, RoomTextSize, new Vector2(left + labelWidth / 2f, y), new Vector2(labelWidth, ArrowSize.y), bold: false);
+            labelText.alignment = TextAlignmentOptions.MidlineLeft;
+
+            float x = left + labelWidth + ArrowSize.x / 2f;
+            prev = UiFactory.CreateButton(parent, name + "Prev", "<", ArrowSize, ButtonFontSize);
+            UiFactory.Anchor((RectTransform)prev.transform, new Vector2(0.5f, 0.5f), new Vector2(x, y), ArrowSize);
+            x += ArrowSize.x / 2f + valueWidth / 2f;
+            var value = RoomText(parent, name + "Value", string.Empty, RoomTextSize, new Vector2(x, y), new Vector2(valueWidth, ArrowSize.y), bold: true);
+            x += valueWidth / 2f + ArrowSize.x / 2f;
+            next = UiFactory.CreateButton(parent, name + "Next", ">", ArrowSize, ButtonFontSize);
+            UiFactory.Anchor((RectTransform)next.transform, new Vector2(0.5f, 0.5f), new Vector2(x, y), ArrowSize);
+            return value;
         }
 
         private static Canvas CreateHud(MatchController match, GameConfig gameConfig)

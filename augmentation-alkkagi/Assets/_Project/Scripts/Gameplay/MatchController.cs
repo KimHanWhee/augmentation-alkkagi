@@ -39,6 +39,7 @@ namespace Alkkagi.Gameplay
         private readonly HashSet<string> _botPlayerIds = new HashSet<string>();
         private readonly Dictionary<string, string> _labels = new Dictionary<string, string>();
         private readonly Dictionary<string, string> _nicknames = new Dictionary<string, string>();
+        private readonly List<PlayerDto> _roomPlayers = new List<PlayerDto>();
         // Open offers this client can see, keyed by player id. Same device sees everyone's.
         private readonly Dictionary<string, AugmentOfferMsg> _offers = new Dictionary<string, AugmentOfferMsg>();
         private IGameNetwork _net;
@@ -49,6 +50,8 @@ namespace Alkkagi.Gameplay
         private float _snapshotTimer;
 
         public event Action StateChanged;
+        /// <summary>The authority refused a request of ours; the argument is an ErrorCodes value.</summary>
+        public event Action<string> RequestRefused;
         /// <summary>Human-readable notice, e.g. an augment use the authority refused.</summary>
         public event Action<string> Notice;
 
@@ -63,6 +66,16 @@ namespace Alkkagi.Gameplay
         public AugmentRuntime Augments => _augments;
         /// <summary>Active augment waiting for the player to click a target stone, or null.</summary>
         public ActiveAugment Targeting { get; private set; }
+        /// <summary>Waiting room: everyone in the room with their ready flags, in seat order.</summary>
+        public IReadOnlyList<PlayerDto> RoomPlayers => _roomPlayers;
+        public string HostId { get; private set; }
+        public RoomSettings RoomSettings { get; private set; } = RoomSettings.NoLimits;
+        public bool IsLocalHost => HostId != null && _net != null && Contains(_net.LocalPlayerIds, HostId);
+        public bool IsLocalReady => _roomPlayers.Exists(p => p.ready && _net != null && Contains(_net.LocalPlayerIds, p.playerId));
+        /// <summary>The room is full and everyone but the host is ready, so the host may start.</summary>
+        public bool CanHostStart =>
+            _roomPlayers.Count >= MatchSettings.SupportedPlayerCount && _roomPlayers.TrueForAll(p => p.playerId == HostId || p.ready);
+
         /// <summary>Why the match stopped, when View is ConnectionLost.</summary>
         public string ConnectionLostReason { get; private set; }
 
@@ -144,6 +157,20 @@ namespace Alkkagi.Gameplay
 
         /// <summary>Lobby: start. Round over: next round. Match over: rematch.</summary>
         public void Ready() => _net.SendReady();
+
+        /// <summary>Waiting room: toggle this player's ready flag.</summary>
+        public void SetReady(bool ready) => _net.SendReady(ready);
+
+        /// <summary>Waiting room, host only.</summary>
+        public void StartMatch() => _net.SendStartMatch();
+
+        /// <summary>Waiting room, host only. Sends the whole settings set.</summary>
+        public void ChangeRoomSettings(RoomSettings settings)
+        {
+            var msg = new RoomSettingsMsg { turnSeconds = settings.TurnSeconds, pickSeconds = settings.PickSeconds };
+            msg.disabledAugments.AddRange(settings.DisabledAugments);
+            _net.SendRoomSettings(msg);
+        }
 
         public void PickAugment(string augmentId) => _net.SendPickAugment(augmentId);
 
@@ -306,11 +333,16 @@ namespace Alkkagi.Gameplay
         {
             if (!Accept(msg)) return;
             _playerIds.Clear();
+            _roomPlayers.Clear();
             foreach (var p in msg.players)
             {
                 _playerIds.Add(p.playerId);
                 _nicknames[p.playerId] = p.nickname;
+                _roomPlayers.Add(p);
             }
+            HostId = msg.hostId;
+            if (msg.settings != null)
+                RoomSettings = new RoomSettings(msg.settings.turnSeconds, msg.settings.pickSeconds, msg.settings.disabledAugments);
             if (View == MatchView.Connecting) SetView(MatchView.Lobby);
             else StateChanged?.Invoke();
         }
@@ -426,6 +458,7 @@ namespace Alkkagi.Gameplay
         {
             if (!Accept(msg)) return;
             Debug.LogWarning($"[MatchController] Authority rejected request: {msg.code} {msg.message}");
+            RequestRefused?.Invoke(msg.code);
         }
 
         private void ApplyCharges(Dictionary<string, Dictionary<string, int>> charges)

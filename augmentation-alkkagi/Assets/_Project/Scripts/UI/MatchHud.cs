@@ -1,7 +1,6 @@
 using Alkkagi.Core;
 using Alkkagi.Gameplay;
 using Alkkagi.Gameplay.Config;
-using Alkkagi.Gameplay.Online;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -12,8 +11,6 @@ namespace Alkkagi.UI
     /// <summary>Match HUD: score, whose turn, lobby and round/match banners, and a way back to the menu.</summary>
     public sealed class MatchHud : MonoBehaviour
     {
-        private const int PlayersPerMatch = 2;
-
         [SerializeField] private MatchController _match;
         [SerializeField] private GameConfig _gameConfig;
         [SerializeField] private TMP_Text _scoreText;
@@ -119,9 +116,6 @@ namespace Alkkagi.UI
         {
             switch (_match.View)
             {
-                case MatchView.Lobby when IsOnline:
-                    ShowLobby();
-                    break;
                 case MatchView.AugmentSelect when IsOnline && _match.PendingPicker == MatchState.NoPlayer:
                     // Our pick is in; the augment panel stays hidden until the opponent finishes.
                     ShowBanner("상대가 증강을 고르는 중…", null, showMenu: false);
@@ -141,17 +135,6 @@ namespace Alkkagi.UI
                     _banner.SetActive(false);
                     break;
             }
-        }
-
-        private void ShowLobby()
-        {
-            string code = OnlineServices.Sessions?.Active?.RoomCode ?? string.Empty;
-            if (_match.PlayerIds.Count < PlayersPerMatch)
-                ShowBanner($"방 코드  {code}\n<size=60%>상대를 기다리는 중…</size>", null, showMenu: false);
-            else if (_waitingForOpponent)
-                ShowBanner("상대가 시작하기를 기다리는 중…", null, showMenu: false);
-            else
-                ShowBanner("상대가 들어왔어요!", "시작", showMenu: false);
         }
 
         private void ShowReadyBanner(string message, string buttonLabel, bool showMenu)

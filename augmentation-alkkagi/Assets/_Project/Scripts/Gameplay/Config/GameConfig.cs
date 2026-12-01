@@ -69,6 +69,7 @@ namespace Alkkagi.Gameplay.Config
         public float MaxExtrapolation => _maxExtrapolation;
         public System.Collections.Generic.IReadOnlyList<int> TurnSecondOptions => _turnSecondOptions;
         public System.Collections.Generic.IReadOnlyList<int> PickSecondOptions => _pickSecondOptions;
+        public int MinEnabledAugments => _minEnabledAugments;
 
         public Color GetPlayerColor(int player) => _playerColors[player];
 
