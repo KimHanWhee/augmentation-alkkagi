@@ -23,6 +23,8 @@ namespace Alkkagi.Gameplay
         [SerializeField] private Sprite[] _stoneSprites = new Sprite[0];
         [Tooltip("Pulsing ring around stones that can be picked as an augment target.")]
         [SerializeField] private Color _targetHighlightColor = new Color(0.93f, 0.52f, 0.13f);
+        [Tooltip("Drawn over frozen stones (1 unit across = stone size). Empty falls back to the tint only.")]
+        [SerializeField] private Sprite _frozenOverlay;
         [Tooltip("Color blended onto frozen stones.")]
         [SerializeField] private Color _frozenTint = new Color(0.55f, 0.85f, 1f);
 
@@ -99,7 +101,7 @@ namespace Alkkagi.Gameplay
                 // Real art already carries the player's look; only the placeholder needs tinting.
                 var tint = sprite != null ? Color.white : _gameConfig.GetPlayerColor(data.Owner);
                 stone.Init(data.Id, data.Owner, sprite, tint, _physicsConfig, stats, MaterialFor(stats.Bounciness));
-                stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint);
+                stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint, _frozenOverlay);
                 stone.SetRemote(_remote);
                 _stones.Add(stone);
             }
@@ -133,7 +135,7 @@ namespace Alkkagi.Gameplay
                 if (byId.TryGetValue(stone.Id, out var data))
                 {
                     stone.Place(data.Position.ToUnity());
-                    stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint);
+                    stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint, _frozenOverlay);
                 }
                 else stone.Fall(_fallDuration);
             }
@@ -186,7 +188,7 @@ namespace Alkkagi.Gameplay
         }
 
         /// <summary>Freeze a stone right away (e.g. on AUGMENT_USED), before the next confirmed state arrives.</summary>
-        public void Freeze(Stone stone) => stone.SetFrozen(true, _frozenTint);
+        public void Freeze(Stone stone) => stone.SetFrozen(true, _frozenTint, _frozenOverlay);
 
         private Sprite StoneSpriteFor(int owner) =>
             owner >= 0 && owner < _stoneSprites.Length ? _stoneSprites[owner] : null;

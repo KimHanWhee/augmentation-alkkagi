@@ -28,6 +28,7 @@ namespace Alkkagi.Editor
 
         private const string BoardArtPath = "Assets/_Project/Art/Match/board.png";
         private const string BackdropArtPath = "Assets/_Project/Art/Match/backdrop.png";
+        private const string FrozenArtPath = "Assets/_Project/Art/Match/effect_frozen.png";
         private static readonly string[] StoneArtPaths = { "Assets/_Project/Art/Match/stone_white.png", "Assets/_Project/Art/Match/stone_black.png" };
         private const string MenuBackgroundPath = "Assets/_Project/Art/UI/menu_background.png";
         private const int BackdropSortingOrder = -20;
@@ -126,6 +127,7 @@ namespace Alkkagi.Editor
             so.FindProperty("_surface").objectReferenceValue = surface;
             so.FindProperty("_spawnSandboxOnStart").boolValue = spawnSandboxOnStart;
             so.FindProperty("_surfaceSprite").objectReferenceValue = UiFactory.LoadWorldSprite(BoardArtPath);
+            so.FindProperty("_frozenOverlay").objectReferenceValue = UiFactory.LoadWorldSprite(FrozenArtPath);
             var stones = so.FindProperty("_stoneSprites");
             stones.arraySize = StoneArtPaths.Length;
             for (int i = 0; i < StoneArtPaths.Length; i++)
