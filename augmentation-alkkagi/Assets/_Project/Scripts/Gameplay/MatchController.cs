@@ -48,6 +48,8 @@ namespace Alkkagi.Gameplay
         private int _snapshotTick;
         private int _lastRemoteTick;
         private float _snapshotTimer;
+        // Hits simulated since the last snapshot, sent along so watchers get the same impact feedback.
+        private readonly List<HitDto> _pendingHits = new List<HitDto>();
         // Time.time when the current turn's shot window closes, or a negative value for no limit.
         private float _turnDeadlineAt = -1f;
         // Our SHOOT has gone out but no TURN_RESULT confirmed it yet.
@@ -287,6 +289,8 @@ namespace Alkkagi.Gameplay
             _board.CollectTurnState(_liveBuffer, _outBuffer);
             var msg = new SnapshotMsg { tick = ++_snapshotTick };
             foreach (var s in _liveBuffer) msg.stones.Add(ToDto(s));
+            msg.hits.AddRange(_pendingHits);
+            _pendingHits.Clear();
             _net.SendSnapshot(msg);
         }
 
@@ -337,14 +341,24 @@ namespace Alkkagi.Gameplay
         private void HandleCollision(CollisionInfo hit)
         {
             // Only the shooter's client simulates, and only while the shot is live.
-            if (_augments == null || View != MatchView.Simulating || !IsLocalTurn) return;
-            _augments.HandleCollision(hit);
+            if (View != MatchView.Simulating || !IsLocalTurn) return;
+            if (hit.A != null && hit.B != null)
+            {
+                _pendingHits.Add(new HitDto
+                {
+                    a = hit.A.Id, b = hit.B.Id, x = hit.Point.x, y = hit.Point.y,
+                    impulse = hit.Impulse, speed = hit.RelativeSpeed,
+                });
+            }
+            _augments?.HandleCollision(hit);
         }
 
         private void HandleSettled(SettleState state)
         {
             if (View != MatchView.Simulating) return;
 
+            // Hits from the last moments of the shot would otherwise never reach the watchers.
+            if (_pendingHits.Count > 0) SendSnapshot();
             _board.CollectTurnState(_liveBuffer, _outBuffer);
             var msg = new TurnCommitMsg();
             foreach (var s in _liveBuffer) msg.stones.Add(ToDto(s));
@@ -465,6 +479,7 @@ namespace Alkkagi.Gameplay
             _turnDeadlineAt = msg.deadlineMs > 0 ? Time.time + msg.deadlineMs / 1000f : -1f;
             _snapshotTick = 0;
             _lastRemoteTick = 0;
+            _pendingHits.Clear();
             _snapshotTimer = 0f;
             _board.SetRemoteControlled(!IsLocalTurn);
             _augments?.EndTurn();
@@ -478,6 +493,9 @@ namespace Alkkagi.Gameplay
             var stones = new List<StoneData>(msg.stones.Count);
             foreach (var dto in msg.stones) stones.Add(FromDto(dto));
             _board.ApplySnapshot(stones);
+            // Watcher stones are kinematic and never collide here; replay the shooter's hits for sound and shake.
+            foreach (var h in msg.hits)
+                GameEvents.RaiseCollision(new CollisionInfo(new Vector2(h.x, h.y), h.impulse, h.speed, FindStone(h.a), FindStone(h.b)));
             // The first snapshot is how a watcher learns the opponent has shot.
             if (View == MatchView.Aiming) SetView(MatchView.Simulating);
         }

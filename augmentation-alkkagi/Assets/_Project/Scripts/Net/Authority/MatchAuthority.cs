@@ -314,6 +314,7 @@ namespace Alkkagi.Net.Authority
                 if (other.Id == playerId) continue;
                 var relay = new SnapshotRelayMsg { tick = msg.tick };
                 relay.stones.AddRange(msg.stones);
+                relay.hits.AddRange(msg.hits);
                 Send(other.Id, relay);
             }
         }

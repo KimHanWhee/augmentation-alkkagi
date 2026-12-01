@@ -31,7 +31,7 @@
 | `PICK_AUGMENT` | 증강 선택 | `augmentId` |
 | `REROLL_AUGMENT` | 리롤 (패배자 1회) | - |
 | `SHOOT` | 발사 (슈터) | `stoneId`, `dirX`, `dirY`, `power` |
-| `SNAPSHOT` | 시뮬레이션 중 `GameConfig.snapshotRate`(기본 20Hz) 주기 (슈터). `tick`은 턴마다 1부터 | `tick`, `stones[]` (아직 판 위에 있는 돌만) |
+| `SNAPSHOT` | 시뮬레이션 중 `GameConfig.snapshotRate`(기본 20Hz) 주기 (슈터). `tick`은 턴마다 1부터 | `tick`, `stones[]` (아직 판 위에 있는 돌만), `hits[]` (직전 스냅샷 이후 돌끼리 충돌) |
 | `TURN_COMMIT` | 전체 정지 (슈터) | `stones[]`, `outStoneIds[]`, `chargeUses[]` |
 | `USE_AUGMENT` | 액티브 사용 | `augmentId`, `targetStoneId?` |
 
@@ -44,7 +44,7 @@
 | `AUGMENT_PICKED` | 선택 확정 | `playerId`, `augmentId` |
 | `ROUND_START` | 라운드 시작 | `round`, `stones[]`, `charges{}` |
 | `TURN_START` | 턴 시작 (시간 초과로 넘어간 턴 포함) | `playerId`, `turn`, `deadlineMs` (쏘기까지 남은 ms, 0이면 제한 없음) |
-| `SNAPSHOT_RELAY` | 슈터 스냅샷 중계 (슈터를 뺀 나머지에게) | `tick`, `stones[]` |
+| `SNAPSHOT_RELAY` | 슈터 스냅샷 중계 (슈터를 뺀 나머지에게) | `tick`, `stones[]`, `hits[]` |
 | `AUGMENT_USED` | 액티브 사용 승인 | `playerId`, `augmentId`, `targetStoneId?`, `chargesLeft` |
 | `AUGMENT_REJECTED` | 액티브 사용 거절 | `augmentId`, `reason` |
 | `TURN_RESULT` | 턴 확정 (정답 상태) | `stones[]`, `outStoneIds[]`, `charges{}` |
@@ -75,6 +75,7 @@
 - `ROOM_STATE.hostId`: 먼저 입장한 플레이어
 - `ROOM_STATE.inLobby`: 지금 대기방인가. 매치가 끝나고 전원 `READY`로 대기방에 돌아가면 `true`인 `ROOM_STATE`가 간다. 클라는 이걸 보고 대기방 화면으로 바꾼다
 - `ROOM_STATE.selfId`: 받는 사람 자신의 `playerId`. 수신자마다 다르게 채운다. 온라인 클라는 첫 `ROOM_STATE`로 자기 자리를 안다 (같은 기기에서는 비워 둠)
+- `hits[]`: `{ "a": 0, "b": 2, "x": 0.5, "y": 1.0, "impulse": 3.2, "speed": 4.1 }` (돌 id 두 개, 충돌 지점, 충격량, 상대 속도). 보는 쪽 돌은 Kinematic이라 실제로 부딪히지 않으므로, 이걸로 충돌음·화면 흔들림·히트스톱을 재생한다. 슈터는 정지 직전의 충돌이 빠지지 않도록 `TURN_COMMIT` 전에 남은 충돌이 있으면 스냅샷을 한 번 더 보낸다
 - `SNAPSHOT` 받는 쪽: 돌을 Kinematic으로 두고 최신 스냅샷 위치로 부드럽게 따라간다 (`GameConfig.remoteSmoothing`, 속도로 짧게 앞질러 예측 `maxExtrapolation`). 스냅샷에서 빠진 돌은 판 밖으로 떨어진 것으로 처리. `TURN_RESULT`가 오면 그 상태로 덮어쓴다
 
 ## 에러 코드 (`ERROR.code`)

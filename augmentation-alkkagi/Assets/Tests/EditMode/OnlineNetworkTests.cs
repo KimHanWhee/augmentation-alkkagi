@@ -213,6 +213,26 @@ namespace Alkkagi.Tests.EditMode
         }
 
         [Test]
+        public void SnapshotHits_ReachTheWatcher()
+        {
+            var relayed = new List<SnapshotRelayMsg>();
+            _guest.OnSnapshot += relayed.Add;
+            JoinBoth();
+            Start();
+
+            _host.SendShoot(new ShootMsg { stoneId = 0 });
+            var snapshot = new SnapshotMsg { tick = 1 };
+            snapshot.hits.Add(new HitDto { a = 0, b = 2, x = 0.5f, y = 1f, impulse = 3f, speed = 4f });
+            _host.SendSnapshot(snapshot);
+            Flush();
+
+            var hit = relayed.Single().hits.Single();
+            Assert.AreEqual(0, hit.a);
+            Assert.AreEqual(2, hit.b);
+            Assert.AreEqual(3f, hit.impulse);
+        }
+
+        [Test]
         public void PickTimeout_AutoPicksForTheSlowPlayer()
         {
             _host = new OnlineHostNetwork(Settings, TestAugments.Setup(3), _hostLink, Rules, new RoomSettings(0, 15, null));
