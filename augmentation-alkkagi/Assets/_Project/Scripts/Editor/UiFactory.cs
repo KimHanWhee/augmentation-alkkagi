@@ -26,6 +26,8 @@ namespace Alkkagi.Editor
         public static readonly Color InkColor = new Color(0.12f, 0.17f, 0.32f);
         public static readonly Color CardColor = new Color(1f, 1f, 1f, 0.88f);
         public static readonly Color DimColor = new Color(0f, 0f, 0f, 0.75f);
+        public static readonly Color TrackColor = new Color(0.86f, 0.89f, 0.94f);
+        private static readonly Vector2 ControlOutlineDistance = new Vector2(2f, 2f);
         private static readonly Vector2 ButtonOutlineDistance = new Vector2(3f, 3f);
         private static readonly Vector2 ButtonShadowDistance = new Vector2(0f, -6f);
 
@@ -129,6 +131,13 @@ namespace Alkkagi.Editor
             slider.maxValue = 1f;
             // Default handle is sized for a 20px slider; match the bar height so it stays round.
             slider.handleRect.sizeDelta = new Vector2(size.y, 0f);
+
+            // Theme: soft track, orange fill, yellow knob with the button outline.
+            Restyle(go.transform.Find("Background").GetComponent<Image>(), TrackColor, rounded: true);
+            Restyle(slider.fillRect.GetComponent<Image>(), ButtonOutlineColor, rounded: true);
+            var knob = slider.handleRect.GetComponent<Image>();
+            knob.color = ButtonColor;
+            AddOutline(knob.gameObject, ButtonOutlineColor, ControlOutlineDistance);
             return slider;
         }
 
@@ -144,6 +153,9 @@ namespace Alkkagi.Editor
             ((RectTransform)go.transform).sizeDelta = size;
 
             var input = go.GetComponent<TMP_InputField>();
+            var frame = go.GetComponent<Image>();
+            Restyle(frame, Color.white, rounded: true);
+            AddOutline(frame.gameObject, ButtonOutlineColor, ControlOutlineDistance);
             input.lineType = TMP_InputField.LineType.SingleLine;
             input.pointSize = fontSize;
             input.textComponent.alignment = TextAlignmentOptions.Center;
@@ -178,6 +190,29 @@ namespace Alkkagi.Editor
             }
             return AssetDatabase.LoadAssetAtPath<Sprite>(path);
         }
+
+        /// <summary>A texture imported as a world sprite exactly 1 unit wide, so code can scale it in world units.</summary>
+        public static Sprite LoadWorldSprite(string path)
+        {
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            importer.GetSourceTextureWidthAndHeight(out int width, out _);
+            if (importer.textureType != TextureImporterType.Sprite || importer.mipmapEnabled || !Mathf.Approximately(importer.spritePixelsPerUnit, width))
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.mipmapEnabled = false;
+                importer.alphaIsTransparency = true;
+                importer.spritePixelsPerUnit = width;
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+
+        /// <summary>
+        /// Navy text for the bright backgrounds. No TMP outline: it straddles the glyph edge and a light
+        /// outline eats thin strokes, which reads as faded text.
+        /// </summary>
+        public static void Ink(TMP_Text text) => text.color = InkColor;
 
         /// <summary>White rounded box, generated once so buttons keep crisp corners at any size.</summary>
         private static Sprite RoundedSprite()
@@ -223,12 +258,11 @@ namespace Alkkagi.Editor
             var toggle = root.gameObject.AddComponent<Toggle>();
 
             var resources = BuiltinResources();
-            var box = CreateImage(root, "Background", Color.white);
-            box.sprite = resources.standard;
-            box.type = Image.Type.Sliced;
+            var box = CreateRoundedImage(root, "Background", Color.white);
+            AddOutline(box.gameObject, ButtonOutlineColor, ControlOutlineDistance);
             Anchor(box.rectTransform, new Vector2(0f, 0.5f), Vector2.zero, new Vector2(size.y, size.y));
 
-            var check = CreateImage(box.transform, "Checkmark", ButtonTextColor);
+            var check = CreateImage(box.transform, "Checkmark", ButtonOutlineColor);
             check.sprite = resources.checkmark;
             Stretch(check.rectTransform);
 
@@ -239,6 +273,21 @@ namespace Alkkagi.Editor
             toggle.targetGraphic = box;
             toggle.graphic = check;
             return toggle;
+        }
+
+        private static void Restyle(Image image, Color color, bool rounded)
+        {
+            image.color = color;
+            if (!rounded) return;
+            image.sprite = RoundedSprite();
+            image.type = Image.Type.Sliced;
+        }
+
+        private static void AddOutline(GameObject go, Color color, Vector2 distance)
+        {
+            var outline = go.AddComponent<Outline>();
+            outline.effectColor = color;
+            outline.effectDistance = distance;
         }
 
         public static void Anchor(RectTransform rect, Vector2 anchor, Vector2 position, Vector2 size)

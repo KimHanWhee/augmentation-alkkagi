@@ -33,7 +33,8 @@ namespace Alkkagi.Gameplay
             _renderer = GetComponent<SpriteRenderer>();
         }
 
-        public void Init(int id, int owner, Color color, PhysicsConfig config, StoneStats stats, PhysicsMaterial2D material)
+        /// <param name="sprite">Stone art, 1 unit across; null uses the plain placeholder circle.</param>
+        public void Init(int id, int owner, Sprite sprite, Color color, PhysicsConfig config, StoneStats stats, PhysicsMaterial2D material)
         {
             Id = id;
             Owner = owner;
@@ -42,7 +43,7 @@ namespace Alkkagi.Gameplay
             _baseColor = color;
             _impulseMultiplier = stats.ImpulseMultiplier;
 
-            _renderer.sprite = PlaceholderSprites.Circle;
+            _renderer.sprite = sprite != null ? sprite : PlaceholderSprites.Circle;
             _renderer.color = color;
             transform.localScale = Vector3.one * (config.StoneRadius * 2f);
             // Sprite is 1 unit across, so a 0.5 radius matches it at any scale.

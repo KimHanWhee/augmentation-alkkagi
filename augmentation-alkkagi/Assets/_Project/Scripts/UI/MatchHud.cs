@@ -15,6 +15,10 @@ namespace Alkkagi.UI
         [SerializeField] private GameConfig _gameConfig;
         [SerializeField] private TMP_Text _scoreText;
         [SerializeField] private TMP_Text _turnText;
+        [Tooltip("Pill behind the turn text, tinted with the current player's color.")]
+        [SerializeField] private Image _turnBadge;
+        [Tooltip("Turn text color on a light player color; white is used on a dark one.")]
+        [SerializeField] private Color _darkTextColor = new Color(0.12f, 0.17f, 0.32f);
         [SerializeField] private GameObject _banner;
         [SerializeField] private TMP_Text _bannerText;
         [SerializeField] private Button _bannerButton;
@@ -105,6 +109,7 @@ namespace Alkkagi.UI
             if (!inTurn || _match.CurrentPlayer == MatchState.NoPlayer)
             {
                 _turnText.text = string.Empty;
+                _turnBadge.gameObject.SetActive(false);
                 return;
             }
 
@@ -113,7 +118,10 @@ namespace Alkkagi.UI
             _shownSeconds = CountdownSeconds();
             if (_shownSeconds >= 0) text += $"  <color=#{CountdownColor(_shownSeconds)}>{_shownSeconds}</color>";
             _turnText.text = text;
-            _turnText.color = _gameConfig.GetPlayerColor(_match.CurrentPlayer);
+            var playerColor = _gameConfig.GetPlayerColor(_match.CurrentPlayer);
+            _turnBadge.gameObject.SetActive(true);
+            _turnBadge.color = playerColor;
+            _turnText.color = IsLight(playerColor) ? _darkTextColor : Color.white;
         }
 
         private void Update()
@@ -129,8 +137,11 @@ namespace Alkkagi.UI
             return _match.View == MatchView.Aiming && left >= 0f ? Mathf.CeilToInt(left) : -1;
         }
 
+        // Orange reads on both the white and the black badge; red for the last seconds.
         private string CountdownColor(int seconds) =>
-            seconds <= _gameConfig.TurnWarningSeconds ? "FF6B5C" : "FFFFFF";
+            seconds <= _gameConfig.TurnWarningSeconds ? "FF4D3D" : "F2992E";
+
+        private static bool IsLight(Color c) => 0.299f * c.r + 0.587f * c.g + 0.114f * c.b > 0.5f;
 
         private void RefreshBanner()
         {
