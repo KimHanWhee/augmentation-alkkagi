@@ -24,7 +24,9 @@
 | type | 언제 | 필드 |
 |---|---|---|
 | `JOIN_ROOM` | 입장 | `roomCode`, `nickname` |
-| `READY` | 로비 시작 / 라운드 사이 진행 / 재대결. 전원이 보내면 진행. 턴 진행 중(`Aim`, `Simulating`)에는 `WRONG_PHASE`로 거절 | - |
+| `READY` | 대기방: 준비 / 준비 취소(`ready=false`). 라운드 사이 진행 / 재대결: 전원이 보내면 진행. 턴 진행 중(`Aim`, `Simulating`)에는 `WRONG_PHASE`로 거절 | `ready` (기본 `true`) |
+| `ROOM_SETTINGS` | 대기방에서 방장만. 설정 전체를 한 번에 교체. 바뀌면 다른 사람의 준비가 풀린다 | `turnSeconds`, `pickSeconds`, `disabledAugments[]` |
+| `START_MATCH` | 대기방에서 방장만. 나머지 전원이 준비됐을 때 | - |
 | `PICK_AUGMENT` | 증강 선택 | `augmentId` |
 | `REROLL_AUGMENT` | 리롤 (패배자 1회) | - |
 | `SHOOT` | 발사 (슈터) | `stoneId`, `dirX`, `dirY`, `power` |
@@ -36,11 +38,11 @@
 
 | type | 언제 | 필드 |
 |---|---|---|
-| `ROOM_STATE` | 입장·변경 시 | `players[]`, `hostId`, `selfId` |
+| `ROOM_STATE` | 입장·준비·설정 변경 시 | `players[]`, `hostId`, `selfId`, `settings` |
 | `AUGMENT_OFFER` | 증강 선택 페이즈 (해당 플레이어에게만) | `playerId`, `options[]`, `canReroll`, `deadlineMs` (남은 시간 ms, 0이면 제한 없음) |
 | `AUGMENT_PICKED` | 선택 확정 | `playerId`, `augmentId` |
 | `ROUND_START` | 라운드 시작 | `round`, `stones[]`, `charges{}` |
-| `TURN_START` | 턴 시작 | `playerId`, `turn` |
+| `TURN_START` | 턴 시작 (시간 초과로 넘어간 턴 포함) | `playerId`, `turn`, `deadlineMs` (쏘기까지 남은 ms, 0이면 제한 없음) |
 | `SNAPSHOT_RELAY` | 슈터 스냅샷 중계 (슈터를 뺀 나머지에게) | `tick`, `stones[]` |
 | `AUGMENT_USED` | 액티브 사용 승인 | `playerId`, `augmentId`, `targetStoneId?`, `chargesLeft` |
 | `AUGMENT_REJECTED` | 액티브 사용 거절 | `augmentId`, `reason` |
@@ -63,6 +65,9 @@
 
 // player (ROOM_STATE.players[])
 { "playerId": "p1", "nickname": "A", "ready": false }
+
+// settings (ROOM_STATE.settings). 0초 = 제한 없음. disabledAugments는 정렬·중복 제거된 상태
+{ "turnSeconds": 30, "pickSeconds": 15, "disabledAugments": ["heavy"] }
 ```
 - `SHOOT.power`: 0~1로 정규화한 세기. 물리 튜닝 값(최대 충격량 등)과 무관
 - `ROOM_STATE.hostId`: 먼저 입장한 플레이어
@@ -81,13 +86,16 @@
 | `NO_CHARGES` | 이번 라운드 남은 횟수 없음 |
 | `INVALID_TARGET` | 대상이 없거나 규칙에 맞지 않음 (예: 동결을 내 돌에) |
 | `NO_REROLLS` | 리롤 권한 없음 |
+| `NOT_HOST` | 방장만 할 수 있는 요청 (설정 변경, 시작) |
+| `NOT_READY` | 시작하려 했지만 아직 준비 안 된 사람이 있음 |
+| `INVALID_SETTINGS` | 허용되지 않은 시간 값, 없는 증강, 켜진 증강이 최소 개수(`GameConfig.minEnabledAugments`, 기본 5) 미만 |
 
 `ERROR`는 요청한 플레이어에게만 보낸다. 거절된 요청은 상태를 바꾸지 않는다.
 `USE_AUGMENT` 거절만 예외로 `AUGMENT_REJECTED`(`reason`은 위 코드)로 보낸다.
 
 ## 검증 규칙 (권한 주체)
 - `SHOOT`, `SNAPSHOT`, `TURN_COMMIT`: 현재 턴 플레이어가 보낸 것만 수락. `SNAPSHOT`은 `Simulating` 중에만 중계하고, 아니면 조용히 버린다 (`ERROR` 없음)
-- 증강 선택 제한 시간(`GameConfig.onlinePickSeconds`, 기본 15초, 온라인만): 지나면 아직 안 고른 플레이어의 선택지 중 하나를 무작위로 골라 `AUGMENT_PICKED`를 보낸다
+- 증강 선택 제한 시간(`ROOM_STATE.settings.pickSeconds`, 새 방 기본값 `GameConfig.defaultPickSeconds` 15초, 온라인만): 지나면 아직 안 고른 플레이어의 선택지 중 하나를 무작위로 골라 `AUGMENT_PICKED`를 보낸다
 - `USE_AUGMENT`:
   - 보유 중인 액티브 증강인가
   - 남은 횟수 > 0 인가
@@ -97,6 +105,9 @@
 - `PICK_AUGMENT`: 받은 `options[]` 안의 ID인가, 데드라인 전인가. 같은 기기에서는 아직 안 고른 플레이어 중 자리 순서가 가장 빠른 사람의 선택으로 처리
 - `TURN_COMMIT.chargeUses[]`: 해당 플레이어가 보유한 라운드 횟수제 패시브이고 남은 횟수 안인가
 - `REROLL_AUGMENT`: 직전 라운드 패배자이고 미사용인가
+- `ROOM_SETTINGS`: 방장인가, 대기방인가, 시간 값이 `GameConfig`의 선택지 안인가, 꺼진 증강이 모두 존재하고 켜진 증강이 최소 개수 이상인가
+- 턴 시간제한: `Aim` 동안만 잰다. 넘기면 발사 없이 다음 플레이어의 `TURN_START` (돌은 그대로, 효과 만료는 일반 턴 종료와 같음). 이미 쏜 샷은 끝까지 진행
+- 대기방이 있는 건 온라인뿐이다. 같은 기기에서는 전원 `READY`로 바로 시작하고 시간제한이 없다
 
 ## 시퀀스 (1턴)
 ```
@@ -113,7 +124,10 @@ p1      → 권한주체  TURN_COMMIT
 
 ## 시퀀스 (라운드·매치)
 ```
-all     → 권한주체  READY                              # 로비: 전원 READY 시 시작
+방장    → 권한주체  ROOM_SETTINGS                      # 대기방 (선택, 여러 번)
+권한주체 → all     ROOM_STATE                          # 바뀐 설정, 다른 사람 준비 해제
+참가자  → 권한주체  READY(ready=true|false)
+방장    → 권한주체  START_MATCH                        # 나머지 전원 준비 시에만
 권한주체 → all     ROUND_START, TURN_START
 ...턴 반복...
 권한주체 → all     TURN_RESULT, ROUND_END             # 매치가 끝나면 MATCH_END가 이어짐
@@ -159,7 +173,9 @@ public interface IGameNetwork {
     IReadOnlyList<string> LocalPlayerIds { get; }
 
     Task JoinRoom(string roomCode, string nickname);
-    void SendReady();
+    void SendReady(bool ready = true);
+    void SendRoomSettings(RoomSettingsMsg msg);   // 방장만
+    void SendStartMatch();                        // 방장만
     void SendPickAugment(string augmentId);
     void SendReroll();
     void SendShoot(ShootMsg msg);
