@@ -53,7 +53,9 @@ namespace Alkkagi.Net.Online
 
         public void Update() => _transport.Poll();
 
-        public void SendReady() => Send(new ReadyMsg());
+        public void SendReady(bool ready = true) => Send(new ReadyMsg { ready = ready });
+        public void SendRoomSettings(RoomSettingsMsg msg) => Send(msg);
+        public void SendStartMatch() => Send(new StartMatchMsg());
         public void SendPickAugment(string augmentId) => Send(new PickAugmentMsg { augmentId = augmentId });
         public void SendReroll() => Send(new RerollAugmentMsg());
         public void SendShoot(ShootMsg msg) => Send(msg);

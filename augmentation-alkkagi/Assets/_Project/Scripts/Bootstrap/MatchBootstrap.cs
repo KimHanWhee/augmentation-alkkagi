@@ -84,7 +84,8 @@ namespace Alkkagi.Bootstrap
                 return;
             }
 
-            var net = _online.CreateNetwork(_gameConfig.ToMatchSettings(_physicsConfig.StoneRadius), CreateAugmentSetup(), _gameConfig.OnlinePickSeconds);
+            var net = _online.CreateNetwork(_gameConfig.ToMatchSettings(_physicsConfig.StoneRadius), CreateAugmentSetup(),
+                _gameConfig.ToRoomRules(), _gameConfig.DefaultRoomSettings());
             _match.Bind(net, _augmentLibrary);
             _match.SetPlayerLabel(_online.LocalPlayerId, HumanLabel);
             _match.SetPlayerLabel(_online.RemotePlayerId, OpponentLabel);

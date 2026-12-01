@@ -15,6 +15,8 @@ namespace Alkkagi.Net.Codec
         {
             [MessageTypes.JoinRoom] = typeof(JoinRoomMsg),
             [MessageTypes.Ready] = typeof(ReadyMsg),
+            [MessageTypes.RoomSettings] = typeof(RoomSettingsMsg),
+            [MessageTypes.StartMatch] = typeof(StartMatchMsg),
             [MessageTypes.PickAugment] = typeof(PickAugmentMsg),
             [MessageTypes.RerollAugment] = typeof(RerollAugmentMsg),
             [MessageTypes.Shoot] = typeof(ShootMsg),

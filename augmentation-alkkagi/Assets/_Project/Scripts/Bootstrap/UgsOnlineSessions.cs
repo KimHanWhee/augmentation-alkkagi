@@ -81,10 +81,10 @@ namespace Alkkagi.Bootstrap
         /// Builds the network once the match scene has its configs. The host runs the authority in-process;
         /// the guest only forwards requests to it.
         /// </summary>
-        public IGameNetwork CreateNetwork(MatchSettings settings, AugmentSetup augments, float pickTimeoutSeconds)
+        public IGameNetwork CreateNetwork(MatchSettings settings, AugmentSetup augments, RoomRules roomRules, RoomSettings initialRoom)
         {
             if (Network != null) throw new InvalidOperationException("This session already has a network.");
-            if (IsHost) _host = new OnlineHostNetwork(settings, augments, _session.Transport, pickTimeoutSeconds);
+            if (IsHost) _host = new OnlineHostNetwork(settings, augments, _session.Transport, roomRules, initialRoom);
             else _guest = new OnlineClientNetwork(_session.Transport);
             return Network;
         }

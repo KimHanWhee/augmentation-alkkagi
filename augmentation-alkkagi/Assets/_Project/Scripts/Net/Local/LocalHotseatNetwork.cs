@@ -54,9 +54,22 @@ namespace Alkkagi.Net.Local
             return Task.CompletedTask;
         }
 
-        public void SendReady()
+        public void SendReady(bool ready = true)
         {
-            foreach (var id in PlayerIds) _authority.Ready(id);
+            foreach (var id in PlayerIds) _authority.Ready(id, ready);
+            Pump();
+        }
+
+        // Same device has no waiting room; the first seat stands in for the host so the calls stay valid.
+        public void SendRoomSettings(RoomSettingsMsg msg)
+        {
+            _authority.UpdateRoomSettings(PlayerIds[0], msg);
+            Pump();
+        }
+
+        public void SendStartMatch()
+        {
+            _authority.StartMatch(PlayerIds[0]);
             Pump();
         }
 

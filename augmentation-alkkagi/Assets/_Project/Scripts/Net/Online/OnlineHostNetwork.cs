@@ -41,9 +41,10 @@ namespace Alkkagi.Net.Online
 
         public IReadOnlyList<string> LocalPlayerIds => _localIds;
 
-        public OnlineHostNetwork(MatchSettings settings, AugmentSetup augments, IMessageTransport transport, float pickTimeoutSeconds)
+        public OnlineHostNetwork(MatchSettings settings, AugmentSetup augments, IMessageTransport transport,
+            RoomRules roomRules, RoomSettings initialRoom)
         {
-            _authority = new MatchAuthority(settings, augments) { PickTimeoutSeconds = pickTimeoutSeconds };
+            _authority = new MatchAuthority(settings, augments, roomRules, initialRoom);
             _authority.MessageSent += Route;
             _transport = transport;
             _transport.Received += HandleRemote;
@@ -65,7 +66,9 @@ namespace Alkkagi.Net.Online
             Pump();
         }
 
-        public void SendReady() => Act(() => _authority.Ready(HostPlayerId));
+        public void SendReady(bool ready = true) => Act(() => _authority.Ready(HostPlayerId, ready));
+        public void SendRoomSettings(RoomSettingsMsg msg) => Act(() => _authority.UpdateRoomSettings(HostPlayerId, msg));
+        public void SendStartMatch() => Act(() => _authority.StartMatch(HostPlayerId));
         public void SendPickAugment(string augmentId) => Act(() => _authority.PickAugment(HostPlayerId, new PickAugmentMsg { augmentId = augmentId }));
         public void SendReroll() => Act(() => _authority.RerollAugment(HostPlayerId));
         public void SendShoot(ShootMsg msg) => Act(() => _authority.Shoot(HostPlayerId, msg));
@@ -108,7 +111,9 @@ namespace Alkkagi.Net.Online
             if (!_playerByConnection.TryGetValue(connection, out var player)) return;
             switch (msg)
             {
-                case ReadyMsg _: _authority.Ready(player); break;
+                case ReadyMsg m: _authority.Ready(player, m.ready); break;
+                case RoomSettingsMsg m: _authority.UpdateRoomSettings(player, m); break;
+                case StartMatchMsg _: _authority.StartMatch(player); break;
                 case PickAugmentMsg m: _authority.PickAugment(player, m); break;
                 case RerollAugmentMsg _: _authority.RerollAugment(player); break;
                 case ShootMsg m: _authority.Shoot(player, m); break;

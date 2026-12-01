@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Alkkagi.Core.Augments;
 
 namespace Alkkagi.Core
@@ -65,6 +66,8 @@ namespace Alkkagi.Core
         private readonly AugmentOffer[] _offers;
         private int _roundFirstPlayer;
         private int _pendingFirstPlayer;
+        // Augments that can be drawn this match: the full catalog minus whatever the room switched off.
+        private AugmentCatalog _pool;
 
         public MatchPhase Phase { get; private set; } = MatchPhase.Lobby;
         /// <summary>1-based count of rounds started, including replays after a draw.</summary>
@@ -92,12 +95,27 @@ namespace Alkkagi.Core
                 _loadouts[i] = new AugmentLoadout();
                 _offers[i] = new AugmentOffer();
             }
+            _pool = augments?.Catalog;
         }
 
         public AugmentLoadout GetLoadout(int player) => _loadouts[player];
 
         /// <summary>The player's offer for the current selection phase.</summary>
         public AugmentOffer GetOffer(int player) => _offers[player];
+
+        /// <summary>Leave these augments out of every draw (docs/GDD.md §2.2 pool editing). Only between matches.</summary>
+        public void SetDisabledAugments(IReadOnlyCollection<string> disabled)
+        {
+            if (Phase != MatchPhase.Lobby && Phase != MatchPhase.MatchEnd)
+                throw new InvalidOperationException($"Cannot change the augment pool during {Phase}.");
+            if (_augments == null) return;
+            var kept = new List<AugmentDef>();
+            foreach (var def in _augments.Catalog.All)
+            {
+                if (!disabled.Contains(def.Id)) kept.Add(def);
+            }
+            _pool = new AugmentCatalog(kept);
+        }
 
         /// <summary>Starts a new match from the lobby or as a rematch after MatchEnd.</summary>
         public void StartMatch()
@@ -158,7 +176,7 @@ namespace Alkkagi.Core
             if (offer.RerollsLeft <= 0) return CommandResult.NoRerolls;
 
             var previous = new List<string>(offer.Options);
-            offer.SetOptions(AugmentDraw.Draw(_augments.Catalog, _loadouts[player], _augments.Rules,
+            offer.SetOptions(AugmentDraw.Draw(_pool, _loadouts[player], _augments.Rules,
                 previous.Count, _augments.Random, previous));
             offer.RerollsLeft--;
             return CommandResult.Ok;
@@ -298,11 +316,24 @@ namespace Alkkagi.Core
             }
 
             // Strict alternation: knocking out a stone never grants an extra turn.
+            AdvanceTurn();
+            return TurnOutcome.NextTurn;
+        }
+
+        /// <summary>The turn timer ran out before a shot (docs/GDD.md §2.2): the turn passes, nothing moves.</summary>
+        public CommandResult SkipTurn()
+        {
+            if (Phase != MatchPhase.Aim) return CommandResult.WrongPhase;
+            AdvanceTurn();
+            return CommandResult.Ok;
+        }
+
+        private void AdvanceTurn()
+        {
             CurrentPlayer = OpponentOf(CurrentPlayer);
             Turn++;
             ExpireEffects();
             Phase = MatchPhase.Aim;
-            return TurnOutcome.NextTurn;
         }
 
         private void PrepareRound(int firstPlayer, int comebackPlayer)
@@ -322,7 +353,7 @@ namespace Alkkagi.Core
                 var offer = _offers[player];
                 offer.Picked = null;
                 offer.RerollsLeft = comeback ? rules.ComebackRerolls : 0;
-                offer.SetOptions(AugmentDraw.Draw(_augments.Catalog, _loadouts[player], rules,
+                offer.SetOptions(AugmentDraw.Draw(_pool, _loadouts[player], rules,
                     comeback ? rules.ComebackOptions : rules.OptionsPerOffer, _augments.Random));
             }
             // Nothing left to offer anyone (catalog exhausted): go straight to the round.

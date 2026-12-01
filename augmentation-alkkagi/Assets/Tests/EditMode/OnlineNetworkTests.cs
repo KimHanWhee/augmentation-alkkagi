@@ -12,6 +12,7 @@ namespace Alkkagi.Tests.EditMode
     public class OnlineNetworkTests
     {
         private static readonly MatchSettings Settings = new MatchSettings(2, 2, 2.5f, 1.2f, 0.3f);
+        private static readonly RoomRules Rules = new RoomRules(new[] { 0, 15 }, new[] { 0, 15 }, 5);
 
         /// <summary>Two ends of a fake reliable link. Messages are delivered on Poll, like the real transport.</summary>
         private sealed class LoopbackTransport : IMessageTransport
@@ -63,7 +64,7 @@ namespace Alkkagi.Tests.EditMode
             _guestLink = new LoopbackTransport(0);
             _hostLink.Peer = _guestLink;
             _guestLink.Peer = _hostLink;
-            _host = new OnlineHostNetwork(Settings, null, _hostLink, 0f);
+            _host = new OnlineHostNetwork(Settings, null, _hostLink, Rules, RoomSettings.NoLimits);
             _guest = new OnlineClientNetwork(_guestLink);
         }
 
@@ -85,6 +86,15 @@ namespace Alkkagi.Tests.EditMode
             Assert.IsTrue(joined.IsCompleted, "guest join should complete once seated");
         }
 
+        /// <summary>Waiting room flow: the guest readies up, then the host starts.</summary>
+        private void Start()
+        {
+            _guest.SendReady();
+            Flush();
+            _host.SendStartMatch();
+            Flush();
+        }
+
         [Test]
         public void Guest_LearnsItsSeat_FromSelfId()
         {
@@ -102,20 +112,58 @@ namespace Alkkagi.Tests.EditMode
         }
 
         [Test]
-        public void MatchStarts_OnlyWhenBothSidesReady()
+        public void MatchStarts_WhenHostStarts_AfterGuestIsReady()
         {
             var starts = new List<string>();
+            var hostErrors = new List<string>();
             _host.OnRoundStart += _ => starts.Add("host");
             _guest.OnRoundStart += _ => starts.Add("guest");
+            _host.OnError += m => hostErrors.Add(m.code);
             JoinBoth();
 
-            _host.SendReady();
+            _host.SendStartMatch();
             Flush();
             CollectionAssert.IsEmpty(starts);
+            CollectionAssert.AreEqual(new[] { ErrorCodes.NotReady }, hostErrors);
 
             _guest.SendReady();
             Flush();
+            CollectionAssert.IsEmpty(starts, "a ready guest alone never starts the match");
+
+            _host.SendStartMatch();
+            Flush();
             CollectionAssert.AreEquivalent(new[] { "host", "guest" }, starts);
+        }
+
+        [Test]
+        public void HostSettings_ReachTheGuest_AndUnreadyIt()
+        {
+            var rooms = new List<RoomStateMsg>();
+            _guest.OnRoomState += rooms.Add;
+            JoinBoth();
+            _guest.SendReady();
+            Flush();
+            Assert.IsTrue(rooms.Last().players.Single(p => p.playerId == "p2").ready);
+
+            _host.SendRoomSettings(new RoomSettingsMsg { turnSeconds = 15, pickSeconds = 0 });
+            Flush();
+            var room = rooms.Last();
+            Assert.AreEqual(15, room.settings.turnSeconds);
+            Assert.AreEqual(0, room.settings.pickSeconds);
+            Assert.IsFalse(room.players.Single(p => p.playerId == "p2").ready);
+        }
+
+        [Test]
+        public void GuestCannotChangeSettings_OrStart()
+        {
+            var errors = new List<string>();
+            _guest.OnError += m => errors.Add(m.code);
+            JoinBoth();
+
+            _guest.SendRoomSettings(new RoomSettingsMsg { turnSeconds = 15 });
+            _guest.SendStartMatch();
+            Flush();
+            CollectionAssert.AreEqual(new[] { ErrorCodes.NotHost, ErrorCodes.NotHost }, errors);
         }
 
         [Test]
@@ -126,9 +174,7 @@ namespace Alkkagi.Tests.EditMode
             _guest.OnError += m => guestErrors.Add(m.code);
             _host.OnTurnStart += m => hostTurns.Add(m.playerId);
             JoinBoth();
-            _host.SendReady();
-            _guest.SendReady();
-            Flush();
+            Start();
 
             _guest.SendShoot(new ShootMsg { stoneId = 2 }); // p1 opens, so this is out of turn
             Flush();
@@ -151,9 +197,7 @@ namespace Alkkagi.Tests.EditMode
             _host.OnSnapshot += m => hostSnaps.Add(m.tick);
             _guest.OnSnapshot += m => guestSnaps.Add(m.tick);
             JoinBoth();
-            _host.SendReady();
-            _guest.SendReady();
-            Flush();
+            Start();
 
             _host.SendSnapshot(new SnapshotMsg { tick = 1 }); // Aim phase: ignored
             _host.SendShoot(new ShootMsg { stoneId = 0 });
@@ -168,7 +212,7 @@ namespace Alkkagi.Tests.EditMode
         [Test]
         public void PickTimeout_AutoPicksForTheSlowPlayer()
         {
-            _host = new OnlineHostNetwork(Settings, TestAugments.Setup(3), _hostLink, 15f);
+            _host = new OnlineHostNetwork(Settings, TestAugments.Setup(3), _hostLink, Rules, new RoomSettings(0, 15, null));
             var offers = new Dictionary<string, AugmentOfferMsg>();
             var picks = new List<string>();
             _guest.OnAugmentOffer += m => offers[m.playerId] = m;
@@ -176,9 +220,7 @@ namespace Alkkagi.Tests.EditMode
             int starts = 0;
             _guest.OnRoundStart += _ => starts++;
             JoinBoth();
-            _host.SendReady();
-            _guest.SendReady();
-            Flush();
+            Start();
             Assert.AreEqual(15000, offers["p2"].deadlineMs);
 
             _host.SendPickAugment("not-offered"); // rejected, so the host is still choosing
