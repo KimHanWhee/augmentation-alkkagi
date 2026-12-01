@@ -77,7 +77,7 @@ namespace Alkkagi.Net.Ugs
             var handler = new UgsNetworkHandler();
             var options = new SessionOptions { MaxPlayers = PlayersPerMatch, IsPrivate = true }
                 .WithRelayNetwork()
-                .WithNetworkOptions(new NetworkOptions { RelayProtocol = RelayProtocol.WSS })
+                .WithNetworkOptions(WssOptions())
                 .WithNetworkHandler(handler);
             var session = await MultiplayerService.Instance.CreateSessionAsync(options);
             return new UgsSession(session, handler, isHost: true);
@@ -87,10 +87,14 @@ namespace Alkkagi.Net.Ugs
         {
             await EnsureSignedInAsync();
             var handler = new UgsNetworkHandler();
-            var options = new JoinSessionOptions().WithNetworkHandler(handler);
+            // The protocol is chosen per side: without this the guest gets a UDP allocation our WebSocket transport can't use.
+            var options = new JoinSessionOptions().WithNetworkOptions(WssOptions()).WithNetworkHandler(handler);
             var session = await MultiplayerService.Instance.JoinSessionByCodeAsync(code.Trim().ToUpperInvariant(), options);
             return new UgsSession(session, handler, isHost: false);
         }
+
+        // WebSocket Relay on every platform, so WebGL and desktop players can share a room.
+        private static NetworkOptions WssOptions() => new NetworkOptions { RelayProtocol = RelayProtocol.WSS };
 
         private static async Task EnsureSignedInAsync()
         {
