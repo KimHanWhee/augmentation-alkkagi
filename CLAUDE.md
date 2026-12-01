@@ -73,4 +73,4 @@ Assets/
 - M4 전까지 네트워크 구현체(WebSocket/UGS) 코드는 작성하지 않는다. `IGameNetwork`와 `LocalHotseatNetwork`만.
 
 ## 현재 마일스톤
-M4 — 온라인 1v1 (docs/GDD.md §6, §8, docs/NETWORK.md 참고). M1(손맛), M2(룰), M2.5(메뉴·싱글), M3(증강) 완료.
+M4.5 — 닉네임·대기방 (docs/GDD.md §2.2, §8). M1(손맛), M2(룰), M2.5(메뉴·싱글), M3(증강), M4(온라인 1v1, UGS) 완료.
