@@ -678,8 +678,12 @@ namespace Alkkagi.Editor
         private static readonly Vector2 MenuRowSize = new Vector2(560f, 60f);
         private static readonly Vector2 MenuButtonSize = new Vector2(560f, 96f);
         private const float MenuSpacing = 24f;
-        private static readonly Vector2 VoteCardSize = new Vector2(820f, 180f);
-        private static readonly Vector2 VoteButtonSize = new Vector2(200f, 72f);
+        // One row (message left, buttons right) so it stays above the board's first row of stones.
+        private static readonly Vector2 VoteCardSize = new Vector2(1100f, 92f);
+        private static readonly Vector2 VoteButtonSize = new Vector2(150f, 64f);
+        private const float VoteTextWidth = 740f;
+        private const float VoteInset = 24f;
+        private const float VoteFontSize = 34f;
 
         private static void CreateInGameMenu(Transform canvas, MatchController match)
         {
@@ -692,12 +696,13 @@ namespace Alkkagi.Editor
             var voteShadow = vote.gameObject.AddComponent<Shadow>();
             voteShadow.effectColor = UiFactory.ShadowColor;
             voteShadow.effectDistance = new Vector2(0f, -8f);
-            var voteText = UiFactory.CreateText(vote.transform, "Text", string.Empty, LabelFontSize, TextAlignmentOptions.Center, new Vector2(VoteCardSize.x - 40f, 70f), bold: true, color: UiFactory.InkColor);
-            UiFactory.Anchor(voteText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -16f), new Vector2(VoteCardSize.x - 40f, 70f));
-            var agree = UiFactory.CreateButton(vote.transform, "Agree", "찬성", VoteButtonSize, ButtonFontSize);
-            UiFactory.Anchor((RectTransform)agree.transform, new Vector2(0.5f, 0f), new Vector2(-120f, 18f), VoteButtonSize);
+            var voteTextSize = new Vector2(VoteTextWidth, VoteCardSize.y);
+            var voteText = UiFactory.CreateText(vote.transform, "Text", string.Empty, VoteFontSize, TextAlignmentOptions.MidlineLeft, voteTextSize, bold: true, color: UiFactory.InkColor);
+            UiFactory.Anchor(voteText.rectTransform, new Vector2(0f, 0.5f), new Vector2(VoteInset, 0f), voteTextSize);
             var decline = UiFactory.CreateButton(vote.transform, "Decline", "반대", VoteButtonSize, ButtonFontSize);
-            UiFactory.Anchor((RectTransform)decline.transform, new Vector2(0.5f, 0f), new Vector2(120f, 18f), VoteButtonSize);
+            UiFactory.Anchor((RectTransform)decline.transform, new Vector2(1f, 0.5f), new Vector2(-VoteInset, 0f), VoteButtonSize);
+            var agree = UiFactory.CreateButton(vote.transform, "Agree", "찬성", VoteButtonSize, ButtonFontSize);
+            UiFactory.Anchor((RectTransform)agree.transform, new Vector2(1f, 0.5f), new Vector2(-VoteInset * 2f - VoteButtonSize.x, 0f), VoteButtonSize);
 
             // Settings window.
             var dim = UiFactory.CreateImage(canvas, "InGameMenu", SelectDimColor);
