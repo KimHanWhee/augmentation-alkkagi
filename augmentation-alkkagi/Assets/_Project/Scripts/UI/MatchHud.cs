@@ -92,8 +92,12 @@ namespace Alkkagi.UI
             }
             _match.Score.TryGetValue(ids[0], out int first);
             _match.Score.TryGetValue(ids[1], out int second);
-            _scoreText.text = $"{_match.Round}라운드     {_match.GetPlayerLabel(0)}  {first} : {second}  {_match.GetPlayerLabel(1)}";
+            _scoreText.text = $"{_match.Round}라운드     {ScoreName(0)}  {first} : {second}  {ScoreName(1)}";
         }
+
+        // Online, two players may share a nickname; mark which one is this device.
+        private string ScoreName(int seat) =>
+            IsOnline && _match.IsLocalPlayer(seat) ? $"{_match.GetPlayerLabel(seat)}(나)" : _match.GetPlayerLabel(seat);
 
         private void RefreshTurn()
         {
@@ -107,7 +111,7 @@ namespace Alkkagi.UI
             }
 
             string name = _match.GetPlayerLabel(_match.CurrentPlayer);
-            _turnText.text = _match.IsBotTurn && _match.View == MatchView.Aiming ? $"{name} 생각 중…" : $"{name} 차례";
+            _turnText.text = _match.IsBotTurn && _match.View == MatchView.Aiming ? $"{name} 생각 중…" : $"{name}의 차례";
             _turnText.color = _gameConfig.GetPlayerColor(_match.CurrentPlayer);
         }
 

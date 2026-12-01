@@ -62,7 +62,8 @@ namespace Alkkagi.Net.Authority
                     SendError(playerId, ErrorCodes.RoomFull, "Room is full.");
                     return;
                 }
-                _players.Add(new Player { Id = playerId, Nickname = nickname });
+                // Names come from other clients; keep them within the same rules the menu enforces.
+                _players.Add(new Player { Id = playerId, Nickname = PlayerName.Sanitize(nickname, $"P{_players.Count + 1}") });
             }
             BroadcastRoomState();
         }

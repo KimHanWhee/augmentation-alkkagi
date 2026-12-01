@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Alkkagi.Core;
 using Alkkagi.Core.Augments;
 using Alkkagi.Gameplay.Online;
+using Alkkagi.Gameplay.Settings;
 using Alkkagi.Net;
 using Alkkagi.Net.Online;
 using Alkkagi.Net.Ugs;
@@ -54,9 +55,6 @@ namespace Alkkagi.Bootstrap
     /// <summary>One live room: owns the transport, the network built on it, and the object that polls it.</summary>
     internal sealed class UgsOnlineSession : IOnlineSession
     {
-        private const string HostNickname = "방장";
-        private const string GuestNickname = "참가자";
-
         private readonly UgsSession _session;
         private readonly UgsOnlineSessions _owner;
         private OnlineHostNetwork _host;
@@ -66,10 +64,8 @@ namespace Alkkagi.Bootstrap
 
         public bool IsHost => _session.IsHost;
         public string RoomCode => _session.Code;
-        public string Nickname => IsHost ? HostNickname : GuestNickname;
+        public string Nickname => GameSettings.Nickname;
         public IGameNetwork Network => (IGameNetwork)_host ?? _guest;
-        public string LocalPlayerId => IsHost ? OnlineHostNetwork.HostPlayerId : OnlineHostNetwork.GuestPlayerId;
-        public string RemotePlayerId => IsHost ? OnlineHostNetwork.GuestPlayerId : OnlineHostNetwork.HostPlayerId;
 
         public UgsOnlineSession(UgsSession session, UgsOnlineSessions owner)
         {

@@ -38,6 +38,7 @@ namespace Alkkagi.Gameplay
         private readonly List<int> _outBuffer = new List<int>();
         private readonly HashSet<string> _botPlayerIds = new HashSet<string>();
         private readonly Dictionary<string, string> _labels = new Dictionary<string, string>();
+        private readonly Dictionary<string, string> _nicknames = new Dictionary<string, string>();
         // Open offers this client can see, keyed by player id. Same device sees everyone's.
         private readonly Dictionary<string, AugmentOfferMsg> _offers = new Dictionary<string, AugmentOfferMsg>();
         private IGameNetwork _net;
@@ -65,7 +66,7 @@ namespace Alkkagi.Gameplay
         /// <summary>Why the match stopped, when View is ConnectionLost.</summary>
         public string ConnectionLostReason { get; private set; }
 
-        public bool IsLocalTurn => CurrentPlayer >= 0 && _net != null && Contains(_net.LocalPlayerIds, _playerIds[CurrentPlayer]);
+        public bool IsLocalTurn => IsLocalPlayer(CurrentPlayer);
         public bool IsBotTurn => CurrentPlayer >= 0 && IsBot(CurrentPlayer);
         /// <summary>A person on this device should act now (not a bot, not a remote player).</summary>
         public bool IsHumanTurn => IsLocalTurn && !IsBotTurn;
@@ -99,14 +100,21 @@ namespace Alkkagi.Gameplay
             foreach (var id in playerIds) _botPlayerIds.Add(id);
         }
 
-        /// <summary>Display names per player id, e.g. "나" / "봇".</summary>
+        /// <summary>Display names that override nicknames, e.g. "나" / "봇" against a bot.</summary>
         public void SetPlayerLabel(string playerId, string label) => _labels[playerId] = label;
 
+        /// <summary>Override label, else the nickname from ROOM_STATE, else "P1"...</summary>
         public string GetPlayerLabel(int playerIndex)
         {
             if (playerIndex < 0 || playerIndex >= _playerIds.Count) return string.Empty;
-            return _labels.TryGetValue(_playerIds[playerIndex], out var label) ? label : $"P{playerIndex + 1}";
+            string id = _playerIds[playerIndex];
+            if (_labels.TryGetValue(id, out var label)) return label;
+            return _nicknames.TryGetValue(id, out var nickname) && !string.IsNullOrEmpty(nickname) ? nickname : $"P{playerIndex + 1}";
         }
+
+        /// <summary>This client plays that seat (online: just one seat; same device: all of them).</summary>
+        public bool IsLocalPlayer(int playerIndex) =>
+            _net != null && playerIndex >= 0 && playerIndex < _playerIds.Count && Contains(_net.LocalPlayerIds, _playerIds[playerIndex]);
 
         /// <summary>Called once by the bootstrap before Start. Pass a library to play with augments.</summary>
         public void Bind(IGameNetwork net, AugmentLibrary augmentLibrary = null)
@@ -298,7 +306,11 @@ namespace Alkkagi.Gameplay
         {
             if (!Accept(msg)) return;
             _playerIds.Clear();
-            foreach (var p in msg.players) _playerIds.Add(p.playerId);
+            foreach (var p in msg.players)
+            {
+                _playerIds.Add(p.playerId);
+                _nicknames[p.playerId] = p.nickname;
+            }
             if (View == MatchView.Connecting) SetView(MatchView.Lobby);
             else StateChanged?.Invoke();
         }

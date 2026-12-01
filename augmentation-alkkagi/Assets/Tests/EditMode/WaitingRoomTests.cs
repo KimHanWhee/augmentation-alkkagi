@@ -200,6 +200,32 @@ namespace Alkkagi.Tests.EditMode
             Assert.AreEqual("p1", Last<TurnStartMsg>().playerId);
         }
 
+        // ---- Nicknames ----
+
+        [Test]
+        public void PlayerName_TrimsAndLimitsLength()
+        {
+            Assert.IsTrue(PlayerName.TryNormalize("  Kim  ", out var name));
+            Assert.AreEqual("Kim", name);
+            Assert.IsFalse(PlayerName.TryNormalize("   ", out _));
+            Assert.IsFalse(PlayerName.TryNormalize(new string('a', PlayerName.MaxLength + 1), out _));
+            Assert.IsTrue(PlayerName.TryNormalize(new string('a', PlayerName.MaxLength), out _));
+        }
+
+        [Test]
+        public void Join_SanitizesNamesFromTheNetwork()
+        {
+            _authority = new MatchAuthority(Settings, null, Rules, RoomSettings.NoLimits);
+            _sent = new List<(string, AuthorityMessage)>();
+            _authority.MessageSent += (to, msg) => _sent.Add((to, msg));
+            _authority.Join("p1", "   ");
+            _authority.Join("p2", new string('x', 40));
+
+            var names = Last<RoomStateMsg>().players.Select(p => p.nickname).ToList();
+            Assert.AreEqual("P1", names[0]);
+            Assert.AreEqual(PlayerName.MaxLength, names[1].Length);
+        }
+
         // ---- Same device keeps the old flow ----
 
         [Test]
