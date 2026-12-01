@@ -20,7 +20,7 @@ namespace Alkkagi.Gameplay.Config
         [Tooltip("Options for the previous round's loser.")]
         [SerializeField, Min(1)] private int _comebackOptions = 4;
         [SerializeField, Min(0)] private int _comebackRerolls = 1;
-        [SerializeField, Min(0)] private int _maxActiveAugments = 2;
+        [SerializeField, Min(0)] private int _maxActiveAugments = 5;
 
         [Header("Spawn layout")]
         [Tooltip("Distance from the board center to each player's starting row.")]
@@ -53,6 +53,8 @@ namespace Alkkagi.Gameplay.Config
         [SerializeField, Min(0)] private int _defaultPickSeconds = 15;
         [Tooltip("The turn countdown turns red at this many seconds left.")]
         [SerializeField, Min(0)] private int _turnWarningSeconds = 5;
+        [Tooltip("Seconds an end-match vote stays open before it lapses.")]
+        [SerializeField, Min(1f)] private float _endVoteSeconds = 20f;
         [Tooltip("The host cannot switch off augments below this many.")]
         [SerializeField, Min(0)] private int _minEnabledAugments = 5;
 
@@ -73,6 +75,7 @@ namespace Alkkagi.Gameplay.Config
         public System.Collections.Generic.IReadOnlyList<int> PickSecondOptions => _pickSecondOptions;
         public int MinEnabledAugments => _minEnabledAugments;
         public int TurnWarningSeconds => _turnWarningSeconds;
+        public int RoundsToWin => _roundsToWin;
 
         public Color GetPlayerColor(int player) => _playerColors[player];
 
@@ -81,7 +84,7 @@ namespace Alkkagi.Gameplay.Config
         public AugmentRules ToAugmentRules() =>
             new AugmentRules(_augmentOptions, _comebackOptions, _comebackRerolls, _maxActiveAugments);
 
-        public RoomRules ToRoomRules() => new RoomRules(_turnSecondOptions, _pickSecondOptions, _minEnabledAugments);
+        public RoomRules ToRoomRules() => new RoomRules(_turnSecondOptions, _pickSecondOptions, _minEnabledAugments, _endVoteSeconds);
 
         /// <summary>Settings a freshly created online room starts with: default timers, every augment on.</summary>
         public RoomSettings DefaultRoomSettings() => new RoomSettings(_defaultTurnSeconds, _defaultPickSeconds, null);

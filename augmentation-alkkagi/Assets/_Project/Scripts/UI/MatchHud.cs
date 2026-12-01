@@ -25,8 +25,6 @@ namespace Alkkagi.UI
         [SerializeField] private TMP_Text _bannerButtonText;
         [Tooltip("Shown on the banner after the match ends.")]
         [SerializeField] private Button _menuButton;
-        [Tooltip("Always visible: leave the match.")]
-        [SerializeField] private Button _exitButton;
 
         // Online: this side pressed ready and waits for the other one. Cleared when the view moves on.
         private bool _waitingForOpponent;
@@ -49,7 +47,6 @@ namespace Alkkagi.UI
             _match.StateChanged += Refresh;
             _bannerButton.onClick.AddListener(PressReady);
             _menuButton.onClick.AddListener(GoToMenu);
-            _exitButton.onClick.AddListener(GoToMenu);
             Refresh();
         }
 
@@ -58,7 +55,6 @@ namespace Alkkagi.UI
             _match.StateChanged -= Refresh;
             _bannerButton.onClick.RemoveListener(PressReady);
             _menuButton.onClick.RemoveListener(GoToMenu);
-            _exitButton.onClick.RemoveListener(GoToMenu);
         }
 
         // Leaving the scene also leaves any online room (MatchBootstrap.OnDestroy).
@@ -84,22 +80,9 @@ namespace Alkkagi.UI
             RefreshBanner();
         }
 
-        private void RefreshScore()
-        {
-            var ids = _match.PlayerIds;
-            if (ids.Count < 2 || _match.Round == 0)
-            {
-                _scoreText.text = string.Empty;
-                return;
-            }
-            _match.Score.TryGetValue(ids[0], out int first);
-            _match.Score.TryGetValue(ids[1], out int second);
-            _scoreText.text = $"{_match.Round}라운드     {ScoreName(0)}  {first} : {second}  {ScoreName(1)}";
-        }
-
-        // Online, two players may share a nickname; mark which one is this device.
-        private string ScoreName(int seat) =>
-            IsOnline && _match.IsLocalPlayer(seat) ? $"{_match.GetPlayerLabel(seat)}(나)" : _match.GetPlayerLabel(seat);
+        // Rounds won now live in each player's panel (PlayerPanelsHud); the top line is just the round.
+        private void RefreshScore() =>
+            _scoreText.text = _match.Round > 0 && _match.View != MatchView.Lobby ? $"{_match.Round}라운드" : string.Empty;
 
         private void RefreshTurn()
         {

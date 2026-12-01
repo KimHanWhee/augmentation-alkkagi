@@ -6,7 +6,8 @@
         "Alkkagi.Gameplay",
         "Alkkagi.Net.Abstractions",
         "UnityEngine.UI",
-        "Unity.TextMeshPro"
+        "Unity.TextMeshPro",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
