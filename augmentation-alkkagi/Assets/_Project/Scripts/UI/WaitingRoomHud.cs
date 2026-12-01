@@ -23,6 +23,7 @@ namespace Alkkagi.UI
         [SerializeField] private GameConfig _gameConfig;
         [SerializeField] private GameObject _panel;
         [SerializeField] private TMP_Text _codeText;
+        [SerializeField] private Button _copyCodeButton;
         [SerializeField] private TMP_Text _playersText;
 
         [Header("Settings")]
@@ -60,6 +61,7 @@ namespace Alkkagi.UI
             _readyButton.onClick.AddListener(ToggleReady);
             _startButton.onClick.AddListener(_match.StartMatch);
             _leaveButton.onClick.AddListener(Leave);
+            _copyCodeButton.onClick.AddListener(CopyCode);
             Refresh();
         }
 
@@ -74,6 +76,7 @@ namespace Alkkagi.UI
             _readyButton.onClick.RemoveListener(ToggleReady);
             _startButton.onClick.RemoveListener(_match.StartMatch);
             _leaveButton.onClick.RemoveListener(Leave);
+            _copyCodeButton.onClick.RemoveListener(CopyCode);
         }
 
         private void HandleStateChanged()
@@ -105,7 +108,7 @@ namespace Alkkagi.UI
             bool host = _match.IsLocalHost;
             var settings = _match.RoomSettings;
 
-            _codeText.text = $"방 코드  {OnlineServices.Sessions?.Active?.RoomCode}";
+            _codeText.text = $"방 코드  {RoomCode}";
             _playersText.text = DescribePlayers();
 
             _turnValueText.text = DescribeSeconds(settings.TurnSeconds);
@@ -149,6 +152,16 @@ namespace Alkkagi.UI
             if (_match.RoomPlayers.Count < MatchSettings.SupportedPlayerCount) return "방 코드를 상대에게 알려주세요.";
             if (host) return _match.CanHostStart ? "모두 준비됐어요. 시작하세요!" : "상대가 준비하면 시작할 수 있어요.";
             return _match.IsLocalReady ? "방장이 시작하기를 기다리는 중…" : "준비를 눌러 주세요.";
+        }
+
+        private static string RoomCode => OnlineServices.Sessions?.Active?.RoomCode ?? string.Empty;
+
+        private void CopyCode()
+        {
+            if (RoomCode.Length == 0) return;
+            Clipboard.Copy(RoomCode);
+            _notice = "방 코드를 복사했어요.";
+            Refresh();
         }
 
         private static string DescribeSeconds(int seconds) => seconds > 0 ? $"{seconds}초" : "제한 없음";

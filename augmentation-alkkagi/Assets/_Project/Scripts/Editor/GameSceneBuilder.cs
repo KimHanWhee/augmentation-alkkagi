@@ -202,6 +202,9 @@ namespace Alkkagi.Editor
         private static readonly Vector2 ArrowSize = new Vector2(80f, 72f);
         private static readonly Vector2 AugmentToggleSize = new Vector2(240f, 64f);
         private static readonly Vector2 RoomActionSize = new Vector2(360f, 96f);
+        private static readonly Vector2 CopyButtonSize = new Vector2(150f, 64f);
+        // Just right of the centered "방 코드  XXXXXX" text.
+        private const float CopyButtonX = 330f;
         private const float LeftColumnX = -440f;
         private const float RightColumnX = 400f;
 
@@ -215,6 +218,8 @@ namespace Alkkagi.Editor
             UiFactory.Anchor(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(800f, 100f));
             var code = UiFactory.CreateText(root, "Code", string.Empty, RoomHeadingSize, TextAlignmentOptions.Center, new Vector2(800f, 70f), bold: true);
             UiFactory.Anchor(code.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -140f), new Vector2(800f, 70f));
+            var copy = UiFactory.CreateButton(root, "CopyCodeButton", "복사", CopyButtonSize, ButtonFontSize);
+            UiFactory.Anchor((RectTransform)copy.transform, new Vector2(0.5f, 1f), new Vector2(CopyButtonX, -143f), CopyButtonSize);
 
             // Left: players.
             RoomText(root, "PlayersHeading", "참가자", RoomHeadingSize, new Vector2(LeftColumnX, 260f), RoomColumnSize, bold: true);
@@ -251,6 +256,7 @@ namespace Alkkagi.Editor
             so.FindProperty("_gameConfig").objectReferenceValue = gameConfig;
             so.FindProperty("_panel").objectReferenceValue = panel.gameObject;
             so.FindProperty("_codeText").objectReferenceValue = code;
+            so.FindProperty("_copyCodeButton").objectReferenceValue = copy;
             so.FindProperty("_playersText").objectReferenceValue = players;
             so.FindProperty("_turnValueText").objectReferenceValue = turn;
             so.FindProperty("_turnPrevButton").objectReferenceValue = turnPrev;
