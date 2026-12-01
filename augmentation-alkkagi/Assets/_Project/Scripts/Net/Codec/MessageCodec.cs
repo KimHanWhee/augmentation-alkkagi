@@ -17,6 +17,8 @@ namespace Alkkagi.Net.Codec
             [MessageTypes.Ready] = typeof(ReadyMsg),
             [MessageTypes.RoomSettings] = typeof(RoomSettingsMsg),
             [MessageTypes.StartMatch] = typeof(StartMatchMsg),
+            [MessageTypes.EndVote] = typeof(EndVoteMsg),
+            [MessageTypes.EndVoteState] = typeof(EndVoteStateMsg),
             [MessageTypes.PickAugment] = typeof(PickAugmentMsg),
             [MessageTypes.RerollAugment] = typeof(RerollAugmentMsg),
             [MessageTypes.Shoot] = typeof(ShootMsg),

@@ -37,6 +37,7 @@ namespace Alkkagi.Net.Local
         public event Action<RoundEndMsg> OnRoundEnd;
         public event Action<MatchEndMsg> OnMatchEnd;
         public event Action<ErrorMsg> OnError;
+        public event Action<EndVoteStateMsg> OnEndVote { add { } remove { } }
 
         public IReadOnlyList<string> LocalPlayerIds => PlayerIds;
 
@@ -70,6 +71,13 @@ namespace Alkkagi.Net.Local
         public void SendStartMatch()
         {
             _authority.StartMatch(PlayerIds[0]);
+            Pump();
+        }
+
+        // No votes on one device; the authority refuses it (no waiting room), which keeps behavior uniform.
+        public void SendEndVote(bool agree)
+        {
+            _authority.EndVote(PlayerIds[0], agree);
             Pump();
         }
 

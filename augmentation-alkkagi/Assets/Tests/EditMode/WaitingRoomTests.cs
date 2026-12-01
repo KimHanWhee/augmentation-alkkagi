@@ -283,6 +283,137 @@ namespace Alkkagi.Tests.EditMode
             Assert.AreEqual(1, Last<RoundStartMsg>().round, "rematch starts a new match");
         }
 
+        // ---- End-match vote ----
+
+        private List<EndVoteStateMsg> Votes() => _sent.Select(s => s.msg).OfType<EndVoteStateMsg>().ToList();
+
+        [Test]
+        public void EndVote_EveryoneAgrees_ReturnsToTheWaitingRoom()
+        {
+            Create(RoomSettings.NoLimits);
+            GuestReadyAndStart();
+
+            _authority.EndVote("p2", true);
+            var open = Votes().Last();
+            Assert.AreEqual(EndVoteOutcomes.Pending, open.outcome);
+            Assert.AreEqual("p2", open.proposerId);
+            Assert.AreEqual(Rules.EndVoteSeconds * 1000f, open.deadlineMs, 1f);
+            Assert.AreEqual(MatchPhase.Aim, _authority.Phase, "the game keeps going while the vote is open");
+
+            _authority.EndVote("p1", true);
+            Assert.AreEqual(EndVoteOutcomes.Passed, Votes().Last().outcome);
+            Assert.AreEqual(MatchPhase.Lobby, _authority.Phase);
+            Assert.IsTrue(Last<RoomStateMsg>().inLobby);
+        }
+
+        [Test]
+        public void EndVote_OneNo_CancelsIt()
+        {
+            Create(RoomSettings.NoLimits);
+            GuestReadyAndStart();
+            _authority.EndVote("p1", true);
+            _authority.EndVote("p2", false);
+
+            Assert.AreEqual(EndVoteOutcomes.Rejected, Votes().Last().outcome);
+            Assert.AreEqual(MatchPhase.Aim, _authority.Phase);
+
+            // A new vote can be opened afterwards.
+            _authority.EndVote("p2", true);
+            Assert.AreEqual(EndVoteOutcomes.Pending, Votes().Last().outcome);
+        }
+
+        [Test]
+        public void EndVote_LapsesAfterTheTimer()
+        {
+            Create(RoomSettings.NoLimits);
+            GuestReadyAndStart();
+            _authority.EndVote("p1", true);
+
+            _authority.Tick(Rules.EndVoteSeconds - 1f);
+            Assert.AreEqual(EndVoteOutcomes.Pending, Votes().Last().outcome);
+            _authority.Tick(2f);
+            Assert.AreEqual(EndVoteOutcomes.Expired, Votes().Last().outcome);
+            Assert.AreEqual(MatchPhase.Aim, _authority.Phase);
+        }
+
+        [Test]
+        public void EndVote_IsRefused_InTheWaitingRoom_AndOnOneDevice()
+        {
+            Create(RoomSettings.NoLimits);
+            _authority.EndVote("p1", true);
+            CollectionAssert.AreEqual(new[] { ErrorCodes.WrongPhase }, ErrorsTo("p1"));
+
+            _authority = new MatchAuthority(Settings);
+            _sent = new List<(string, AuthorityMessage)>();
+            _authority.MessageSent += (to, msg) => _sent.Add((to, msg));
+            _authority.Join("p1", "A");
+            _authority.Join("p2", "B");
+            _authority.Ready("p1");
+            _authority.Ready("p2");
+            _authority.EndVote("p1", true);
+            CollectionAssert.AreEqual(new[] { ErrorCodes.WrongPhase }, ErrorsTo("p1"));
+            CollectionAssert.IsEmpty(Votes());
+        }
+
+        [Test]
+        public void EndVote_AnsweringTwiceOrDecliningNothing_ChangesNothing()
+        {
+            Create(RoomSettings.NoLimits);
+            GuestReadyAndStart();
+            _authority.EndVote("p1", false); // no vote open: ignored
+            CollectionAssert.IsEmpty(Votes());
+
+            _authority.EndVote("p1", true);
+            _authority.EndVote("p1", true); // proposer again: ignored
+            Assert.AreEqual(1, Votes().Count);
+        }
+
+        [Test]
+        public void AfterAnEndVote_TheHostCanStartAFreshMatch()
+        {
+            Create(RoomSettings.NoLimits);
+            GuestReadyAndStart();
+            _authority.EndVote("p1", true);
+            _authority.EndVote("p2", true);
+
+            GuestReadyAndStart();
+            Assert.AreEqual(MatchPhase.Aim, _authority.Phase);
+            Assert.AreEqual(1, Last<RoundStartMsg>().round);
+        }
+
+        // ---- Leaving ----
+
+        [Test]
+        public void GuestLeavingTheWaitingRoom_FreesTheSeat_ForSomeoneNew()
+        {
+            Create(RoomSettings.NoLimits);
+            _authority.Ready("p2");
+            _authority.Leave("p2");
+
+            var room = Last<RoomStateMsg>();
+            CollectionAssert.AreEqual(new[] { "p1" }, room.players.Select(p => p.playerId));
+            Assert.AreEqual("p1", room.hostId);
+            _authority.StartMatch("p1");
+            CollectionAssert.AreEqual(new[] { ErrorCodes.NotReady }, ErrorsTo("p1"), "can't start alone");
+
+            _authority.Join("p2", "Newcomer");
+            GuestReadyAndStart();
+            Assert.AreEqual(MatchPhase.Aim, _authority.Phase);
+        }
+
+        [Test]
+        public void GuestLeavingMidMatch_AbandonsItToTheWaitingRoom()
+        {
+            Create(RoomSettings.NoLimits);
+            GuestReadyAndStart();
+            _authority.EndVote("p1", true);
+            _authority.Leave("p2");
+
+            Assert.AreEqual(MatchPhase.Lobby, _authority.Phase);
+            Assert.IsTrue(Last<RoomStateMsg>().inLobby);
+            Assert.AreEqual(EndVoteOutcomes.Rejected, Votes().Last().outcome, "an open vote closes");
+        }
+
         // ---- Nicknames ----
 
         [Test]

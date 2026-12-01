@@ -35,9 +35,16 @@ namespace Alkkagi.Core
         public IReadOnlyList<int> PickSecondOptions { get; }
         /// <summary>The pool may never shrink below this many augments (fewer if the catalog itself is smaller).</summary>
         public int MinEnabledAugments { get; }
+        /// <summary>How long an end-match vote stays open before it lapses.</summary>
+        public float EndVoteSeconds { get; }
 
-        public RoomRules(IReadOnlyList<int> turnSecondOptions, IReadOnlyList<int> pickSecondOptions, int minEnabledAugments)
+        public const float DefaultEndVoteSeconds = 20f;
+
+        public RoomRules(IReadOnlyList<int> turnSecondOptions, IReadOnlyList<int> pickSecondOptions, int minEnabledAugments,
+            float endVoteSeconds = DefaultEndVoteSeconds)
         {
+            if (endVoteSeconds <= 0f) throw new ArgumentOutOfRangeException(nameof(endVoteSeconds));
+            EndVoteSeconds = endVoteSeconds;
             if (turnSecondOptions == null || turnSecondOptions.Count == 0) throw new ArgumentException("Need at least one turn option.", nameof(turnSecondOptions));
             if (pickSecondOptions == null || pickSecondOptions.Count == 0) throw new ArgumentException("Need at least one pick option.", nameof(pickSecondOptions));
             if (minEnabledAugments < 0) throw new ArgumentOutOfRangeException(nameof(minEnabledAugments));

@@ -27,6 +27,7 @@
 | `READY` | 대기방: 준비 / 준비 취소(`ready=false`). 라운드 사이 진행 / 매치 후: 전원이 보내면 진행 (매치 후에는 온라인이면 대기방으로, 같은 기기면 바로 재대결). 턴 진행 중(`Aim`, `Simulating`)에는 `WRONG_PHASE`로 거절 | `ready` (기본 `true`) |
 | `ROOM_SETTINGS` | 대기방에서 방장만. 설정 전체를 한 번에 교체. 바뀌면 다른 사람의 준비가 풀린다 | `turnSeconds`, `pickSeconds`, `disabledAugments[]` |
 | `START_MATCH` | 대기방에서 방장만. 나머지 전원이 준비됐을 때 | - |
+| `END_VOTE` | 매치 중(대기방 밖) 온라인만. 열린 투표가 없으면 `agree=true`로 제안, 있으면 찬성/반대 | `agree` (기본 `true`) |
 | `PICK_AUGMENT` | 증강 선택 | `augmentId` |
 | `REROLL_AUGMENT` | 리롤 (패배자 1회) | - |
 | `SHOOT` | 발사 (슈터) | `stoneId`, `dirX`, `dirY`, `power` |
@@ -50,6 +51,7 @@
 | `ROUND_END` | 라운드 종료 | `winnerId` (무승부면 `null`), `score{}` |
 | `MATCH_END` | 매치 종료 | `winnerId`, `score{}` |
 | `ERROR` | 잘못된 요청 | `code`, `message` |
+| `END_VOTE_STATE` | 종료 투표가 열림·바뀜·닫힘 | `proposerId`, `agreed[]`, `outcome` (`PENDING` / `PASSED` / `REJECTED` / `EXPIRED`), `deadlineMs` (PENDING일 때 남은 ms) |
 
 ## 객체
 ```json
@@ -109,6 +111,7 @@
 - `ROOM_SETTINGS`: 방장인가, 대기방인가, 시간 값이 `GameConfig`의 선택지 안인가, 꺼진 증강이 모두 존재하고 켜진 증강이 최소 개수 이상인가
 - 턴 시간제한: `Aim` 동안만 잰다. 넘기면 발사 없이 다음 플레이어의 `TURN_START` (돌은 그대로, 효과 만료는 일반 턴 종료와 같음). 이미 쏜 샷은 끝까지 진행
 - 대기방이 있는 건 온라인뿐이다. 같은 기기에서는 전원 `READY`로 바로 시작하고 시간제한이 없다
+- `END_VOTE`: 첫 찬성이 투표를 연다(제안자 = 찬성 1표). 이미 답한 사람의 재투표, 열린 투표 없이 반대는 무시. 한 명이라도 반대하면 `REJECTED`, `GameConfig.endVoteSeconds`(기본 20초) 안에 전원이 답하지 않으면 `EXPIRED`, 전원 찬성이면 `PASSED` 뒤 매치를 버리고 `ROOM_STATE(inLobby=true)`로 대기방 복귀. 투표 중에도 게임은 계속된다
 
 ## 시퀀스 (1턴)
 ```
@@ -144,7 +147,9 @@ all     → 권한주체  READY                              # 다음 라운드.
 ```
 
 ## 연결 끊김
-- **M4 동작:** 1대1에서 상대가 끊기면 매치가 끝난다. 남은 쪽은 `OnConnectionLost(reason)`을 받고 "메인으로"만 할 수 있다. 재접속 없음
+- **참가자가 나가거나 끊기면:** 방은 남는다. 권한 주체가 그 사람을 참가자 목록에서 빼고(열린 투표는 `REJECTED`로 닫음), 진행 중인 매치는 버리고 `ROOM_STATE(inLobby=true)`로 대기방에 돌아간다. 같은 코드로 새 사람이 들어올 수 있다
+- **방장이 나가거나 방장 쪽 Relay 연결이 끊기면:** 방이 없어진다. 남은 쪽은 `OnConnectionLost(reason)`을 받고 "메인으로"만 할 수 있다. 전송 계층은 "상대 하나가 나감"(`Disconnected`)과 "이쪽 Relay 자체가 끊김"(`LinkLost`)을 구분한다
+- 재접속 없음
 - 매치 화면을 나가면(메인으로, 종료) 세션에서도 나간다
 
 이후 (`TBD`, 3~4인전이나 재접속을 넣을 때 정함):
@@ -177,6 +182,8 @@ public interface IGameNetwork {
     void SendReady(bool ready = true);
     void SendRoomSettings(RoomSettingsMsg msg);   // 방장만
     void SendStartMatch();                        // 방장만
+    void SendEndVote(bool agree);                 // 온라인 매치 중
+    event Action<EndVoteStateMsg> OnEndVote;
     void SendPickAugment(string augmentId);
     void SendReroll();
     void SendShoot(ShootMsg msg);

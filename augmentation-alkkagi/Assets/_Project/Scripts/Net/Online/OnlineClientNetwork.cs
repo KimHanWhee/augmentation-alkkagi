@@ -29,6 +29,7 @@ namespace Alkkagi.Net.Online
         public event Action<RoundEndMsg> OnRoundEnd;
         public event Action<MatchEndMsg> OnMatchEnd;
         public event Action<ErrorMsg> OnError;
+        public event Action<EndVoteStateMsg> OnEndVote;
         public event Action<string> OnConnectionLost;
 
         /// <summary>Empty until the host's first ROOM_STATE tells us our seat.</summary>
@@ -39,6 +40,7 @@ namespace Alkkagi.Net.Online
             _transport = transport;
             _transport.Connected += HandleConnected;
             _transport.Disconnected += _ => OnConnectionLost?.Invoke("방장과의 연결이 끊겼습니다.");
+            _transport.LinkLost += () => OnConnectionLost?.Invoke("서버와의 연결이 끊겼습니다.");
             _transport.Received += HandleReceived;
         }
 
@@ -56,6 +58,7 @@ namespace Alkkagi.Net.Online
         public void SendReady(bool ready = true) => Send(new ReadyMsg { ready = ready });
         public void SendRoomSettings(RoomSettingsMsg msg) => Send(msg);
         public void SendStartMatch() => Send(new StartMatchMsg());
+        public void SendEndVote(bool agree) => Send(new EndVoteMsg { agree = agree });
         public void SendPickAugment(string augmentId) => Send(new PickAugmentMsg { augmentId = augmentId });
         public void SendReroll() => Send(new RerollAugmentMsg());
         public void SendShoot(ShootMsg msg) => Send(msg);
@@ -106,6 +109,7 @@ namespace Alkkagi.Net.Online
                 case TurnResultMsg m: OnTurnResult?.Invoke(m); break;
                 case RoundEndMsg m: OnRoundEnd?.Invoke(m); break;
                 case MatchEndMsg m: OnMatchEnd?.Invoke(m); break;
+                case EndVoteStateMsg m: OnEndVote?.Invoke(m); break;
                 case ErrorMsg m:
                     OnError?.Invoke(m);
                     if (m.code == ErrorCodes.RoomFull) _joined?.TrySetException(new InvalidOperationException("방이 가득 찼습니다."));

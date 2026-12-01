@@ -28,10 +28,12 @@ namespace Alkkagi.Net.Ugs
         private NetworkPipeline _pipeline;
         private int _nextConnectionId = 1;
         private byte[] _buffer = new byte[4096];
+        private bool _linkLostRaised;
 
         public event Action<int> Connected;
         public event Action<int> Disconnected;
         public event Action<int, string> Received;
+        public event Action LinkLost;
 
         public static UtpMessageTransport CreateHost(RelayServerData relay) => new UtpMessageTransport(relay, isHost: true);
 
@@ -67,7 +69,12 @@ namespace Alkkagi.Net.Ugs
             // Relay itself dropped us (e.g. this window stopped updating): every peer is unreachable now.
             if (_driver.GetRelayConnectionStatus() == RelayConnectionStatus.AllocationInvalid)
             {
-                DropAll();
+                if (!_linkLostRaised)
+                {
+                    _connections.Clear();
+                    _linkLostRaised = true;
+                    LinkLost?.Invoke();
+                }
                 return;
             }
 
@@ -111,14 +118,6 @@ namespace Alkkagi.Net.Ugs
                         return;
                 }
             }
-        }
-
-        private void DropAll()
-        {
-            if (_connections.Count == 0) return;
-            var ids = new List<int>(_connections.Keys);
-            _connections.Clear();
-            foreach (int id in ids) Disconnected?.Invoke(id);
         }
 
         public void Send(int connectionId, string payload)

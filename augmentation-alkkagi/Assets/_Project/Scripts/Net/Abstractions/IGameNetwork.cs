@@ -22,6 +22,8 @@ namespace Alkkagi.Net
         event Action<RoundEndMsg> OnRoundEnd;
         event Action<MatchEndMsg> OnMatchEnd;
         event Action<ErrorMsg> OnError;
+        /// <summary>An end-match vote opened, changed, or closed (online only).</summary>
+        event Action<EndVoteStateMsg> OnEndVote;
         /// <summary>The link to the authority or the other player is gone; the reason is player-facing text.</summary>
         event Action<string> OnConnectionLost;
 
@@ -35,6 +37,8 @@ namespace Alkkagi.Net
         void SendRoomSettings(RoomSettingsMsg msg);
         /// <summary>Host only, once every other player is ready.</summary>
         void SendStartMatch();
+        /// <summary>Propose ending the match (agree with no vote open) or answer the open vote.</summary>
+        void SendEndVote(bool agree);
         /// <summary>
         /// Same device: counts as the pick of the first player, in seat order, who has not picked yet.
         /// Online: this client's player.

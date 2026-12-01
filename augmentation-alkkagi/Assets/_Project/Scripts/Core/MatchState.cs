@@ -131,6 +131,15 @@ namespace Alkkagi.Core
             PrepareRound(firstPlayer: 0, comebackPlayer: NoPlayer);
         }
 
+        /// <summary>Everyone voted to end the match early: drop it wherever it is and go back to the waiting room.</summary>
+        public void AbortToLobby()
+        {
+            if (Phase == MatchPhase.Lobby)
+                throw new InvalidOperationException("Already in the lobby.");
+            Phase = MatchPhase.Lobby;
+            CurrentPlayer = NoPlayer;
+        }
+
         /// <summary>Online rooms go back to the waiting room after a match instead of rematching directly.</summary>
         public void ReturnToLobby()
         {

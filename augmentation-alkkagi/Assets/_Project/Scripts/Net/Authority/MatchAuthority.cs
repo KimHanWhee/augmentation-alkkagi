@@ -27,6 +27,10 @@ namespace Alkkagi.Net.Authority
         private int _seq;
         private float _selectionElapsed;
         private float _turnElapsed;
+        // Open end-match vote: proposer and each answer so far. Null proposer = no vote.
+        private string _voteProposer;
+        private readonly Dictionary<string, bool> _votes = new Dictionary<string, bool>();
+        private float _voteElapsed;
 
         /// <summary>Current waiting-room settings: timers and the augment pool.</summary>
         public RoomSettings Room { get; private set; }
@@ -65,6 +69,27 @@ namespace Alkkagi.Net.Authority
                 // Names come from other clients; keep them within the same rules the menu enforces.
                 _players.Add(new Player { Id = playerId, Nickname = PlayerName.Sanitize(nickname, $"P{_players.Count + 1}") });
             }
+            BroadcastRoomState();
+        }
+
+        /// <summary>
+        /// A player left the room. Others stay: an open vote closes, a running match is abandoned back to
+        /// the waiting room (its seat order would no longer match), and the seat is free for someone new.
+        /// </summary>
+        public void Leave(string playerId)
+        {
+            var player = Find(playerId);
+            if (player == null) return;
+            _players.Remove(player);
+
+            if (_voteProposer != null)
+            {
+                _voteProposer = null;
+                _votes.Clear();
+                BroadcastVote(EndVoteOutcomes.Rejected);
+            }
+            if (_state.Phase != MatchPhase.Lobby) _state.AbortToLobby();
+            ClearReady();
             BroadcastRoomState();
         }
 
@@ -168,6 +193,77 @@ namespace Alkkagi.Net.Authority
             BroadcastRoomState();
         }
 
+        /// <summary>
+        /// Online only, any time a match is running: the first agree opens a vote, then each player answers.
+        /// Everyone agreeing ends the match and returns the room to the waiting room; one no, or the timer, closes it.
+        /// </summary>
+        public void EndVote(string playerId, bool agree)
+        {
+            if (Find(playerId) == null)
+            {
+                SendError(playerId, ErrorCodes.UnknownPlayer, "Join the room first.");
+                return;
+            }
+            if (!HasWaitingRoom || _state.Phase == MatchPhase.Lobby)
+            {
+                SendError(playerId, ErrorCodes.WrongPhase, $"Not allowed during {_state.Phase}.");
+                return;
+            }
+
+            if (_voteProposer == null)
+            {
+                // Declining a vote that isn't open means nothing.
+                if (!agree) return;
+                _voteProposer = playerId;
+                _votes.Clear();
+                _voteElapsed = 0f;
+            }
+            else if (_votes.ContainsKey(playerId))
+            {
+                return;
+            }
+            _votes[playerId] = agree;
+            ResolveVote();
+        }
+
+        private void ResolveVote()
+        {
+            if (_votes.ContainsValue(false)) CloseVote(EndVoteOutcomes.Rejected);
+            else if (_players.All(p => _votes.TryGetValue(p.Id, out bool yes) && yes)) CloseVote(EndVoteOutcomes.Passed);
+            else BroadcastVote(EndVoteOutcomes.Pending);
+        }
+
+        private void TickVote(float deltaSeconds)
+        {
+            if (_voteProposer == null) return;
+            _voteElapsed += deltaSeconds;
+            if (_voteElapsed >= _roomRules.EndVoteSeconds) CloseVote(EndVoteOutcomes.Expired);
+        }
+
+        private void CloseVote(string outcome)
+        {
+            BroadcastVote(outcome);
+            _voteProposer = null;
+            _votes.Clear();
+            if (outcome != EndVoteOutcomes.Passed) return;
+
+            ClearReady();
+            _state.AbortToLobby();
+            BroadcastRoomState();
+        }
+
+        private void BroadcastVote(string outcome)
+        {
+            var msg = new EndVoteStateMsg { proposerId = _voteProposer, outcome = outcome };
+            foreach (var pair in _votes)
+            {
+                if (pair.Value) msg.agreed.Add(pair.Key);
+            }
+            if (outcome == EndVoteOutcomes.Pending)
+                msg.deadlineMs = (int)((_roomRules.EndVoteSeconds - _voteElapsed) * 1000f);
+            Broadcast(msg);
+        }
+
         private void BeginMatch()
         {
             _state.SetDisabledAugments(Room.DisabledAugments);
@@ -178,6 +274,7 @@ namespace Alkkagi.Net.Authority
         /// <summary>Advance authority timers. Hosts call this every frame.</summary>
         public void Tick(float deltaSeconds)
         {
+            TickVote(deltaSeconds);
             if (_state.Phase == MatchPhase.Aim) TickTurn(deltaSeconds);
             else if (_state.Phase == MatchPhase.AugmentSelect) TickSelection(deltaSeconds);
         }

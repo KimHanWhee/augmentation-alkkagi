@@ -24,6 +24,7 @@ namespace Alkkagi.Tests.EditMode
             public event Action<int> Connected;
             public event Action<int> Disconnected;
             public event Action<int, string> Received;
+            public event Action LinkLost;
 
             public List<string> Sent { get; } = new List<string>();
 
@@ -47,6 +48,8 @@ namespace Alkkagi.Tests.EditMode
             }
 
             public void Drop() => Peer._pending.Enqueue(() => Peer.Disconnected?.Invoke(Peer._myConnectionToPeer));
+
+            public void LoseRelay() => _pending.Enqueue(() => LinkLost?.Invoke());
 
             public void Dispose() { }
         }
@@ -235,21 +238,39 @@ namespace Alkkagi.Tests.EditMode
         }
 
         [Test]
-        public void GuestDisconnect_IsReportedToHost_AndHostLossToGuest()
+        public void GuestLeaving_KeepsTheHostsRoomOpen()
         {
             var hostLost = new List<string>();
-            var guestLost = new List<string>();
+            var rooms = new List<RoomStateMsg>();
             _host.OnConnectionLost += hostLost.Add;
-            _guest.OnConnectionLost += guestLost.Add;
+            _host.OnRoomState += rooms.Add;
             JoinBoth();
+            Start();
 
             _guestLink.Drop();
             Flush();
-            Assert.AreEqual(1, hostLost.Count);
+            CollectionAssert.IsEmpty(hostLost, "a guest leaving is not the host's connection dropping");
+            var room = rooms.Last();
+            Assert.IsTrue(room.inLobby, "the running match is abandoned back to the waiting room");
+            CollectionAssert.AreEqual(new[] { "p1" }, room.players.Select(p => p.playerId));
+        }
+
+        [Test]
+        public void HostLeaving_OrLosingTheRelay_EndsItForTheGuest()
+        {
+            var guestLost = new List<string>();
+            var hostLost = new List<string>();
+            _guest.OnConnectionLost += guestLost.Add;
+            _host.OnConnectionLost += hostLost.Add;
+            JoinBoth();
 
             _hostLink.Drop();
             Flush();
             Assert.AreEqual(1, guestLost.Count);
+
+            _hostLink.LoseRelay();
+            Flush();
+            Assert.AreEqual(1, hostLost.Count, "the host losing the relay itself ends the room");
         }
 
         [Test]
