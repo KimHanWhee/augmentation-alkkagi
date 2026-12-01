@@ -406,6 +406,20 @@ namespace Alkkagi.Editor
             var turn = UiFactory.CreateText(turnBadge.transform, "Turn", string.Empty, HudFontSize, TextAlignmentOptions.Center, TurnBadgeSize, bold: true);
             UiFactory.Stretch(turn.rectTransform);
 
+            // Brief notices (turn passed, augment refused) on a white pill just under the turn pill,
+            // so they stay readable over the board's grid. MatchHud shows/hides the pill with the text.
+            var noticeSize = new Vector2(900f, 64f);
+            var noticePill = UiFactory.CreateRoundedImage(root, "NoticePill", Color.white);
+            UiFactory.Anchor(noticePill.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, UnderPillY), noticeSize);
+            noticePill.raycastTarget = false;
+            var noticeOutline = noticePill.gameObject.AddComponent<Outline>();
+            noticeOutline.effectColor = UiFactory.ButtonOutlineColor;
+            noticeOutline.effectDistance = new Vector2(3f, 3f);
+            var notice = UiFactory.CreateText(noticePill.transform, "Notice", string.Empty, LabelFontSize * 0.85f, TextAlignmentOptions.Center, noticeSize, bold: true, color: UiFactory.InkColor);
+            UiFactory.Stretch(notice.rectTransform);
+            notice.raycastTarget = false;
+            noticePill.gameObject.SetActive(false);
+
 
             var banner = UiFactory.CreateRoundedImage(root, "Banner", UiFactory.CardColor);
             UiFactory.Anchor(banner.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, BannerSize);
@@ -429,6 +443,7 @@ namespace Alkkagi.Editor
             so.FindProperty("_scoreText").objectReferenceValue = score;
             so.FindProperty("_turnText").objectReferenceValue = turn;
             so.FindProperty("_turnBadge").objectReferenceValue = turnBadge;
+            so.FindProperty("_noticeText").objectReferenceValue = notice;
             so.FindProperty("_darkTextColor").colorValue = UiFactory.InkColor;
             so.FindProperty("_banner").objectReferenceValue = banner.gameObject;
             so.FindProperty("_bannerText").objectReferenceValue = message;

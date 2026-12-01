@@ -342,6 +342,8 @@ namespace Alkkagi.Net
         public int turn;
         /// <summary>Milliseconds to shoot before the turn passes, or 0 for no limit.</summary>
         public int deadlineMs;
+        /// <summary>Players passed over just before this turn: none of their stones could be shot (all frozen).</summary>
+        public List<string> skippedPlayerIds = new List<string>();
 
         public TurnStartMsg() : base(MessageTypes.TurnStart) { }
     }

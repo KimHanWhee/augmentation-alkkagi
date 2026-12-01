@@ -23,6 +23,9 @@ namespace Alkkagi.UI
         [SerializeField] private TMP_Text _bannerText;
         [SerializeField] private Button _bannerButton;
         [SerializeField] private TMP_Text _bannerButtonText;
+        [Tooltip("Short-lived line under the turn pill for MatchController.Notice. Its parent (the pill) is shown with it.")]
+        [SerializeField] private TMP_Text _noticeText;
+        [SerializeField, Min(0.1f)] private float _noticeSeconds = 2.5f;
         [Tooltip("Shown on the banner after the match ends.")]
         [SerializeField] private Button _menuButton;
 
@@ -30,6 +33,7 @@ namespace Alkkagi.UI
         private bool _waitingForOpponent;
         private MatchView _lastView;
         private int _shownSeconds = -1;
+        private float _noticeUntil;
         // Built side by side; a lone button moves to the middle.
         private Vector2 _bannerButtonPos;
         private Vector2 _menuButtonPos;
@@ -45,6 +49,8 @@ namespace Alkkagi.UI
         private void OnEnable()
         {
             _match.StateChanged += Refresh;
+            _match.Notice += ShowNotice;
+            SetNotice(string.Empty);
             _bannerButton.onClick.AddListener(PressReady);
             _menuButton.onClick.AddListener(GoToMenu);
             Refresh();
@@ -53,6 +59,7 @@ namespace Alkkagi.UI
         private void OnDisable()
         {
             _match.StateChanged -= Refresh;
+            _match.Notice -= ShowNotice;
             _bannerButton.onClick.RemoveListener(PressReady);
             _menuButton.onClick.RemoveListener(GoToMenu);
         }
@@ -107,8 +114,21 @@ namespace Alkkagi.UI
             _turnText.color = IsLight(playerColor) ? _darkTextColor : Color.white;
         }
 
+        private void ShowNotice(string text)
+        {
+            SetNotice(text);
+            _noticeUntil = Time.unscaledTime + _noticeSeconds;
+        }
+
+        private void SetNotice(string text)
+        {
+            _noticeText.text = text;
+            _noticeText.transform.parent.gameObject.SetActive(text.Length > 0);
+        }
+
         private void Update()
         {
+            if (_noticeText.text.Length > 0 && Time.unscaledTime >= _noticeUntil) SetNotice(string.Empty);
             // The turn timer ticks without any state change, so redraw once per whole second.
             if (CountdownSeconds() != _shownSeconds) RefreshTurn();
         }

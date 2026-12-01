@@ -60,7 +60,7 @@ namespace Alkkagi.Gameplay
         public event Action StateChanged;
         /// <summary>The authority refused a request of ours; the argument is an ErrorCodes value.</summary>
         public event Action<string> RequestRefused;
-        /// <summary>Human-readable notice, e.g. an augment use the authority refused.</summary>
+        /// <summary>Player-facing notice text, e.g. a refused augment use or a turn passed for having nothing to shoot.</summary>
         public event Action<string> Notice;
 
         public MatchView View { get; private set; } = MatchView.Connecting;
@@ -477,6 +477,8 @@ namespace Alkkagi.Gameplay
             CurrentPlayer = _playerIds.IndexOf(msg.playerId);
             SetTargeting(null);
             _turnDeadlineAt = msg.deadlineMs > 0 ? Time.time + msg.deadlineMs / 1000f : -1f;
+            foreach (var skipped in msg.skippedPlayerIds)
+                Notice?.Invoke($"{GetPlayerLabel(_playerIds.IndexOf(skipped))}: 쏠 수 있는 돌이 없어 턴을 넘겨요");
             _snapshotTick = 0;
             _lastRemoteTick = 0;
             _pendingHits.Clear();
@@ -525,7 +527,7 @@ namespace Alkkagi.Gameplay
         {
             if (!Accept(msg)) return;
             Debug.LogWarning($"[MatchController] Augment {msg.augmentId} refused: {msg.reason}");
-            Notice?.Invoke(msg.reason);
+            Notice?.Invoke(DescribeRefusal(msg.reason));
         }
 
         private void HandleTurnResult(TurnResultMsg msg)
@@ -560,6 +562,17 @@ namespace Alkkagi.Gameplay
             if (!Accept(msg)) return;
             Debug.LogWarning($"[MatchController] Authority rejected request: {msg.code} {msg.message}");
             RequestRefused?.Invoke(msg.code);
+        }
+
+        private static string DescribeRefusal(string code)
+        {
+            switch (code)
+            {
+                case ErrorCodes.NoCharges: return "이번 라운드에는 더 쓸 수 없어요";
+                case ErrorCodes.InvalidTarget: return "그 돌에는 쓸 수 없어요";
+                case ErrorCodes.WrongPhase: return "지금은 쓸 수 없어요";
+                default: return "증강을 쓸 수 없어요";
+            }
         }
 
         private void ApplyCharges(Dictionary<string, Dictionary<string, int>> charges)
