@@ -11,6 +11,8 @@ namespace Alkkagi.Net
         public const string Ready = "READY";
         public const string RoomSettings = "ROOM_SETTINGS";
         public const string StartMatch = "START_MATCH";
+        public const string EndVote = "END_VOTE";
+        public const string EndVoteState = "END_VOTE_STATE";
         public const string Snapshot = "SNAPSHOT";
         public const string SnapshotRelay = "SNAPSHOT_RELAY";
         public const string PickAugment = "PICK_AUGMENT";
@@ -140,6 +142,15 @@ namespace Alkkagi.Net
         public List<string> disabledAugments = new List<string>();
 
         public RoomSettingsMsg() : base(MessageTypes.RoomSettings) { }
+    }
+
+    /// <summary>Propose ending the match early (agree with no vote open), or answer an open vote.</summary>
+    [Serializable]
+    public sealed class EndVoteMsg : NetMessage
+    {
+        public bool agree = true;
+
+        public EndVoteMsg() : base(MessageTypes.EndVote) { }
     }
 
     /// <summary>Host only: start once every other player is ready.</summary>
@@ -273,6 +284,29 @@ namespace Alkkagi.Net
         public bool inLobby;
 
         public RoomStateMsg() : base(MessageTypes.RoomState) { }
+    }
+
+    public static class EndVoteOutcomes
+    {
+        public const string Pending = "PENDING";
+        public const string Passed = "PASSED";
+        public const string Rejected = "REJECTED";
+        public const string Expired = "EXPIRED";
+    }
+
+    /// <summary>An end-match vote opened, changed, or closed. PASSED is followed by ROOM_STATE with inLobby=true.</summary>
+    [Serializable]
+    public sealed class EndVoteStateMsg : AuthorityMessage
+    {
+        public string proposerId;
+        /// <summary>Players who agreed so far, proposer included.</summary>
+        public List<string> agreed = new List<string>();
+        /// <summary>One of EndVoteOutcomes.</summary>
+        public string outcome;
+        /// <summary>Milliseconds until the vote lapses, while PENDING.</summary>
+        public int deadlineMs;
+
+        public EndVoteStateMsg() : base(MessageTypes.EndVoteState) { }
     }
 
     [Serializable]

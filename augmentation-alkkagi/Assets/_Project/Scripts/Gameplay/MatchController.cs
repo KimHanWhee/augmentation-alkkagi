@@ -87,6 +87,15 @@ namespace Alkkagi.Gameplay
 
         private bool TurnTimeUp => _turnDeadlineAt >= 0f && Time.time >= _turnDeadlineAt;
 
+        /// <summary>The open end-match vote, or null. Online only.</summary>
+        public EndVoteStateMsg EndVote { get; private set; }
+        /// <summary>Seconds left on the open vote, or -1 with no vote open.</summary>
+        public float EndVoteSecondsLeft => EndVote == null ? -1f : Mathf.Max(0f, _endVoteDeadlineAt - Time.time);
+        private float _endVoteDeadlineAt;
+
+        /// <summary>Raised when a vote closes, with its EndVoteOutcomes value.</summary>
+        public event Action<string> EndVoteClosed;
+
         /// <summary>Why the match stopped, when View is ConnectionLost.</summary>
         public string ConnectionLostReason { get; private set; }
 
@@ -164,10 +173,18 @@ namespace Alkkagi.Gameplay
             _net.OnError += HandleError;
             _net.OnSnapshot += HandleSnapshot;
             _net.OnConnectionLost += HandleConnectionLost;
+            _net.OnEndVote += HandleEndVote;
         }
 
         /// <summary>Lobby: start. Round over: next round. Match over: rematch.</summary>
         public void Ready() => _net.SendReady();
+
+        /// <summary>Propose ending the match, or answer the open vote.</summary>
+        public void VoteEndMatch(bool agree) => _net.SendEndVote(agree);
+
+        /// <summary>This device's player has already answered the open vote (or proposed it).</summary>
+        public bool HasVotedOnEnd =>
+            EndVote != null && _net != null && EndVote.agreed.Exists(id => Contains(_net.LocalPlayerIds, id));
 
         /// <summary>Waiting room: toggle this player's ready flag.</summary>
         public void SetReady(bool ready) => _net.SendReady(ready);
@@ -252,6 +269,7 @@ namespace Alkkagi.Gameplay
             _net.OnError -= HandleError;
             _net.OnSnapshot -= HandleSnapshot;
             _net.OnConnectionLost -= HandleConnectionLost;
+            _net.OnEndVote -= HandleEndVote;
         }
 
         private void Update()
@@ -357,7 +375,8 @@ namespace Alkkagi.Gameplay
             if (msg.settings != null)
                 RoomSettings = new RoomSettings(msg.settings.turnSeconds, msg.settings.pickSeconds, msg.settings.disabledAugments);
             if (View == MatchView.Connecting) SetView(MatchView.Lobby);
-            else if (msg.inLobby && View == MatchView.MatchOver) ReturnToLobby();
+            // After the match, or after an end vote passed mid-match.
+            else if (msg.inLobby && View != MatchView.Lobby && View != MatchView.ConnectionLost) ReturnToLobby();
             else StateChanged?.Invoke();
         }
 
@@ -366,7 +385,20 @@ namespace Alkkagi.Gameplay
             CurrentPlayer = MatchState.NoPlayer;
             Targeting = null;
             _turnDeadlineAt = -1f;
+            _shotUnconfirmed = false;
+            _offers.Clear();
+            _board.SetRemoteControlled(false);
             SetView(MatchView.Lobby);
+        }
+
+        private void HandleEndVote(EndVoteStateMsg msg)
+        {
+            if (!Accept(msg)) return;
+            bool open = msg.outcome == EndVoteOutcomes.Pending;
+            EndVote = open ? msg : null;
+            if (open) _endVoteDeadlineAt = Time.time + msg.deadlineMs / 1000f;
+            if (!open) EndVoteClosed?.Invoke(msg.outcome);
+            StateChanged?.Invoke();
         }
 
         private void HandleAugmentOffer(AugmentOfferMsg msg)

@@ -47,6 +47,7 @@ namespace Alkkagi.UI
         private readonly StringBuilder _builder = new StringBuilder();
         // A refusal from the authority stays on screen until the room changes again.
         private string _notice;
+        private int _lastPlayerCount;
 
         private static bool IsOnline => MatchLaunch.Mode == MatchMode.Online;
 
@@ -81,7 +82,10 @@ namespace Alkkagi.UI
 
         private void HandleStateChanged()
         {
-            _notice = null;
+            int count = _match.RoomPlayers.Count;
+            // Someone left (the room stays open for the rest): say so until the room changes again.
+            _notice = count < _lastPlayerCount ? "상대가 나갔어요. 방 코드로 다시 초대할 수 있어요." : null;
+            _lastPlayerCount = count;
             Refresh();
         }
 

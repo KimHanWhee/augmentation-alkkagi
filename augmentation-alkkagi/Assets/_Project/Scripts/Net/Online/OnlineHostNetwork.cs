@@ -37,6 +37,7 @@ namespace Alkkagi.Net.Online
         public event Action<RoundEndMsg> OnRoundEnd;
         public event Action<MatchEndMsg> OnMatchEnd;
         public event Action<ErrorMsg> OnError;
+        public event Action<EndVoteStateMsg> OnEndVote;
         public event Action<string> OnConnectionLost;
 
         public IReadOnlyList<string> LocalPlayerIds => _localIds;
@@ -49,6 +50,7 @@ namespace Alkkagi.Net.Online
             _transport = transport;
             _transport.Received += HandleRemote;
             _transport.Disconnected += HandleDisconnected;
+            _transport.LinkLost += HandleLinkLost;
         }
 
         public Task JoinRoom(string roomCode, string nickname)
@@ -69,6 +71,7 @@ namespace Alkkagi.Net.Online
         public void SendReady(bool ready = true) => Act(() => _authority.Ready(HostPlayerId, ready));
         public void SendRoomSettings(RoomSettingsMsg msg) => Act(() => _authority.UpdateRoomSettings(HostPlayerId, msg));
         public void SendStartMatch() => Act(() => _authority.StartMatch(HostPlayerId));
+        public void SendEndVote(bool agree) => Act(() => _authority.EndVote(HostPlayerId, agree));
         public void SendPickAugment(string augmentId) => Act(() => _authority.PickAugment(HostPlayerId, new PickAugmentMsg { augmentId = augmentId }));
         public void SendReroll() => Act(() => _authority.RerollAugment(HostPlayerId));
         public void SendShoot(ShootMsg msg) => Act(() => _authority.Shoot(HostPlayerId, msg));
@@ -114,6 +117,7 @@ namespace Alkkagi.Net.Online
                 case ReadyMsg m: _authority.Ready(player, m.ready); break;
                 case RoomSettingsMsg m: _authority.UpdateRoomSettings(player, m); break;
                 case StartMatchMsg _: _authority.StartMatch(player); break;
+                case EndVoteMsg m: _authority.EndVote(player, m.agree); break;
                 case PickAugmentMsg m: _authority.PickAugment(player, m); break;
                 case RerollAugmentMsg _: _authority.RerollAugment(player); break;
                 case ShootMsg m: _authority.Shoot(player, m); break;
@@ -124,12 +128,22 @@ namespace Alkkagi.Net.Online
             Pump();
         }
 
+        /// <summary>
+        /// A guest left (or dropped). The room stays open: they leave the seat list, a running match is
+        /// abandoned back to the waiting room, and someone can join with the same code again.
+        /// </summary>
         private void HandleDisconnected(int connection)
         {
-            if (!_playerByConnection.TryGetValue(connection, out var player) || player != GuestPlayerId) return;
+            if (!_playerByConnection.TryGetValue(connection, out var player)) return;
             _playerByConnection.Remove(connection);
-            // Reconnect is out of scope for M4 (docs/NETWORK.md 연결 끊김 is TBD); end the match for the host.
-            _lostReason = "상대의 연결이 끊겼습니다.";
+            _authority.Leave(player);
+            Pump();
+        }
+
+        // The host itself lost the relay: the room is gone for everyone.
+        private void HandleLinkLost()
+        {
+            _lostReason = "서버와의 연결이 끊겼습니다.";
             Pump();
         }
 
@@ -188,6 +202,7 @@ namespace Alkkagi.Net.Online
                 case RoundEndMsg m: OnRoundEnd?.Invoke(m); break;
                 case MatchEndMsg m: OnMatchEnd?.Invoke(m); break;
                 case ErrorMsg m: OnError?.Invoke(m); break;
+                case EndVoteStateMsg m: OnEndVote?.Invoke(m); break;
             }
         }
     }

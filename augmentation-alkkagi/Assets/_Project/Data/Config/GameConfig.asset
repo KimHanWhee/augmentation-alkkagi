@@ -18,7 +18,7 @@ MonoBehaviour:
   _augmentOptions: 3
   _comebackOptions: 4
   _comebackRerolls: 1
-  _maxActiveAugments: 2
+  _maxActiveAugments: 5
   _spawnRowOffset: 2.4
   _spawnSpacing: 1.2
   _playerColors:
@@ -33,6 +33,7 @@ MonoBehaviour:
   _pickSecondOptions: 000000000a0000000f0000001e000000
   _defaultPickSeconds: 15
   _turnWarningSeconds: 5
+  _endVoteSeconds: 20
   _minEnabledAugments: 5
   _feel:
     _impactMinImpulse: 0.3

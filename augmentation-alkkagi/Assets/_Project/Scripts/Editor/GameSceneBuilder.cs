@@ -44,6 +44,7 @@ namespace Alkkagi.Editor
         private const float AimLineWidth = 0.08f;
 
         private const float HudFontSize = 44f;
+        private const float LabelFontSize = 40f;
         private const float BannerFontSize = 64f;
         private const float ButtonFontSize = 40f;
         private static readonly Vector2 BannerSize = new Vector2(1000f, 460f);
@@ -51,6 +52,9 @@ namespace Alkkagi.Editor
         private static readonly Vector2 ExitButtonSize = new Vector2(200f, 80f);
         private const float TitleOutlineWidth = 0.25f;
         private static readonly Vector2 TurnBadgeSize = new Vector2(700f, 84f);
+        private static readonly Vector2 RoundTextSize = new Vector2(400f, 80f);
+        // Just under the turn pill, over the top of the board: target hint and end-vote prompt.
+        private const float UnderPillY = -110f;
 
         [MenuItem("Alkkagi/Build Sandbox Scene")]
         public static void BuildSandbox() => Build(SceneBuildUtil.SandboxScenePath, isMatch: false);
@@ -233,9 +237,14 @@ namespace Alkkagi.Editor
             bootSo.ApplyModifiedPropertiesWithoutUndo();
 
             var canvas = CreateHud(match, gameConfig);
+            // Sibling order is draw order: panels and skills under the pick overlay, menus above, tooltip on top.
+            CreatePlayerPanels(canvas.transform, match, gameConfig);
+            CreateSkillBar(canvas.transform, match);
             CreateAugmentHud(canvas.transform, match);
-            // Last, so it covers the HUD while it is open.
+            CreateInGameMenu(canvas.transform, match);
+            // Covers the HUD while it is open.
             CreateWaitingRoom(canvas.transform, match, gameConfig);
+            CreateTooltip(canvas.transform);
         }
 
         private static readonly Color WaitingRoomBackground = new Color(0.1f, 0.1f, 0.12f, 1f);
@@ -377,13 +386,13 @@ namespace Alkkagi.Editor
             UiFactory.CreateEventSystem();
             var root = canvas.transform;
 
-            var score = UiFactory.CreateText(root, "Score", string.Empty, HudFontSize, TextAlignmentOptions.Top, new Vector2(1400f, 80f), bold: true);
+            var score = UiFactory.CreateText(root, "Score", string.Empty, HudFontSize, TextAlignmentOptions.TopLeft, RoundTextSize, bold: true);
             UiFactory.Ink(score);
-            UiFactory.Anchor(score.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(1400f, 80f));
+            UiFactory.Anchor(score.rectTransform, new Vector2(0f, 1f), new Vector2(PanelMargin, -24f), RoundTextSize);
 
             // A pill in the current player's color carries the turn text (MatchHud picks a readable text color).
             var turnBadge = UiFactory.CreateRoundedImage(root, "TurnBadge", Color.white);
-            UiFactory.Anchor(turnBadge.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 20f), TurnBadgeSize);
+            UiFactory.Anchor(turnBadge.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -12f), TurnBadgeSize);
             turnBadge.raycastTarget = false;
             var badgeOutline = turnBadge.gameObject.AddComponent<Outline>();
             badgeOutline.effectColor = UiFactory.InkColor;
@@ -394,8 +403,6 @@ namespace Alkkagi.Editor
             var turn = UiFactory.CreateText(turnBadge.transform, "Turn", string.Empty, HudFontSize, TextAlignmentOptions.Center, TurnBadgeSize, bold: true);
             UiFactory.Stretch(turn.rectTransform);
 
-            var exit = UiFactory.CreateButton(root, "ExitButton", "나가기", ExitButtonSize, ButtonFontSize);
-            UiFactory.Anchor((RectTransform)exit.transform, new Vector2(0f, 1f), new Vector2(24f, -24f), ExitButtonSize);
 
             var banner = UiFactory.CreateRoundedImage(root, "Banner", UiFactory.CardColor);
             UiFactory.Anchor(banner.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, BannerSize);
@@ -425,48 +432,19 @@ namespace Alkkagi.Editor
             so.FindProperty("_bannerButton").objectReferenceValue = next;
             so.FindProperty("_bannerButtonText").objectReferenceValue = nextLabel;
             so.FindProperty("_menuButton").objectReferenceValue = menu;
-            so.FindProperty("_exitButton").objectReferenceValue = exit;
             so.ApplyModifiedPropertiesWithoutUndo();
             return canvas;
         }
 
         private const int AugmentCardCount = 4;
-        private const int ActiveSlotCount = 2;
         private static readonly Vector2 CardSize = new Vector2(380f, 440f);
         private const float CardSpacing = 32f;
-        private static readonly Vector2 ActiveButtonSize = new Vector2(340f, 90f);
-        private static readonly Vector2 OwnedTextSize = new Vector2(560f, 320f);
-        private const float OwnedFontSize = 32f;
         private const float CardNameSize = 52f;
         private const float CardDescriptionSize = 32f;
 
+        /// <summary>The augment pick overlay with up to four cards and a reroll button.</summary>
         private static void CreateAugmentHud(Transform canvas, MatchController match)
         {
-            // Owned augments, one column per seat under the top corners.
-            var ownedLeft = UiFactory.CreateText(canvas, "OwnedP1", string.Empty, OwnedFontSize, TextAlignmentOptions.TopLeft, OwnedTextSize, bold: true);
-            UiFactory.Ink(ownedLeft);
-            UiFactory.Anchor(ownedLeft.rectTransform, new Vector2(0f, 1f), new Vector2(24f, -130f), OwnedTextSize);
-            var ownedRight = UiFactory.CreateText(canvas, "OwnedP2", string.Empty, OwnedFontSize, TextAlignmentOptions.TopRight, OwnedTextSize, bold: true);
-            UiFactory.Ink(ownedRight);
-            UiFactory.Anchor(ownedRight.rectTransform, new Vector2(1f, 1f), new Vector2(-24f, -130f), OwnedTextSize);
-
-            // Active augment buttons, bottom right.
-            var activeButtons = new Button[ActiveSlotCount];
-            var activeLabels = new TextMeshProUGUI[ActiveSlotCount];
-            for (int i = 0; i < ActiveSlotCount; i++)
-            {
-                activeButtons[i] = UiFactory.CreateButton(canvas, $"Active{i}", string.Empty, ActiveButtonSize, ButtonFontSize, out activeLabels[i]);
-                UiFactory.Anchor((RectTransform)activeButtons[i].transform, new Vector2(1f, 0f),
-                    new Vector2(-24f, 24f + i * (ActiveButtonSize.y + 16f)), ActiveButtonSize);
-            }
-            var cancel = UiFactory.CreateButton(canvas, "CancelTarget", "취소", ActiveButtonSize, ButtonFontSize);
-            UiFactory.Anchor((RectTransform)cancel.transform, new Vector2(1f, 0f),
-                new Vector2(-24f, 24f + ActiveSlotCount * (ActiveButtonSize.y + 16f)), ActiveButtonSize);
-            var hint = UiFactory.CreateText(canvas, "TargetHint", string.Empty, HudFontSize, TextAlignmentOptions.Center, new Vector2(1400f, 80f), bold: true);
-            UiFactory.Ink(hint);
-            UiFactory.Anchor(hint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 120f), new Vector2(1400f, 80f));
-
-            // Selection overlay with up to four cards and a reroll button.
             var panel = UiFactory.CreateImage(canvas, "AugmentSelect", SelectDimColor);
             UiFactory.Stretch(panel.rectTransform);
             var title = UiFactory.CreateText(panel.transform, "Title", string.Empty, BannerFontSize, TextAlignmentOptions.Center, new Vector2(1600f, 120f), bold: true);
@@ -509,11 +487,297 @@ namespace Alkkagi.Editor
             SetArray(so, "_cardNames", names);
             SetArray(so, "_cardDescriptions", descriptions);
             so.FindProperty("_rerollButton").objectReferenceValue = reroll;
-            SetArray(so, "_activeButtons", activeButtons);
-            SetArray(so, "_activeLabels", activeLabels);
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // ---- Player panels ----
+
+        private const int PanelSeats = 2;
+        private static readonly Vector2 PlayerPanelSize = new Vector2(440f, 600f);
+        private const float PanelMargin = 40f;
+        private const float PanelPadding = 22f;
+        private static readonly Vector2 PanelStoneSize = new Vector2(72f, 72f);
+        private const float PanelNameSize = 40f;
+        private const float PanelWinsSize = 40f;
+        private const float PanelLabelSize = 28f;
+        private static readonly Vector2 AugmentTileSize = new Vector2(92f, 92f);
+        private const float AugmentTileSpacing = 12f;
+        private const float AugmentTileLabelSize = 24f;
+        private const float AugmentTileLabelMinSize = 14f;
+        private static readonly Vector2 ChargeBadgeSize = new Vector2(34f, 34f);
+        private static readonly Color TurnHighlightColor = new Color(0.93f, 0.52f, 0.13f);
+        private static readonly Vector2 TurnHighlightDistance = new Vector2(6f, 6f);
+
+        private static void CreatePlayerPanels(Transform canvas, MatchController match, GameConfig gameConfig)
+        {
+            var root = UiFactory.CreateRect(canvas, "PlayerPanels");
+            UiFactory.Stretch(root);
+
+            var hud = canvas.gameObject.AddComponent<PlayerPanelsHud>();
+            var so = new SerializedObject(hud);
+            so.FindProperty("_match").objectReferenceValue = match;
+            so.FindProperty("_gameConfig").objectReferenceValue = gameConfig;
+            var panels = so.FindProperty("_panels");
+            panels.arraySize = PanelSeats;
+            for (int seat = 0; seat < PanelSeats; seat++)
+            {
+                bool left = seat == 0;
+                var card = UiFactory.CreateRoundedImage(root, $"Player{seat + 1}", UiFactory.CardColor);
+                var anchor = new Vector2(left ? 0f : 1f, 0.5f);
+                UiFactory.Anchor(card.rectTransform, anchor, new Vector2(left ? PanelMargin : -PanelMargin, 0f), PlayerPanelSize);
+                card.raycastTarget = false;
+                var shadow = card.gameObject.AddComponent<Shadow>();
+                shadow.effectColor = UiFactory.ShadowColor;
+                shadow.effectDistance = new Vector2(0f, -8f);
+                var highlight = card.gameObject.AddComponent<Outline>();
+                highlight.effectColor = TurnHighlightColor;
+                highlight.effectDistance = TurnHighlightDistance;
+                highlight.enabled = false;
+
+                var stone = UiFactory.CreateImage(card.transform, "Stone", Color.white);
+                stone.sprite = UiFactory.LoadWorldSprite(StoneArtPaths[seat]);
+                stone.preserveAspect = true;
+                stone.raycastTarget = false;
+                UiFactory.Anchor(stone.rectTransform, new Vector2(0f, 1f), new Vector2(PanelPadding, -PanelPadding), PanelStoneSize);
+
+                float textLeft = PanelPadding * 2f + PanelStoneSize.x;
+                var nameSize = new Vector2(PlayerPanelSize.x - textLeft - PanelPadding, PanelStoneSize.y);
+                var name = UiFactory.CreateText(card.transform, "Name", string.Empty, PanelNameSize, TextAlignmentOptions.MidlineLeft, nameSize, bold: true, color: UiFactory.InkColor);
+                name.textWrappingMode = TextWrappingModes.NoWrap;
+                name.overflowMode = TextOverflowModes.Ellipsis;
+                UiFactory.Anchor(name.rectTransform, new Vector2(0f, 1f), new Vector2(textLeft, -PanelPadding), nameSize);
+
+                var winsSize = new Vector2(PlayerPanelSize.x - PanelPadding * 2f, 56f);
+                var wins = UiFactory.CreateText(card.transform, "Wins", string.Empty, PanelWinsSize, TextAlignmentOptions.MidlineLeft, winsSize, bold: true);
+                UiFactory.Anchor(wins.rectTransform, new Vector2(0f, 1f), new Vector2(PanelPadding, -PanelPadding * 2f - PanelStoneSize.y), winsSize);
+
+                var labelSize = new Vector2(PlayerPanelSize.x - PanelPadding * 2f, 40f);
+                var label = UiFactory.CreateText(card.transform, "AugmentsLabel", "증강", PanelLabelSize, TextAlignmentOptions.MidlineLeft, labelSize, bold: true, color: UiFactory.InkColor);
+                UiFactory.Anchor(label.rectTransform, new Vector2(0f, 1f), new Vector2(PanelPadding, -PanelPadding * 3f - PanelStoneSize.y - winsSize.y), labelSize);
+
+                var grid = UiFactory.CreateRect(card.transform, "Augments");
+                float gridTop = PanelPadding * 4f + PanelStoneSize.y + winsSize.y + labelSize.y;
+                var gridSize = new Vector2(PlayerPanelSize.x - PanelPadding * 2f, PlayerPanelSize.y - gridTop - PanelPadding);
+                UiFactory.Anchor(grid, new Vector2(0f, 1f), new Vector2(PanelPadding, -gridTop), gridSize);
+                var layout = grid.gameObject.AddComponent<GridLayoutGroup>();
+                layout.cellSize = AugmentTileSize;
+                layout.spacing = new Vector2(AugmentTileSpacing, AugmentTileSpacing);
+                layout.childAlignment = TextAnchor.UpperLeft;
+
+                var panel = panels.GetArrayElementAtIndex(seat);
+                panel.FindPropertyRelative("Root").objectReferenceValue = card.gameObject;
+                panel.FindPropertyRelative("TurnHighlight").objectReferenceValue = highlight;
+                panel.FindPropertyRelative("Name").objectReferenceValue = name;
+                panel.FindPropertyRelative("Wins").objectReferenceValue = wins;
+                panel.FindPropertyRelative("TileGrid").objectReferenceValue = grid;
+            }
+
+            so.FindProperty("_tileTemplate").objectReferenceValue = CreateAugmentTile(root, "AugmentTileTemplate", AugmentTileSize);
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Placeholder augment tile until icons exist: rounded box, name, charge badge. Left inactive as a template.</summary>
+        private static GameObject CreateAugmentTile(Transform parent, string name, Vector2 size)
+        {
+            var tile = UiFactory.CreateRoundedImage(parent, name, Color.white);
+            tile.rectTransform.sizeDelta = size;
+            var outline = tile.gameObject.AddComponent<Outline>();
+            outline.effectColor = UiFactory.ButtonOutlineColor;
+            outline.effectDistance = new Vector2(2f, 2f);
+
+            var label = UiFactory.CreateText(tile.transform, "Label", string.Empty, AugmentTileLabelSize, TextAlignmentOptions.Center, size, bold: true, color: UiFactory.InkColor);
+            UiFactory.Stretch(label.rectTransform);
+            label.margin = new Vector4(6f, 6f, 6f, 6f);
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = AugmentTileLabelMinSize;
+            label.fontSizeMax = AugmentTileLabelSize;
+
+            CreateChargeBadge(tile.transform, AugmentTileLabelSize);
+
+            tile.gameObject.SetActive(false);
+            return tile.gameObject;
+        }
+
+        /// <summary>Navy dot in the top-right corner holding a white count. Toggle the count's parent to show or hide it.</summary>
+        private static TextMeshProUGUI CreateChargeBadge(Transform parent, float fontSize)
+        {
+            var badge = UiFactory.CreateRoundedImage(parent, "ChargeBadge", UiFactory.InkColor);
+            badge.raycastTarget = false;
+            UiFactory.Anchor(badge.rectTransform, new Vector2(1f, 1f), new Vector2(8f, 8f), ChargeBadgeSize);
+            var count = UiFactory.CreateText(badge.transform, "Count", string.Empty, fontSize, TextAlignmentOptions.Center, ChargeBadgeSize, bold: true);
+            UiFactory.Stretch(count.rectTransform);
+            return count;
+        }
+
+        // ---- Skill bar ----
+
+        private const int SkillSlotCount = 5;
+        private static readonly string[] SkillKeys = { "Q", "W", "E", "R", "T" };
+        private static readonly Vector2 SkillSlotSize = new Vector2(88f, 88f);
+        private const float SkillSlotSpacing = 10f;
+        private const float SkillBarBottom = 10f;
+        private static readonly Color EmptySlotTint = new Color(1f, 1f, 1f, 0.45f);
+        private const float SkillKeySize = 26f;
+        private const float SkillNameSize = 24f;
+        private static readonly Vector2 CancelButtonSize = new Vector2(240f, 80f);
+
+        private static void CreateSkillBar(Transform canvas, MatchController match)
+        {
+            var bar = UiFactory.CreateRect(canvas, "SkillBar");
+            float width = SkillSlotCount * SkillSlotSize.x + (SkillSlotCount - 1) * SkillSlotSpacing;
+            UiFactory.Anchor(bar, new Vector2(0.5f, 0f), new Vector2(0f, SkillBarBottom), new Vector2(width, SkillSlotSize.y));
+
+            var slots = new Button[SkillSlotCount];
+            var names = new TextMeshProUGUI[SkillSlotCount];
+            var charges = new TextMeshProUGUI[SkillSlotCount];
+            for (int i = 0; i < SkillSlotCount; i++)
+            {
+                slots[i] = UiFactory.CreateButton(bar, $"Slot{SkillKeys[i]}", string.Empty, SkillSlotSize, SkillNameSize, out names[i]);
+                UiFactory.Anchor((RectTransform)slots[i].transform, new Vector2(0f, 0f), new Vector2(i * (SkillSlotSize.x + SkillSlotSpacing), 0f), SkillSlotSize);
+                names[i].margin = new Vector4(6f, 18f, 6f, 6f);
+                names[i].textWrappingMode = TextWrappingModes.NoWrap;
+                names[i].enableAutoSizing = true;
+                names[i].fontSizeMin = AugmentTileLabelMinSize;
+                names[i].fontSizeMax = SkillNameSize;
+
+                // Empty or unusable slots fade instead of turning the default muddy disabled tint.
+                var colors = slots[i].colors;
+                colors.disabledColor = EmptySlotTint;
+                slots[i].colors = colors;
+
+                var key = UiFactory.CreateText(slots[i].transform, "Key", SkillKeys[i], SkillKeySize, TextAlignmentOptions.TopLeft, new Vector2(40f, 34f), bold: true, color: UiFactory.InkColor);
+                UiFactory.Anchor(key.rectTransform, new Vector2(0f, 1f), new Vector2(8f, -4f), new Vector2(40f, 34f));
+
+                charges[i] = CreateChargeBadge(slots[i].transform, SkillNameSize);
+            }
+
+            var cancel = UiFactory.CreateButton(canvas, "CancelTarget", "취소", CancelButtonSize, ButtonFontSize);
+            UiFactory.Anchor((RectTransform)cancel.transform, new Vector2(0.5f, 0f),
+                new Vector2(width / 2f + 20f + CancelButtonSize.x / 2f, SkillBarBottom + (SkillSlotSize.y - CancelButtonSize.y) / 2f), CancelButtonSize);
+            var hint = UiFactory.CreateText(canvas, "TargetHint", string.Empty, HudFontSize, TextAlignmentOptions.Center, new Vector2(1400f, 80f), bold: true);
+            UiFactory.Ink(hint);
+            UiFactory.Anchor(hint.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, UnderPillY), new Vector2(1400f, 80f));
+
+            var hud = canvas.gameObject.AddComponent<SkillBarHud>();
+            var so = new SerializedObject(hud);
+            so.FindProperty("_match").objectReferenceValue = match;
+            so.FindProperty("_bar").objectReferenceValue = bar.gameObject;
+            SetArray(so, "_slots", slots);
+            SetArray(so, "_slotNames", names);
+            SetArray(so, "_slotCharges", charges);
             so.FindProperty("_cancelTargetButton").objectReferenceValue = cancel;
             so.FindProperty("_hintText").objectReferenceValue = hint;
-            SetArray(so, "_ownedTexts", new Object[] { ownedLeft, ownedRight });
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // ---- In-game menu and end vote ----
+
+        private static readonly Vector2 MenuOpenButtonSize = new Vector2(160f, 72f);
+        private static readonly Vector2 MenuCardSize = new Vector2(760f, 860f);
+        private static readonly Vector2 MenuRowSize = new Vector2(560f, 60f);
+        private static readonly Vector2 MenuButtonSize = new Vector2(560f, 96f);
+        private const float MenuSpacing = 24f;
+        // One row (message left, buttons right) so it stays above the board's first row of stones.
+        private static readonly Vector2 VoteCardSize = new Vector2(1100f, 92f);
+        private static readonly Vector2 VoteButtonSize = new Vector2(150f, 64f);
+        private const float VoteTextWidth = 740f;
+        private const float VoteInset = 24f;
+        private const float VoteFontSize = 34f;
+
+        private static void CreateInGameMenu(Transform canvas, MatchController match)
+        {
+            var open = UiFactory.CreateButton(canvas, "MenuButton", "설정", MenuOpenButtonSize, ButtonFontSize);
+            UiFactory.Anchor((RectTransform)open.transform, new Vector2(1f, 1f), new Vector2(-24f, -24f), MenuOpenButtonSize);
+
+            // Vote prompt, under the round line.
+            var vote = UiFactory.CreateRoundedImage(canvas, "EndVote", UiFactory.CardColor);
+            UiFactory.Anchor(vote.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, UnderPillY), VoteCardSize);
+            var voteShadow = vote.gameObject.AddComponent<Shadow>();
+            voteShadow.effectColor = UiFactory.ShadowColor;
+            voteShadow.effectDistance = new Vector2(0f, -8f);
+            var voteTextSize = new Vector2(VoteTextWidth, VoteCardSize.y);
+            var voteText = UiFactory.CreateText(vote.transform, "Text", string.Empty, VoteFontSize, TextAlignmentOptions.MidlineLeft, voteTextSize, bold: true, color: UiFactory.InkColor);
+            UiFactory.Anchor(voteText.rectTransform, new Vector2(0f, 0.5f), new Vector2(VoteInset, 0f), voteTextSize);
+            var decline = UiFactory.CreateButton(vote.transform, "Decline", "반대", VoteButtonSize, ButtonFontSize);
+            UiFactory.Anchor((RectTransform)decline.transform, new Vector2(1f, 0.5f), new Vector2(-VoteInset, 0f), VoteButtonSize);
+            var agree = UiFactory.CreateButton(vote.transform, "Agree", "찬성", VoteButtonSize, ButtonFontSize);
+            UiFactory.Anchor((RectTransform)agree.transform, new Vector2(1f, 0.5f), new Vector2(-VoteInset * 2f - VoteButtonSize.x, 0f), VoteButtonSize);
+
+            // Settings window.
+            var dim = UiFactory.CreateImage(canvas, "InGameMenu", SelectDimColor);
+            UiFactory.Stretch(dim.rectTransform);
+            var card = UiFactory.CreateRoundedImage(dim.transform, "Card", UiFactory.CardColor);
+            UiFactory.Anchor(card.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, MenuCardSize);
+            var column = UiFactory.CreateColumnPanel(card.transform, "Column", MenuSpacing);
+            UiFactory.CreateText(column, "Heading", "설정", RoomTitleSize, TextAlignmentOptions.Center, new Vector2(MenuRowSize.x, 100f), bold: true, color: UiFactory.InkColor);
+            UiFactory.CreateText(column, "SfxLabel", "효과음 볼륨", LabelFontSize, TextAlignmentOptions.MidlineLeft, MenuRowSize, color: UiFactory.InkColor);
+            var sfx = UiFactory.CreateSlider(column, "SfxVolume", new Vector2(MenuRowSize.x, 40f));
+            var shake = UiFactory.CreateToggle(column, "ScreenShake", "화면 흔들림", MenuRowSize, LabelFontSize, UiFactory.InkColor);
+            var hitStop = UiFactory.CreateToggle(column, "HitStop", "타격 정지 효과", MenuRowSize, LabelFontSize, UiFactory.InkColor);
+            var voteButton = UiFactory.CreateButton(column, "VoteButton", "게임 종료 투표", MenuButtonSize, ButtonFontSize, out var voteLabel);
+            var leave = UiFactory.CreateButton(column, "LeaveButton", "게임 나가기", MenuButtonSize, ButtonFontSize);
+            var close = UiFactory.CreateButton(column, "CloseButton", "닫기", MenuButtonSize, ButtonFontSize);
+
+            var hud = canvas.gameObject.AddComponent<InGameMenuHud>();
+            var so = new SerializedObject(hud);
+            so.FindProperty("_match").objectReferenceValue = match;
+            so.FindProperty("_openButton").objectReferenceValue = open;
+            so.FindProperty("_menuPanel").objectReferenceValue = dim.gameObject;
+            so.FindProperty("_sfxVolumeSlider").objectReferenceValue = sfx;
+            so.FindProperty("_screenShakeToggle").objectReferenceValue = shake;
+            so.FindProperty("_hitStopToggle").objectReferenceValue = hitStop;
+            so.FindProperty("_voteButton").objectReferenceValue = voteButton;
+            so.FindProperty("_voteButtonLabel").objectReferenceValue = voteLabel;
+            so.FindProperty("_leaveButton").objectReferenceValue = leave;
+            so.FindProperty("_closeButton").objectReferenceValue = close;
+            so.FindProperty("_votePanel").objectReferenceValue = vote.gameObject;
+            so.FindProperty("_voteText").objectReferenceValue = voteText;
+            so.FindProperty("_agreeButton").objectReferenceValue = agree;
+            so.FindProperty("_declineButton").objectReferenceValue = decline;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // ---- Tooltip ----
+
+        private const float TooltipWidth = 480f;
+        private const float TooltipFontSize = 30f;
+        private const int TooltipPadding = 20;
+
+        private static void CreateTooltip(Transform canvas)
+        {
+            var root = UiFactory.CreateRect(canvas, "Tooltip");
+            UiFactory.Stretch(root);
+            var box = UiFactory.CreateRoundedImage(root, "Box", Color.white);
+            box.raycastTarget = false;
+            var rect = box.rectTransform;
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0f, 1f);
+            rect.sizeDelta = new Vector2(TooltipWidth, 100f);
+            var outline = box.gameObject.AddComponent<Outline>();
+            outline.effectColor = UiFactory.ButtonOutlineColor;
+            outline.effectDistance = new Vector2(2f, 2f);
+            var shadow = box.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = UiFactory.ShadowColor;
+            shadow.effectDistance = new Vector2(0f, -6f);
+
+            // Width is fixed; height follows the wrapped text.
+            var layout = box.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(TooltipPadding, TooltipPadding, TooltipPadding, TooltipPadding);
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+            var fitter = box.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var text = UiFactory.CreateText(box.transform, "Text", string.Empty, TooltipFontSize, TextAlignmentOptions.TopLeft, new Vector2(TooltipWidth - TooltipPadding * 2, 60f), color: UiFactory.InkColor);
+            text.raycastTarget = false;
+
+            var view = root.gameObject.AddComponent<TooltipView>();
+            var so = new SerializedObject(view);
+            so.FindProperty("_box").objectReferenceValue = rect;
+            so.FindProperty("_text").objectReferenceValue = text;
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 

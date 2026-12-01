@@ -11,6 +11,8 @@ namespace Alkkagi.Net.Online
         event Action<int> Connected;
         event Action<int> Disconnected;
         event Action<int, string> Received;
+        /// <summary>This side lost the relay itself, so every peer is unreachable (as opposed to one peer leaving).</summary>
+        event Action LinkLost;
 
         void Send(int connectionId, string payload);
 
