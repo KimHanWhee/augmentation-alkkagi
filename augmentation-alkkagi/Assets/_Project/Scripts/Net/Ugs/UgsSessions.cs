@@ -19,8 +19,10 @@ namespace Alkkagi.Net.Ugs
             if (configuration.Type != NetworkType.Relay)
                 throw new NotSupportedException($"Only Relay sessions are supported, got {configuration.Type}.");
 
+            // RelayServerData holds this side's own allocation for both roles. RelayClientData is only
+            // filled when Netcode for Entities is installed, so it is empty for us.
             Transport = configuration.Role == NetworkRole.Client
-                ? UtpMessageTransport.CreateClient(configuration.RelayClientData)
+                ? UtpMessageTransport.CreateClient(configuration.RelayServerData)
                 : UtpMessageTransport.CreateHost(configuration.RelayServerData);
             return Task.CompletedTask;
         }
