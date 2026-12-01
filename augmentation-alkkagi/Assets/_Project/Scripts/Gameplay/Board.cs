@@ -17,6 +17,10 @@ namespace Alkkagi.Gameplay
         [SerializeField, Min(0.01f)] private float _fallDuration = 0.35f;
         [Tooltip("Sandbox: spawn the default layout on start. Off when a match controller drives spawning.")]
         [SerializeField] private bool _spawnSandboxOnStart = true;
+        [Tooltip("Board art, 1 unit across. Empty uses a flat square in the surface color.")]
+        [SerializeField] private Sprite _surfaceSprite;
+        [Tooltip("Stone art per player, 1 unit across. A missing entry uses a circle tinted with the player color.")]
+        [SerializeField] private Sprite[] _stoneSprites = new Sprite[0];
         [Tooltip("Color blended onto frozen stones.")]
         [SerializeField] private Color _frozenTint = new Color(0.55f, 0.85f, 1f);
 
@@ -89,7 +93,10 @@ namespace Alkkagi.Gameplay
                 var stone = go.AddComponent<Stone>();
                 var stats = StoneStats.FromConfig(_physicsConfig);
                 if (StatsProvider != null) stats = StatsProvider(data.Owner, stats);
-                stone.Init(data.Id, data.Owner, _gameConfig.GetPlayerColor(data.Owner), _physicsConfig, stats, MaterialFor(stats.Bounciness));
+                var sprite = StoneSpriteFor(data.Owner);
+                // Real art already carries the player's look; only the placeholder needs tinting.
+                var tint = sprite != null ? Color.white : _gameConfig.GetPlayerColor(data.Owner);
+                stone.Init(data.Id, data.Owner, sprite, tint, _physicsConfig, stats, MaterialFor(stats.Bounciness));
                 stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint);
                 stone.SetRemote(_remote);
                 _stones.Add(stone);
@@ -173,6 +180,9 @@ namespace Alkkagi.Gameplay
         /// <summary>Freeze a stone right away (e.g. on AUGMENT_USED), before the next confirmed state arrives.</summary>
         public void Freeze(Stone stone) => stone.SetFrozen(true, _frozenTint);
 
+        private Sprite StoneSpriteFor(int owner) =>
+            owner >= 0 && owner < _stoneSprites.Length ? _stoneSprites[owner] : null;
+
         private PhysicsMaterial2D MaterialFor(float bounciness)
         {
             if (_materials.TryGetValue(bounciness, out var material)) return material;
@@ -188,8 +198,8 @@ namespace Alkkagi.Gameplay
             // Rebuilt lazily so values edited in play mode take effect on the next spawn.
             _materials.Clear();
 
-            _surface.sprite = PlaceholderSprites.Square;
-            _surface.color = _surfaceColor;
+            _surface.sprite = _surfaceSprite != null ? _surfaceSprite : PlaceholderSprites.Square;
+            _surface.color = _surfaceSprite != null ? Color.white : _surfaceColor;
             _surface.transform.localScale = Vector3.one * (_gameConfig.BoardHalfSize * 2f);
         }
 

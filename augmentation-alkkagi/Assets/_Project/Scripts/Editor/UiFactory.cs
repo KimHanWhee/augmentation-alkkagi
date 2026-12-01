@@ -1,3 +1,4 @@
+using System.IO;
 using TMPro;
 using UnityEditor;
 using UnityEngine;
@@ -11,11 +12,24 @@ namespace Alkkagi.Editor
     internal static class UiFactory
     {
         private const string BoldFontPath = "Assets/_Project/Fonts/Pretendard-Bold SDF.asset";
+        private const string RoundedSpritePath = "Assets/_Project/Art/UI/rounded_box.png";
+        // Generated rounded box: size and corner radius in pixels; the radius doubles as the 9-slice border.
+        private const int RoundedSpriteSize = 64;
+        private const int RoundedSpriteRadius = 24;
         private static readonly Vector2 ReferenceResolution = new Vector2(1920, 1080);
 
-        public static readonly Color ButtonColor = new Color(0.95f, 0.85f, 0.55f);
-        public static readonly Color ButtonTextColor = new Color(0.12f, 0.12f, 0.14f);
+        // Bright theme, matched to the title logo (warm yellow fill, navy ink).
+        public static readonly Color ButtonColor = new Color(1f, 0.86f, 0.38f);
+        public static readonly Color ButtonTextColor = new Color(0.12f, 0.17f, 0.32f);
+        public static readonly Color ButtonOutlineColor = new Color(0.93f, 0.52f, 0.13f);
+        public static readonly Color ShadowColor = new Color(0.12f, 0.17f, 0.32f, 0.35f);
+        public static readonly Color InkColor = new Color(0.12f, 0.17f, 0.32f);
+        public static readonly Color CardColor = new Color(1f, 1f, 1f, 0.88f);
         public static readonly Color DimColor = new Color(0f, 0f, 0f, 0.75f);
+        public static readonly Color TrackColor = new Color(0.86f, 0.89f, 0.94f);
+        private static readonly Vector2 ControlOutlineDistance = new Vector2(2f, 2f);
+        private static readonly Vector2 ButtonOutlineDistance = new Vector2(3f, 3f);
+        private static readonly Vector2 ButtonShadowDistance = new Vector2(0f, -6f);
 
         public static Canvas CreateCanvas()
         {
@@ -68,7 +82,7 @@ namespace Alkkagi.Editor
         }
 
         public static TextMeshProUGUI CreateText(Transform parent, string name, string text, float size,
-            TextAlignmentOptions alignment, Vector2 boxSize, bool bold = false)
+            TextAlignmentOptions alignment, Vector2 boxSize, bool bold = false, Color? color = null)
         {
             var rect = CreateRect(parent, name);
             rect.sizeDelta = boxSize;
@@ -76,7 +90,7 @@ namespace Alkkagi.Editor
             tmp.text = text;
             tmp.fontSize = size;
             tmp.alignment = alignment;
-            tmp.color = Color.white;
+            tmp.color = color ?? Color.white;
             tmp.textWrappingMode = TextWrappingModes.Normal;
             if (bold) tmp.font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(BoldFontPath);
             return tmp;
@@ -85,8 +99,15 @@ namespace Alkkagi.Editor
         public static Button CreateButton(Transform parent, string name, string label, Vector2 size, float fontSize,
             out TextMeshProUGUI labelText)
         {
-            var image = CreateImage(parent, name, ButtonColor);
+            var image = CreateRoundedImage(parent, name, ButtonColor);
             image.rectTransform.sizeDelta = size;
+            // Outline first so the shadow is cast by the outlined shape.
+            var outline = image.gameObject.AddComponent<Outline>();
+            outline.effectColor = ButtonOutlineColor;
+            outline.effectDistance = ButtonOutlineDistance;
+            var shadow = image.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = ShadowColor;
+            shadow.effectDistance = ButtonShadowDistance;
             var button = image.gameObject.AddComponent<Button>();
             button.targetGraphic = image;
 
@@ -110,6 +131,13 @@ namespace Alkkagi.Editor
             slider.maxValue = 1f;
             // Default handle is sized for a 20px slider; match the bar height so it stays round.
             slider.handleRect.sizeDelta = new Vector2(size.y, 0f);
+
+            // Theme: soft track, orange fill, yellow knob with the button outline.
+            Restyle(go.transform.Find("Background").GetComponent<Image>(), TrackColor, rounded: true);
+            Restyle(slider.fillRect.GetComponent<Image>(), ButtonOutlineColor, rounded: true);
+            var knob = slider.handleRect.GetComponent<Image>();
+            knob.color = ButtonColor;
+            AddOutline(knob.gameObject, ButtonOutlineColor, ControlOutlineDistance);
             return slider;
         }
 
@@ -125,6 +153,9 @@ namespace Alkkagi.Editor
             ((RectTransform)go.transform).sizeDelta = size;
 
             var input = go.GetComponent<TMP_InputField>();
+            var frame = go.GetComponent<Image>();
+            Restyle(frame, Color.white, rounded: true);
+            AddOutline(frame.gameObject, ButtonOutlineColor, ControlOutlineDistance);
             input.lineType = TMP_InputField.LineType.SingleLine;
             input.pointSize = fontSize;
             input.textComponent.alignment = TextAlignmentOptions.Center;
@@ -136,30 +167,127 @@ namespace Alkkagi.Editor
             return input;
         }
 
+        /// <summary>Rounded 9-sliced box, e.g. for buttons and cards.</summary>
+        public static Image CreateRoundedImage(Transform parent, string name, Color color)
+        {
+            var image = CreateImage(parent, name, color);
+            image.sprite = RoundedSprite();
+            image.type = Image.Type.Sliced;
+            return image;
+        }
+
+        /// <summary>A texture under Assets imported as a single UI sprite (no mipmaps).</summary>
+        public static Sprite LoadSprite(string path)
+        {
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            if (importer.textureType != TextureImporterType.Sprite || importer.mipmapEnabled)
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.mipmapEnabled = false;
+                importer.alphaIsTransparency = true;
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+
+        /// <summary>A texture imported as a world sprite exactly 1 unit wide, so code can scale it in world units.</summary>
+        public static Sprite LoadWorldSprite(string path)
+        {
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            importer.GetSourceTextureWidthAndHeight(out int width, out _);
+            if (importer.textureType != TextureImporterType.Sprite || importer.mipmapEnabled || !Mathf.Approximately(importer.spritePixelsPerUnit, width))
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.mipmapEnabled = false;
+                importer.alphaIsTransparency = true;
+                importer.spritePixelsPerUnit = width;
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+
+        /// <summary>
+        /// Navy text for the bright backgrounds. No TMP outline: it straddles the glyph edge and a light
+        /// outline eats thin strokes, which reads as faded text.
+        /// </summary>
+        public static void Ink(TMP_Text text) => text.color = InkColor;
+
+        /// <summary>White rounded box, generated once so buttons keep crisp corners at any size.</summary>
+        private static Sprite RoundedSprite()
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<Sprite>(RoundedSpritePath);
+            if (existing != null) return existing;
+
+            var texture = new Texture2D(RoundedSpriteSize, RoundedSpriteSize, TextureFormat.RGBA32, false);
+            float r = RoundedSpriteRadius;
+            for (int y = 0; y < RoundedSpriteSize; y++)
+            {
+                for (int x = 0; x < RoundedSpriteSize; x++)
+                {
+                    // Distance past the corner circle, with a 1px soft edge for anti-aliasing.
+                    float cx = Mathf.Clamp(x + 0.5f, r, RoundedSpriteSize - r);
+                    float cy = Mathf.Clamp(y + 0.5f, r, RoundedSpriteSize - r);
+                    float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(cx, cy));
+                    float alpha = Mathf.Clamp01(r - d + 0.5f);
+                    texture.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
+                }
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(RoundedSpritePath));
+            File.WriteAllBytes(RoundedSpritePath, texture.EncodeToPNG());
+            Object.DestroyImmediate(texture);
+            AssetDatabase.ImportAsset(RoundedSpritePath);
+
+            var importer = (TextureImporter)AssetImporter.GetAtPath(RoundedSpritePath);
+            importer.textureType = TextureImporterType.Sprite;
+            importer.spriteImportMode = SpriteImportMode.Single;
+            importer.mipmapEnabled = false;
+            importer.alphaIsTransparency = true;
+            importer.spriteBorder = new Vector4(r, r, r, r);
+            importer.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Sprite>(RoundedSpritePath);
+        }
+
         /// <summary>Checkbox on the left, TMP label on the right.</summary>
-        public static Toggle CreateToggle(Transform parent, string name, string label, Vector2 size, float fontSize)
+        public static Toggle CreateToggle(Transform parent, string name, string label, Vector2 size, float fontSize,
+            Color? labelColor = null)
         {
             var root = CreateRect(parent, name);
             root.sizeDelta = size;
             var toggle = root.gameObject.AddComponent<Toggle>();
 
             var resources = BuiltinResources();
-            var box = CreateImage(root, "Background", Color.white);
-            box.sprite = resources.standard;
-            box.type = Image.Type.Sliced;
+            var box = CreateRoundedImage(root, "Background", Color.white);
+            AddOutline(box.gameObject, ButtonOutlineColor, ControlOutlineDistance);
             Anchor(box.rectTransform, new Vector2(0f, 0.5f), Vector2.zero, new Vector2(size.y, size.y));
 
-            var check = CreateImage(box.transform, "Checkmark", ButtonTextColor);
+            var check = CreateImage(box.transform, "Checkmark", ButtonOutlineColor);
             check.sprite = resources.checkmark;
             Stretch(check.rectTransform);
 
-            var text = CreateText(root, "Label", label, fontSize, TextAlignmentOptions.MidlineLeft, size);
+            var text = CreateText(root, "Label", label, fontSize, TextAlignmentOptions.MidlineLeft, size, color: labelColor);
             Stretch(text.rectTransform);
             text.rectTransform.offsetMin = new Vector2(size.y + 24f, 0f);
 
             toggle.targetGraphic = box;
             toggle.graphic = check;
             return toggle;
+        }
+
+        private static void Restyle(Image image, Color color, bool rounded)
+        {
+            image.color = color;
+            if (!rounded) return;
+            image.sprite = RoundedSprite();
+            image.type = Image.Type.Sliced;
+        }
+
+        private static void AddOutline(GameObject go, Color color, Vector2 distance)
+        {
+            var outline = go.AddComponent<Outline>();
+            outline.effectColor = color;
+            outline.effectDistance = distance;
         }
 
         public static void Anchor(RectTransform rect, Vector2 anchor, Vector2 position, Vector2 size)

@@ -139,11 +139,11 @@ namespace Alkkagi.UI
                 var player = _match.RoomPlayers[i];
                 _builder.Append(_match.GetPlayerLabel(i));
                 if (_match.IsLocalPlayer(i)) _builder.Append("(나)");
-                if (player.playerId == _match.HostId) _builder.Append("  <color=#F2D98C>방장</color>");
-                else _builder.Append(player.ready ? "  <color=#8CE08C>준비 완료</color>" : "  <color=#AAAAAA>대기 중</color>");
+                if (player.playerId == _match.HostId) _builder.Append("  <color=#E07A1F>방장</color>");
+                else _builder.Append(player.ready ? "  <color=#2E9E4F>준비 완료</color>" : "  <color=#8A8F9C>대기 중</color>");
                 _builder.Append('\n');
             }
-            if (_match.RoomPlayers.Count < MatchSettings.SupportedPlayerCount) _builder.Append("<color=#AAAAAA>상대를 기다리는 중…</color>");
+            if (_match.RoomPlayers.Count < MatchSettings.SupportedPlayerCount) _builder.Append("<color=#8A8F9C>상대를 기다리는 중…</color>");
             return _builder.ToString();
         }
 

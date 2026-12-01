@@ -24,7 +24,7 @@ namespace Alkkagi.Gameplay.Config
 
         [Header("Spawn layout")]
         [Tooltip("Distance from the board center to each player's starting row.")]
-        [SerializeField, Min(0f)] private float _spawnRowOffset = 2.5f;
+        [SerializeField, Min(0f)] private float _spawnRowOffset = 2.4f;
         [Tooltip("Horizontal distance between stones in a row.")]
         [SerializeField, Min(0f)] private float _spawnSpacing = 1.2f;
         [Tooltip("One color per player, in player order.")]

@@ -24,7 +24,19 @@ namespace Alkkagi.Editor
         private const string LineShaderName = "Universal Render Pipeline/2D/Sprite-Unlit-Default";
 
         private static readonly string[] GeneratedRoots =
-            { "Board", "ShootController", "SandboxDebug", "Feedback", "Match", "Canvas", "EventSystem" };
+            { "Backdrop", "Board", "ShootController", "SandboxDebug", "Feedback", "Match", "Canvas", "EventSystem" };
+
+        private const string BoardArtPath = "Assets/_Project/Art/Match/board.png";
+        private const string BackdropArtPath = "Assets/_Project/Art/Match/backdrop.png";
+        private static readonly string[] StoneArtPaths = { "Assets/_Project/Art/Match/stone_white.png", "Assets/_Project/Art/Match/stone_black.png" };
+        private const string MenuBackgroundPath = "Assets/_Project/Art/UI/menu_background.png";
+        private const int BackdropSortingOrder = -20;
+        private static readonly Vector3 BoardShadowOffset = new Vector3(0.008f, -0.014f, 0f);
+        private static readonly Color BoardShadowColor = new Color(0.12f, 0.17f, 0.32f, 0.22f);
+        // Widest screen the backdrop must still cover (21:9).
+        private const float WidestAspect = 21f / 9f;
+        private static readonly Color BackdropFallback = new Color(0.83f, 0.94f, 0.92f);
+        private static readonly Color SelectDimColor = new Color(0.12f, 0.17f, 0.32f, 0.55f);
 
         private const int SurfaceSortingOrder = -10;
         private const int LineSortingOrder = 10;
@@ -37,8 +49,8 @@ namespace Alkkagi.Editor
         private static readonly Vector2 BannerSize = new Vector2(1000f, 460f);
         private static readonly Vector2 BannerButtonSize = new Vector2(360f, 96f);
         private static readonly Vector2 ExitButtonSize = new Vector2(200f, 80f);
-        private static readonly Color TurnOutline = new Color(1f, 1f, 1f, 0.8f);
-        private const float TurnOutlineWidth = 0.2f;
+        private const float TitleOutlineWidth = 0.25f;
+        private static readonly Vector2 TurnBadgeSize = new Vector2(700f, 84f);
 
         [MenuItem("Alkkagi/Build Sandbox Scene")]
         public static void BuildSandbox() => Build(SceneBuildUtil.SandboxScenePath, isMatch: false);
@@ -71,6 +83,8 @@ namespace Alkkagi.Editor
             }
             camera.orthographic = true;
             camera.orthographicSize = gameConfig.BoardHalfSize + gameConfig.CameraPadding;
+            camera.backgroundColor = BackdropFallback;
+            CreateBackdrop(camera);
 
             var board = CreateBoard(gameConfig, physicsConfig, spawnSandboxOnStart: !isMatch);
             var shooter = CreateShootController(camera, board, physicsConfig, GetOrCreateLineMaterial());
@@ -91,14 +105,44 @@ namespace Alkkagi.Editor
             var surface = surfaceGo.AddComponent<SpriteRenderer>();
             surface.sortingOrder = SurfaceSortingOrder;
 
+            // Soft drop shadow so the borderless board still lifts off the tabletop. A child of the surface,
+            // so it follows the board's size; the offset is in surface-local units (the surface is scaled to the board).
+            var shadowGo = new GameObject("Shadow");
+            shadowGo.transform.SetParent(surfaceGo.transform, false);
+            shadowGo.transform.localPosition = BoardShadowOffset;
+            var shadow = shadowGo.AddComponent<SpriteRenderer>();
+            shadow.sprite = UiFactory.LoadWorldSprite(BoardArtPath);
+            shadow.color = BoardShadowColor;
+            shadow.sortingOrder = SurfaceSortingOrder - 1;
+
             var board = boardGo.AddComponent<Board>();
             var so = new SerializedObject(board);
             so.FindProperty("_gameConfig").objectReferenceValue = gameConfig;
             so.FindProperty("_physicsConfig").objectReferenceValue = physicsConfig;
             so.FindProperty("_surface").objectReferenceValue = surface;
             so.FindProperty("_spawnSandboxOnStart").boolValue = spawnSandboxOnStart;
+            so.FindProperty("_surfaceSprite").objectReferenceValue = UiFactory.LoadWorldSprite(BoardArtPath);
+            var stones = so.FindProperty("_stoneSprites");
+            stones.arraySize = StoneArtPaths.Length;
+            for (int i = 0; i < StoneArtPaths.Length; i++)
+                stones.GetArrayElementAtIndex(i).objectReferenceValue = UiFactory.LoadWorldSprite(StoneArtPaths[i]);
             so.ApplyModifiedPropertiesWithoutUndo();
             return board;
+        }
+
+        /// <summary>Tabletop art behind the board, scaled to cover the camera view up to the widest supported screen.</summary>
+        private static void CreateBackdrop(Camera camera)
+        {
+            var sprite = UiFactory.LoadWorldSprite(BackdropArtPath);
+            var go = new GameObject("Backdrop");
+            var renderer = go.AddComponent<SpriteRenderer>();
+            renderer.sprite = sprite;
+            renderer.sortingOrder = BackdropSortingOrder;
+            float viewHeight = camera.orthographicSize * 2f;
+            Vector2 size = sprite.bounds.size;
+            float scale = Mathf.Max(viewHeight / size.y, viewHeight * WidestAspect / size.x);
+            go.transform.position = new Vector3(camera.transform.position.x, camera.transform.position.y, 0f);
+            go.transform.localScale = Vector3.one * scale;
         }
 
         private static ShootController CreateShootController(Camera camera, Board board, PhysicsConfig physicsConfig, Material lineMaterial)
@@ -212,11 +256,24 @@ namespace Alkkagi.Editor
         {
             var panel = UiFactory.CreateImage(canvas, "WaitingRoom", WaitingRoomBackground);
             UiFactory.Stretch(panel.rectTransform);
+            // Clip the cover-fitted illustration to the screen.
+            panel.gameObject.AddComponent<RectMask2D>();
             var root = panel.transform;
+            var art = UiFactory.CreateImage(root, "Art", Color.white);
+            art.sprite = UiFactory.LoadSprite(MenuBackgroundPath);
+            art.raycastTarget = false;
+            var fitter = art.gameObject.AddComponent<AspectRatioFitter>();
+            fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+            fitter.aspectRatio = art.sprite.rect.width / art.sprite.rect.height;
+            // Header spans 20-210px from the top; the column cards start 240px from the top, so nothing overlaps.
+            RoomCard(root, "HeaderCard", new Vector2(0f, -115f), new Vector2(1000f, 190f), top: true);
+            RoomCard(root, "PlayersCard", new Vector2(LeftColumnX, 100f), new Vector2(RoomColumnSize.x + 60f, 400f), top: false);
+            RoomCard(root, "SettingsCard", new Vector2(RightColumnX, 10f), new Vector2(RoomColumnSize.x + 60f, 580f), top: false);
+            RoomCard(root, "StatusCard", new Vector2(0f, -330f), new Vector2(1440f, 90f), top: false);
 
-            var title = UiFactory.CreateText(root, "Title", "대기방", RoomTitleSize, TextAlignmentOptions.Center, new Vector2(800f, 100f), bold: true);
+            var title = UiFactory.CreateText(root, "Title", "대기방", RoomTitleSize, TextAlignmentOptions.Center, new Vector2(800f, 100f), bold: true, color: UiFactory.InkColor);
             UiFactory.Anchor(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(800f, 100f));
-            var code = UiFactory.CreateText(root, "Code", string.Empty, RoomHeadingSize, TextAlignmentOptions.Center, new Vector2(800f, 70f), bold: true);
+            var code = UiFactory.CreateText(root, "Code", string.Empty, RoomHeadingSize, TextAlignmentOptions.Center, new Vector2(800f, 70f), bold: true, color: UiFactory.InkColor);
             UiFactory.Anchor(code.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -140f), new Vector2(800f, 70f));
             var copy = UiFactory.CreateButton(root, "CopyCodeButton", "복사", CopyButtonSize, ButtonFontSize);
             UiFactory.Anchor((RectTransform)copy.transform, new Vector2(0.5f, 1f), new Vector2(CopyButtonX, -143f), CopyButtonSize);
@@ -238,7 +295,7 @@ namespace Alkkagi.Editor
             layout.cellSize = AugmentToggleSize;
             layout.spacing = new Vector2(12f, 12f);
             layout.childAlignment = TextAnchor.UpperLeft;
-            var template = UiFactory.CreateToggle(grid, "AugmentTemplate", string.Empty, AugmentToggleSize, RoomTextSize * 0.8f);
+            var template = UiFactory.CreateToggle(grid, "AugmentTemplate", string.Empty, AugmentToggleSize, RoomTextSize * 0.8f, UiFactory.InkColor);
             template.gameObject.SetActive(false);
 
             // Bottom: status and actions.
@@ -273,9 +330,21 @@ namespace Alkkagi.Editor
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
+        private static void RoomCard(Transform parent, string name, Vector2 position, Vector2 size, bool top)
+        {
+            var card = UiFactory.CreateRoundedImage(parent, name, UiFactory.CardColor);
+            card.raycastTarget = false;
+            UiFactory.Anchor(card.rectTransform, top ? new Vector2(0.5f, 1f) : new Vector2(0.5f, 0.5f), position, size);
+            // Anchor() pivots on the anchor; the header card hangs from the top edge, centered on its position.
+            if (top) card.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            var shadow = card.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = UiFactory.ShadowColor;
+            shadow.effectDistance = new Vector2(0f, -8f);
+        }
+
         private static TextMeshProUGUI RoomText(Transform parent, string name, string text, float size, Vector2 position, Vector2 box, bool bold)
         {
-            var tmp = UiFactory.CreateText(parent, name, text, size, TextAlignmentOptions.Center, box, bold);
+            var tmp = UiFactory.CreateText(parent, name, text, size, TextAlignmentOptions.Center, box, bold, UiFactory.InkColor);
             UiFactory.Anchor(tmp.rectTransform, new Vector2(0.5f, 0.5f), position, box);
             return tmp;
         }
@@ -309,21 +378,32 @@ namespace Alkkagi.Editor
             var root = canvas.transform;
 
             var score = UiFactory.CreateText(root, "Score", string.Empty, HudFontSize, TextAlignmentOptions.Top, new Vector2(1400f, 80f), bold: true);
+            UiFactory.Ink(score);
             UiFactory.Anchor(score.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(1400f, 80f));
 
-            var turn = UiFactory.CreateText(root, "Turn", string.Empty, HudFontSize, TextAlignmentOptions.Bottom, new Vector2(900f, 80f), bold: true);
-            UiFactory.Anchor(turn.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(900f, 80f));
-            // Outline keeps the dark P2 color readable on the dark background.
-            turn.outlineColor = TurnOutline;
-            turn.outlineWidth = TurnOutlineWidth;
+            // A pill in the current player's color carries the turn text (MatchHud picks a readable text color).
+            var turnBadge = UiFactory.CreateRoundedImage(root, "TurnBadge", Color.white);
+            UiFactory.Anchor(turnBadge.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 20f), TurnBadgeSize);
+            turnBadge.raycastTarget = false;
+            var badgeOutline = turnBadge.gameObject.AddComponent<Outline>();
+            badgeOutline.effectColor = UiFactory.InkColor;
+            badgeOutline.effectDistance = new Vector2(3f, 3f);
+            var badgeShadow = turnBadge.gameObject.AddComponent<Shadow>();
+            badgeShadow.effectColor = UiFactory.ShadowColor;
+            badgeShadow.effectDistance = new Vector2(0f, -6f);
+            var turn = UiFactory.CreateText(turnBadge.transform, "Turn", string.Empty, HudFontSize, TextAlignmentOptions.Center, TurnBadgeSize, bold: true);
+            UiFactory.Stretch(turn.rectTransform);
 
             var exit = UiFactory.CreateButton(root, "ExitButton", "나가기", ExitButtonSize, ButtonFontSize);
             UiFactory.Anchor((RectTransform)exit.transform, new Vector2(0f, 1f), new Vector2(24f, -24f), ExitButtonSize);
 
-            var banner = UiFactory.CreateImage(root, "Banner", UiFactory.DimColor);
+            var banner = UiFactory.CreateRoundedImage(root, "Banner", UiFactory.CardColor);
             UiFactory.Anchor(banner.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, BannerSize);
+            var bannerShadow = banner.gameObject.AddComponent<Shadow>();
+            bannerShadow.effectColor = UiFactory.ShadowColor;
+            bannerShadow.effectDistance = new Vector2(0f, -10f);
 
-            var message = UiFactory.CreateText(banner.transform, "Message", string.Empty, BannerFontSize, TextAlignmentOptions.Center, new Vector2(940f, 240f), bold: true);
+            var message = UiFactory.CreateText(banner.transform, "Message", string.Empty, BannerFontSize, TextAlignmentOptions.Center, new Vector2(940f, 240f), bold: true, color: UiFactory.InkColor);
             UiFactory.Anchor(message.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 80f), new Vector2(940f, 240f));
 
             var next = UiFactory.CreateButton(banner.transform, "NextButton", string.Empty, BannerButtonSize, ButtonFontSize, out var nextLabel);
@@ -338,6 +418,8 @@ namespace Alkkagi.Editor
             so.FindProperty("_gameConfig").objectReferenceValue = gameConfig;
             so.FindProperty("_scoreText").objectReferenceValue = score;
             so.FindProperty("_turnText").objectReferenceValue = turn;
+            so.FindProperty("_turnBadge").objectReferenceValue = turnBadge;
+            so.FindProperty("_darkTextColor").colorValue = UiFactory.InkColor;
             so.FindProperty("_banner").objectReferenceValue = banner.gameObject;
             so.FindProperty("_bannerText").objectReferenceValue = message;
             so.FindProperty("_bannerButton").objectReferenceValue = next;
@@ -361,9 +443,11 @@ namespace Alkkagi.Editor
         private static void CreateAugmentHud(Transform canvas, MatchController match)
         {
             // Owned augments, one column per seat under the top corners.
-            var ownedLeft = UiFactory.CreateText(canvas, "OwnedP1", string.Empty, OwnedFontSize, TextAlignmentOptions.TopLeft, OwnedTextSize);
+            var ownedLeft = UiFactory.CreateText(canvas, "OwnedP1", string.Empty, OwnedFontSize, TextAlignmentOptions.TopLeft, OwnedTextSize, bold: true);
+            UiFactory.Ink(ownedLeft);
             UiFactory.Anchor(ownedLeft.rectTransform, new Vector2(0f, 1f), new Vector2(24f, -130f), OwnedTextSize);
-            var ownedRight = UiFactory.CreateText(canvas, "OwnedP2", string.Empty, OwnedFontSize, TextAlignmentOptions.TopRight, OwnedTextSize);
+            var ownedRight = UiFactory.CreateText(canvas, "OwnedP2", string.Empty, OwnedFontSize, TextAlignmentOptions.TopRight, OwnedTextSize, bold: true);
+            UiFactory.Ink(ownedRight);
             UiFactory.Anchor(ownedRight.rectTransform, new Vector2(1f, 1f), new Vector2(-24f, -130f), OwnedTextSize);
 
             // Active augment buttons, bottom right.
@@ -379,12 +463,15 @@ namespace Alkkagi.Editor
             UiFactory.Anchor((RectTransform)cancel.transform, new Vector2(1f, 0f),
                 new Vector2(-24f, 24f + ActiveSlotCount * (ActiveButtonSize.y + 16f)), ActiveButtonSize);
             var hint = UiFactory.CreateText(canvas, "TargetHint", string.Empty, HudFontSize, TextAlignmentOptions.Center, new Vector2(1400f, 80f), bold: true);
+            UiFactory.Ink(hint);
             UiFactory.Anchor(hint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 120f), new Vector2(1400f, 80f));
 
             // Selection overlay with up to four cards and a reroll button.
-            var panel = UiFactory.CreateImage(canvas, "AugmentSelect", UiFactory.DimColor);
+            var panel = UiFactory.CreateImage(canvas, "AugmentSelect", SelectDimColor);
             UiFactory.Stretch(panel.rectTransform);
             var title = UiFactory.CreateText(panel.transform, "Title", string.Empty, BannerFontSize, TextAlignmentOptions.Center, new Vector2(1600f, 120f), bold: true);
+            title.outlineColor = UiFactory.InkColor;
+            title.outlineWidth = TitleOutlineWidth;
             UiFactory.Anchor(title.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 330f), new Vector2(1600f, 120f));
 
             var row = UiFactory.CreateRect(panel.transform, "Cards");

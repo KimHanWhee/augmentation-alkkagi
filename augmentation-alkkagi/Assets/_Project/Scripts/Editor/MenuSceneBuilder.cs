@@ -14,18 +14,22 @@ namespace Alkkagi.Editor
     {
         private static readonly string[] GeneratedRoots = { "Canvas", "EventSystem" };
 
-        private const float TitleSize = 120f;
+        private const string BackgroundPath = "Assets/_Project/Art/UI/menu_background.png";
+        private const string LogoPath = "Assets/_Project/Art/UI/title_logo.png";
+        private static readonly Vector2 LogoSize = new Vector2(860f, 430f);
         private const float HeadingSize = 72f;
         private const float ButtonFontSize = 44f;
         private const float LabelFontSize = 40f;
         private const float PanelSpacing = 28f;
         private static readonly Vector2 ButtonSize = new Vector2(560f, 100f);
-        private static readonly Vector2 TitleBox = new Vector2(1400f, 200f);
         private static readonly Vector2 HeadingBox = new Vector2(1200f, 120f);
         private static readonly Vector2 RowSize = new Vector2(560f, 60f);
         private static readonly Vector2 StatusBox = new Vector2(1200f, 70f);
         private const int RoomCodeMaxLength = 12;
-        private static readonly Color Background = new Color(0.12f, 0.12f, 0.14f);
+        // White cards behind sub-menus keep navy text readable on the sky background.
+        private static readonly Vector2 SmallCard = new Vector2(760f, 0f);
+        private static readonly Vector2 WideCard = new Vector2(1320f, 0f);
+        private const float CardPadding = 70f;
 
         [MenuItem("Alkkagi/Build Main Menu Scene")]
         public static void Build()
@@ -38,12 +42,16 @@ namespace Alkkagi.Editor
             var canvas = UiFactory.CreateCanvas();
             UiFactory.CreateEventSystem();
             var root = canvas.transform;
-            UiFactory.Stretch(UiFactory.CreateImage(root, "Background", Background).rectTransform);
+            CreateBackground(root);
 
             var backButtons = new List<Button>();
 
             var main = UiFactory.CreateColumnPanel(root, "MainPanel", PanelSpacing);
-            UiFactory.CreateText(main, "Title", "증강 알까기", TitleSize, TextAlignmentOptions.Center, TitleBox, bold: true);
+            var logo = UiFactory.CreateImage(main, "Logo", Color.white);
+            logo.sprite = UiFactory.LoadSprite(LogoPath);
+            logo.preserveAspect = true;
+            logo.raycastTarget = false;
+            logo.rectTransform.sizeDelta = LogoSize;
             var single = MenuButton(main, "SingleButton", "싱글플레이");
             var multi = MenuButton(main, "MultiButton", "멀티플레이");
             var settings = MenuButton(main, "SettingsButton", "설정");
@@ -64,20 +72,20 @@ namespace Alkkagi.Editor
 
             var nicknamePanel = UiFactory.CreateColumnPanel(root, "NicknamePanel", PanelSpacing);
             Heading(nicknamePanel, "닉네임");
-            UiFactory.CreateText(nicknamePanel, "Hint", "멀티플레이에서 다른 사람에게 보이는 이름이에요.", LabelFontSize, TextAlignmentOptions.Center, StatusBox);
+            Label(nicknamePanel, "Hint", "멀티플레이에서 다른 사람에게 보이는 이름이에요.", TextAlignmentOptions.Center, StatusBox);
             var nicknameInput = NicknameField(nicknamePanel, "NicknameInput", ButtonSize, ButtonFontSize);
             var nicknameConfirm = MenuButton(nicknamePanel, "ConfirmButton", "확인");
-            var nicknameStatus = UiFactory.CreateText(nicknamePanel, "Status", string.Empty, LabelFontSize, TextAlignmentOptions.Center, StatusBox);
+            var nicknameStatus = Label(nicknamePanel, "Status", string.Empty, TextAlignmentOptions.Center, StatusBox);
             backButtons.Add(MenuButton(nicknamePanel, "BackButton", "뒤로"));
 
             var settingsPanel = UiFactory.CreateColumnPanel(root, "SettingsPanel", PanelSpacing);
             Heading(settingsPanel, "설정");
-            UiFactory.CreateText(settingsPanel, "NicknameLabel", "닉네임", LabelFontSize, TextAlignmentOptions.MidlineLeft, RowSize);
+            Label(settingsPanel, "NicknameLabel", "닉네임", TextAlignmentOptions.MidlineLeft, RowSize);
             var settingsNickname = NicknameField(settingsPanel, "SettingsNickname", new Vector2(RowSize.x, ButtonSize.y * 0.8f), LabelFontSize);
-            UiFactory.CreateText(settingsPanel, "SfxLabel", "효과음 볼륨", LabelFontSize, TextAlignmentOptions.MidlineLeft, RowSize);
+            Label(settingsPanel, "SfxLabel", "효과음 볼륨", TextAlignmentOptions.MidlineLeft, RowSize);
             var sfx = UiFactory.CreateSlider(settingsPanel, "SfxVolume", new Vector2(RowSize.x, 40f));
-            var shake = UiFactory.CreateToggle(settingsPanel, "ScreenShake", "화면 흔들림", RowSize, LabelFontSize);
-            var hitStop = UiFactory.CreateToggle(settingsPanel, "HitStop", "타격 정지 효과", RowSize, LabelFontSize);
+            var shake = UiFactory.CreateToggle(settingsPanel, "ScreenShake", "화면 흔들림", RowSize, LabelFontSize, UiFactory.InkColor);
+            var hitStop = UiFactory.CreateToggle(settingsPanel, "HitStop", "타격 정지 효과", RowSize, LabelFontSize, UiFactory.InkColor);
             backButtons.Add(MenuButton(settingsPanel, "BackButton", "뒤로"));
 
             var onlinePanel = UiFactory.CreateColumnPanel(root, "OnlinePanel", PanelSpacing);
@@ -87,8 +95,13 @@ namespace Alkkagi.Editor
             code.characterLimit = RoomCodeMaxLength;
             code.characterValidation = TMP_InputField.CharacterValidation.Alphanumeric;
             var join = MenuButton(onlinePanel, "JoinButton", "코드로 참가");
-            var status = UiFactory.CreateText(onlinePanel, "Status", string.Empty, LabelFontSize, TextAlignmentOptions.Center, StatusBox);
+            var status = Label(onlinePanel, "Status", string.Empty, TextAlignmentOptions.Center, StatusBox);
             backButtons.Add(MenuButton(onlinePanel, "BackButton", "뒤로"));
+
+            foreach (var panel in new[] { singlePanel, multiPanel, settingsPanel })
+                AddCard(panel, SmallCard);
+            foreach (var panel in new[] { nicknamePanel, onlinePanel })
+                AddCard(panel, WideCard);
 
             var controller = canvas.gameObject.AddComponent<MainMenuController>();
             var so = new SerializedObject(controller);
@@ -138,7 +151,46 @@ namespace Alkkagi.Editor
         }
 
         private static void Heading(Transform parent, string text) =>
-            UiFactory.CreateText(parent, "Heading", text, HeadingSize, TextAlignmentOptions.Center, HeadingBox, bold: true);
+            UiFactory.CreateText(parent, "Heading", text, HeadingSize, TextAlignmentOptions.Center, HeadingBox, bold: true, color: UiFactory.InkColor);
+
+        private static TextMeshProUGUI Label(Transform parent, string name, string text, TextAlignmentOptions alignment, Vector2 box) =>
+            UiFactory.CreateText(parent, name, text, LabelFontSize, alignment, box, color: UiFactory.InkColor);
+
+        /// <summary>Full-screen illustration that fills any aspect ratio by cropping the edges.</summary>
+        private static void CreateBackground(Transform root)
+        {
+            var area = UiFactory.CreateRect(root, "Background");
+            UiFactory.Stretch(area);
+            // Clip so the envelope-fitted image never spills past the screen.
+            area.gameObject.AddComponent<RectMask2D>();
+            var image = UiFactory.CreateImage(area, "Image", Color.white);
+            image.sprite = UiFactory.LoadSprite(BackgroundPath);
+            image.raycastTarget = false;
+            var fitter = image.gameObject.AddComponent<AspectRatioFitter>();
+            fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+            fitter.aspectRatio = image.sprite.rect.width / image.sprite.rect.height;
+        }
+
+        /// <summary>White rounded card behind a column panel, sized to the children already added.</summary>
+        private static void AddCard(RectTransform panel, Vector2 size)
+        {
+            var layout = panel.GetComponent<VerticalLayoutGroup>();
+            float height = CardPadding * 2f;
+            for (int i = 0; i < panel.childCount; i++)
+            {
+                height += ((RectTransform)panel.GetChild(i)).sizeDelta.y;
+                if (i > 0) height += layout.spacing;
+            }
+
+            var card = UiFactory.CreateRoundedImage(panel, "Card", UiFactory.CardColor);
+            card.raycastTarget = false;
+            card.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            card.transform.SetAsFirstSibling();
+            UiFactory.Anchor(card.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(size.x, height));
+            var shadow = card.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = UiFactory.ShadowColor;
+            shadow.effectDistance = new Vector2(0f, -10f);
+        }
 
         private static void Set(SerializedObject so, string property, Object value) =>
             so.FindProperty(property).objectReferenceValue = value;
