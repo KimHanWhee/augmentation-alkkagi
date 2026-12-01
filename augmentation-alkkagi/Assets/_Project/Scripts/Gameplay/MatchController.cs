@@ -494,7 +494,12 @@ namespace Alkkagi.Gameplay
             if (!Accept(msg) || _augments == null) return;
             int player = _playerIds.IndexOf(msg.playerId);
             _augments.SetCharge(player, msg.augmentId, msg.chargesLeft);
-            _augments.ApplyActive(player, msg.augmentId, msg.targetStoneId.HasValue ? FindStone(msg.targetStoneId.Value) : null);
+            var target = msg.targetStoneId.HasValue ? FindStone(msg.targetStoneId.Value) : null;
+            _augments.ApplyActive(player, msg.augmentId, target);
+            // Pop the name where it acted: the target, else the stone just shot (known only to the shooter).
+            var where = target != null ? target : _augments.Context.ShotStone;
+            var augment = _augments.Library.Find(msg.augmentId);
+            if (augment != null) GameEvents.RaiseAugmentTriggered(augment, player, where != null ? where.Position : (Vector2?)null);
             StateChanged?.Invoke();
         }
 

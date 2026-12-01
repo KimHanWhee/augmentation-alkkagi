@@ -16,7 +16,9 @@ namespace Alkkagi.Augments
             if (other.Owner == own.Owner) return;
             Vector2 away = other.Position - own.Position;
             if (away.sqrMagnitude <= 0f) return;
+            if (other.IsFrozen) return;
             other.AddImpulse(away.normalized * (hit.Impulse * _bonusFraction));
+            context.ReportTriggered(this, own.Owner, hit.Point);
         }
     }
 }

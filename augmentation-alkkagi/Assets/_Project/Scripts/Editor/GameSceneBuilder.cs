@@ -243,6 +243,7 @@ namespace Alkkagi.Editor
             CreatePlayerPanels(canvas.transform, match, gameConfig);
             CreateSkillBar(canvas.transform, match);
             CreateAugmentHud(canvas.transform, match);
+            CreateAugmentPopups(canvas.transform, Camera.main);
             CreateInGameMenu(canvas.transform, match);
             // Covers the HUD while it is open.
             CreateWaitingRoom(canvas.transform, match, gameConfig);
@@ -737,6 +738,40 @@ namespace Alkkagi.Editor
             so.FindProperty("_voteText").objectReferenceValue = voteText;
             so.FindProperty("_agreeButton").objectReferenceValue = agree;
             so.FindProperty("_declineButton").objectReferenceValue = decline;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // ---- Augment popups ----
+
+        private static readonly Vector2 PopupSize = new Vector2(280f, 64f);
+        private const float PopupFontSize = 36f;
+
+        private static void CreateAugmentPopups(Transform canvas, Camera camera)
+        {
+            var root = UiFactory.CreateRect(canvas, "AugmentPopups");
+            UiFactory.Stretch(root);
+
+            var pill = UiFactory.CreateRoundedImage(root, "PopupTemplate", Color.white);
+            pill.raycastTarget = false;
+            var rect = pill.rectTransform;
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = PopupSize;
+            var outline = pill.gameObject.AddComponent<Outline>();
+            outline.effectColor = UiFactory.ButtonOutlineColor;
+            outline.effectDistance = new Vector2(3f, 3f);
+            var shadow = pill.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = UiFactory.ShadowColor;
+            shadow.effectDistance = new Vector2(0f, -5f);
+            pill.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
+            var label = UiFactory.CreateText(pill.transform, "Label", string.Empty, PopupFontSize, TextAlignmentOptions.Center, PopupSize, bold: true, color: UiFactory.ButtonOutlineColor);
+            UiFactory.Stretch(label.rectTransform);
+            label.raycastTarget = false;
+            pill.gameObject.SetActive(false);
+
+            var hud = root.gameObject.AddComponent<AugmentPopupHud>();
+            var so = new SerializedObject(hud);
+            so.FindProperty("_camera").objectReferenceValue = camera;
+            so.FindProperty("_template").objectReferenceValue = rect;
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
