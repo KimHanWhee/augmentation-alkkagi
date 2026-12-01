@@ -36,6 +36,9 @@ namespace Alkkagi.Bootstrap
 
         private UgsOnlineSession Activate(UgsSession session)
         {
+            // An unfocused window stops updating by default; Relay then drops us after a few silent seconds
+            // and the opponent sees a disconnect. Online play must keep pumping in the background.
+            Application.runInBackground = true;
             _active = new UgsOnlineSession(session, this);
             return _active;
         }
