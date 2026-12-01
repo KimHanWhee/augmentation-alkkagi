@@ -27,6 +27,7 @@ namespace Alkkagi.UI
         // Online: this side pressed ready and waits for the other one. Cleared when the view moves on.
         private bool _waitingForOpponent;
         private MatchView _lastView;
+        private int _shownSeconds = -1;
         // Built side by side; a lone button moves to the middle.
         private Vector2 _bannerButtonPos;
         private Vector2 _menuButtonPos;
@@ -108,9 +109,28 @@ namespace Alkkagi.UI
             }
 
             string name = _match.GetPlayerLabel(_match.CurrentPlayer);
-            _turnText.text = _match.IsBotTurn && _match.View == MatchView.Aiming ? $"{name} 생각 중…" : $"{name}의 차례";
+            string text = _match.IsBotTurn && _match.View == MatchView.Aiming ? $"{name} 생각 중…" : $"{name}의 차례";
+            _shownSeconds = CountdownSeconds();
+            if (_shownSeconds >= 0) text += $"  <color=#{CountdownColor(_shownSeconds)}>{_shownSeconds}</color>";
+            _turnText.text = text;
             _turnText.color = _gameConfig.GetPlayerColor(_match.CurrentPlayer);
         }
+
+        private void Update()
+        {
+            // The turn timer ticks without any state change, so redraw once per whole second.
+            if (CountdownSeconds() != _shownSeconds) RefreshTurn();
+        }
+
+        /// <summary>Whole seconds left to shoot, or -1 when nothing is counting down.</summary>
+        private int CountdownSeconds()
+        {
+            float left = _match.TurnSecondsLeft;
+            return _match.View == MatchView.Aiming && left >= 0f ? Mathf.CeilToInt(left) : -1;
+        }
+
+        private string CountdownColor(int seconds) =>
+            seconds <= _gameConfig.TurnWarningSeconds ? "FF6B5C" : "FFFFFF";
 
         private void RefreshBanner()
         {

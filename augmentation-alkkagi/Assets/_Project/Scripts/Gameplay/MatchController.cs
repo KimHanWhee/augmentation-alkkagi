@@ -48,6 +48,12 @@ namespace Alkkagi.Gameplay
         private int _snapshotTick;
         private int _lastRemoteTick;
         private float _snapshotTimer;
+        // Time.time when the current turn's shot window closes, or a negative value for no limit.
+        private float _turnDeadlineAt = -1f;
+        // Our SHOOT has gone out but no TURN_RESULT confirmed it yet.
+        private bool _shotUnconfirmed;
+        // Last authority-confirmed board, to undo a local shot the authority never accepted.
+        private readonly List<StoneData> _confirmedStones = new List<StoneData>();
 
         public event Action StateChanged;
         /// <summary>The authority refused a request of ours; the argument is an ErrorCodes value.</summary>
@@ -75,6 +81,11 @@ namespace Alkkagi.Gameplay
         /// <summary>The room is full and everyone but the host is ready, so the host may start.</summary>
         public bool CanHostStart =>
             _roomPlayers.Count >= MatchSettings.SupportedPlayerCount && _roomPlayers.TrueForAll(p => p.playerId == HostId || p.ready);
+
+        /// <summary>Seconds left to shoot this turn, or -1 when the turn has no time limit.</summary>
+        public float TurnSecondsLeft => _turnDeadlineAt < 0f ? -1f : Mathf.Max(0f, _turnDeadlineAt - Time.time);
+
+        private bool TurnTimeUp => _turnDeadlineAt >= 0f && Time.time >= _turnDeadlineAt;
 
         /// <summary>Why the match stopped, when View is ConnectionLost.</summary>
         public string ConnectionLostReason { get; private set; }
@@ -181,7 +192,7 @@ namespace Alkkagi.Gameplay
         {
             if (_augments == null || !IsHumanTurn || Targeting != null) return false;
             if (!_augments.HasCharge(CurrentPlayer, augment.Id)) return false;
-            return (augment.Window == AugmentWindow.Aim && View == MatchView.Aiming)
+            return (augment.Window == AugmentWindow.Aim && View == MatchView.Aiming && !TurnTimeUp)
                 || (augment.Window == AugmentWindow.Simulating && View == MatchView.Simulating);
         }
 
@@ -262,7 +273,7 @@ namespace Alkkagi.Gameplay
         }
 
         private bool CanSelect(Stone stone) =>
-            View == MatchView.Aiming && IsHumanTurn && Targeting == null && stone.Owner == CurrentPlayer && !stone.IsFrozen;
+            View == MatchView.Aiming && IsHumanTurn && !TurnTimeUp && Targeting == null && stone.Owner == CurrentPlayer && !stone.IsFrozen;
 
         private bool InterceptTargetClick(Stone stone)
         {
@@ -281,7 +292,9 @@ namespace Alkkagi.Gameplay
 
         private void HandleLocalShot(Stone stone, Shot shot)
         {
-            if (View != MatchView.Aiming) return;
+            // Only a shot this device may take; a release landing after the turn passed is ignored.
+            if (View != MatchView.Aiming || !IsLocalTurn) return;
+            _shotUnconfirmed = true;
             _augments?.BeginShot(stone);
             _net.SendShoot(new ShootMsg
             {
@@ -380,13 +393,25 @@ namespace Alkkagi.Gameplay
             var stones = new List<StoneData>(msg.stones.Count);
             foreach (var dto in msg.stones) stones.Add(FromDto(dto));
             _board.Spawn(stones);
+            RememberConfirmed(stones);
+            _shotUnconfirmed = false;
+        }
+
+        private void RememberConfirmed(List<StoneData> stones)
+        {
+            _confirmedStones.Clear();
+            _confirmedStones.AddRange(stones);
         }
 
         private void HandleTurnStart(TurnStartMsg msg)
         {
             if (!Accept(msg)) return;
+            // The authority moved on without confirming our shot (turn timer won the race): put the board back.
+            if (_shotUnconfirmed) _board.Spawn(_confirmedStones);
+            _shotUnconfirmed = false;
             CurrentPlayer = _playerIds.IndexOf(msg.playerId);
             Targeting = null;
+            _turnDeadlineAt = msg.deadlineMs > 0 ? Time.time + msg.deadlineMs / 1000f : -1f;
             _snapshotTick = 0;
             _lastRemoteTick = 0;
             _snapshotTimer = 0f;
@@ -436,6 +461,8 @@ namespace Alkkagi.Gameplay
             var stones = new List<StoneData>(msg.stones.Count);
             foreach (var dto in msg.stones) stones.Add(FromDto(dto));
             _board.ApplyConfirmedState(stones);
+            RememberConfirmed(stones);
+            _shotUnconfirmed = false;
         }
 
         private void HandleRoundEnd(RoundEndMsg msg)

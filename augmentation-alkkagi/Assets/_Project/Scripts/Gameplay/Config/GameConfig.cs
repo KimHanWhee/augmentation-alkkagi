@@ -51,6 +51,8 @@ namespace Alkkagi.Gameplay.Config
         [SerializeField] private int[] _pickSecondOptions = { 0, 10, 15, 30 };
         [Tooltip("Pick limit a new room starts with. Must be one of the options.")]
         [SerializeField, Min(0)] private int _defaultPickSeconds = 15;
+        [Tooltip("The turn countdown turns red at this many seconds left.")]
+        [SerializeField, Min(0)] private int _turnWarningSeconds = 5;
         [Tooltip("The host cannot switch off augments below this many.")]
         [SerializeField, Min(0)] private int _minEnabledAugments = 5;
 
@@ -70,6 +72,7 @@ namespace Alkkagi.Gameplay.Config
         public System.Collections.Generic.IReadOnlyList<int> TurnSecondOptions => _turnSecondOptions;
         public System.Collections.Generic.IReadOnlyList<int> PickSecondOptions => _pickSecondOptions;
         public int MinEnabledAugments => _minEnabledAugments;
+        public int TurnWarningSeconds => _turnWarningSeconds;
 
         public Color GetPlayerColor(int player) => _playerColors[player];
 
