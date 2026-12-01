@@ -41,8 +41,20 @@ namespace Alkkagi.Gameplay.Config
         [SerializeField, Min(0.1f)] private float _remoteSmoothing = 15f;
         [Tooltip("Longest a remote stone keeps moving on its last known velocity while waiting for the next snapshot, in seconds.")]
         [SerializeField, Min(0f)] private float _maxExtrapolation = 0.1f;
-        [Tooltip("Seconds each player has to pick an augment online before one is picked for them. 0 = no limit.")]
-        [SerializeField, Min(0f)] private float _onlinePickSeconds = 15f;
+
+        [Header("Online waiting room (docs/GDD.md §2.2)")]
+        [Tooltip("Turn limits the host can choose, in seconds. 0 = no limit.")]
+        [SerializeField] private int[] _turnSecondOptions = { 0, 15, 30, 60 };
+        [Tooltip("Turn limit a new room starts with. Must be one of the options.")]
+        [SerializeField, Min(0)] private int _defaultTurnSeconds = 30;
+        [Tooltip("Augment pick limits the host can choose, in seconds. 0 = no limit.")]
+        [SerializeField] private int[] _pickSecondOptions = { 0, 10, 15, 30 };
+        [Tooltip("Pick limit a new room starts with. Must be one of the options.")]
+        [SerializeField, Min(0)] private int _defaultPickSeconds = 15;
+        [Tooltip("The turn countdown turns red at this many seconds left.")]
+        [SerializeField, Min(0)] private int _turnWarningSeconds = 5;
+        [Tooltip("The host cannot switch off augments below this many.")]
+        [SerializeField, Min(0)] private int _minEnabledAugments = 5;
 
         [Header("Feel")]
         [SerializeField] private FeelSettings _feel = new FeelSettings();
@@ -57,7 +69,10 @@ namespace Alkkagi.Gameplay.Config
         public float SnapshotInterval => 1f / _snapshotRate;
         public float RemoteSmoothing => _remoteSmoothing;
         public float MaxExtrapolation => _maxExtrapolation;
-        public float OnlinePickSeconds => _onlinePickSeconds;
+        public System.Collections.Generic.IReadOnlyList<int> TurnSecondOptions => _turnSecondOptions;
+        public System.Collections.Generic.IReadOnlyList<int> PickSecondOptions => _pickSecondOptions;
+        public int MinEnabledAugments => _minEnabledAugments;
+        public int TurnWarningSeconds => _turnWarningSeconds;
 
         public Color GetPlayerColor(int player) => _playerColors[player];
 
@@ -65,6 +80,11 @@ namespace Alkkagi.Gameplay.Config
 
         public AugmentRules ToAugmentRules() =>
             new AugmentRules(_augmentOptions, _comebackOptions, _comebackRerolls, _maxActiveAugments);
+
+        public RoomRules ToRoomRules() => new RoomRules(_turnSecondOptions, _pickSecondOptions, _minEnabledAugments);
+
+        /// <summary>Settings a freshly created online room starts with: default timers, every augment on.</summary>
+        public RoomSettings DefaultRoomSettings() => new RoomSettings(_defaultTurnSeconds, _defaultPickSeconds, null);
 
         public MatchSettings ToMatchSettings(float stoneRadius) =>
             new MatchSettings(_stonesPerPlayer, _roundsToWin, _spawnRowOffset, _spawnSpacing, stoneRadius);

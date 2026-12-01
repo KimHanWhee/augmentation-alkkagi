@@ -1,7 +1,6 @@
 using Alkkagi.Core;
 using Alkkagi.Gameplay;
 using Alkkagi.Gameplay.Config;
-using Alkkagi.Gameplay.Online;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -12,8 +11,6 @@ namespace Alkkagi.UI
     /// <summary>Match HUD: score, whose turn, lobby and round/match banners, and a way back to the menu.</summary>
     public sealed class MatchHud : MonoBehaviour
     {
-        private const int PlayersPerMatch = 2;
-
         [SerializeField] private MatchController _match;
         [SerializeField] private GameConfig _gameConfig;
         [SerializeField] private TMP_Text _scoreText;
@@ -30,6 +27,7 @@ namespace Alkkagi.UI
         // Online: this side pressed ready and waits for the other one. Cleared when the view moves on.
         private bool _waitingForOpponent;
         private MatchView _lastView;
+        private int _shownSeconds = -1;
         // Built side by side; a lone button moves to the middle.
         private Vector2 _bannerButtonPos;
         private Vector2 _menuButtonPos;
@@ -92,8 +90,12 @@ namespace Alkkagi.UI
             }
             _match.Score.TryGetValue(ids[0], out int first);
             _match.Score.TryGetValue(ids[1], out int second);
-            _scoreText.text = $"{_match.Round}라운드     {_match.GetPlayerLabel(0)}  {first} : {second}  {_match.GetPlayerLabel(1)}";
+            _scoreText.text = $"{_match.Round}라운드     {ScoreName(0)}  {first} : {second}  {ScoreName(1)}";
         }
+
+        // Online, two players may share a nickname; mark which one is this device.
+        private string ScoreName(int seat) =>
+            IsOnline && _match.IsLocalPlayer(seat) ? $"{_match.GetPlayerLabel(seat)}(나)" : _match.GetPlayerLabel(seat);
 
         private void RefreshTurn()
         {
@@ -107,17 +109,33 @@ namespace Alkkagi.UI
             }
 
             string name = _match.GetPlayerLabel(_match.CurrentPlayer);
-            _turnText.text = _match.IsBotTurn && _match.View == MatchView.Aiming ? $"{name} 생각 중…" : $"{name} 차례";
+            string text = _match.IsBotTurn && _match.View == MatchView.Aiming ? $"{name} 생각 중…" : $"{name}의 차례";
+            _shownSeconds = CountdownSeconds();
+            if (_shownSeconds >= 0) text += $"  <color=#{CountdownColor(_shownSeconds)}>{_shownSeconds}</color>";
+            _turnText.text = text;
             _turnText.color = _gameConfig.GetPlayerColor(_match.CurrentPlayer);
         }
+
+        private void Update()
+        {
+            // The turn timer ticks without any state change, so redraw once per whole second.
+            if (CountdownSeconds() != _shownSeconds) RefreshTurn();
+        }
+
+        /// <summary>Whole seconds left to shoot, or -1 when nothing is counting down.</summary>
+        private int CountdownSeconds()
+        {
+            float left = _match.TurnSecondsLeft;
+            return _match.View == MatchView.Aiming && left >= 0f ? Mathf.CeilToInt(left) : -1;
+        }
+
+        private string CountdownColor(int seconds) =>
+            seconds <= _gameConfig.TurnWarningSeconds ? "FF6B5C" : "FFFFFF";
 
         private void RefreshBanner()
         {
             switch (_match.View)
             {
-                case MatchView.Lobby when IsOnline:
-                    ShowLobby();
-                    break;
                 case MatchView.AugmentSelect when IsOnline && _match.PendingPicker == MatchState.NoPlayer:
                     // Our pick is in; the augment panel stays hidden until the opponent finishes.
                     ShowBanner("상대가 증강을 고르는 중…", null, showMenu: false);
@@ -128,7 +146,8 @@ namespace Alkkagi.UI
                         : $"{_match.GetPlayerLabel(_match.RoundWinner)} 라운드 승리!", "다음 라운드", showMenu: false);
                     break;
                 case MatchView.MatchOver:
-                    ShowReadyBanner($"{_match.GetPlayerLabel(_match.MatchWinner)} 최종 승리!", "다시 하기", showMenu: true);
+                    // Online rematches go through the waiting room (docs/GDD.md §2.2).
+                    ShowReadyBanner($"{_match.GetPlayerLabel(_match.MatchWinner)} 최종 승리!", IsOnline ? "대기방으로" : "다시 하기", showMenu: true);
                     break;
                 case MatchView.ConnectionLost:
                     ShowBanner(_match.ConnectionLostReason, null, showMenu: true);
@@ -137,17 +156,6 @@ namespace Alkkagi.UI
                     _banner.SetActive(false);
                     break;
             }
-        }
-
-        private void ShowLobby()
-        {
-            string code = OnlineServices.Sessions?.Active?.RoomCode ?? string.Empty;
-            if (_match.PlayerIds.Count < PlayersPerMatch)
-                ShowBanner($"방 코드  {code}\n<size=60%>상대를 기다리는 중…</size>", null, showMenu: false);
-            else if (_waitingForOpponent)
-                ShowBanner("상대가 시작하기를 기다리는 중…", null, showMenu: false);
-            else
-                ShowBanner("상대가 들어왔어요!", "시작", showMenu: false);
         }
 
         private void ShowReadyBanner(string message, string buttonLabel, bool showMenu)

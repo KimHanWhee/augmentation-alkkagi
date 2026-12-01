@@ -17,7 +17,6 @@ namespace Alkkagi.Bootstrap
         private const string LocalRoomCode = "local";
         private const string HumanLabel = "나";
         private const string BotLabel = "봇";
-        private const string OpponentLabel = "상대";
 
         [SerializeField] private MatchController _match;
         [SerializeField] private BotPlayer _bot;
@@ -84,10 +83,10 @@ namespace Alkkagi.Bootstrap
                 return;
             }
 
-            var net = _online.CreateNetwork(_gameConfig.ToMatchSettings(_physicsConfig.StoneRadius), CreateAugmentSetup(), _gameConfig.OnlinePickSeconds);
+            var net = _online.CreateNetwork(_gameConfig.ToMatchSettings(_physicsConfig.StoneRadius), CreateAugmentSetup(),
+                _gameConfig.ToRoomRules(), _gameConfig.DefaultRoomSettings());
+            // Online names come from ROOM_STATE nicknames (docs/GDD.md §2.2), so no labels here.
             _match.Bind(net, _augmentLibrary);
-            _match.SetPlayerLabel(_online.LocalPlayerId, HumanLabel);
-            _match.SetPlayerLabel(_online.RemotePlayerId, OpponentLabel);
 
             // Players press start in the lobby themselves (MatchHud), so no automatic Ready here.
             _online.BeginPolling();

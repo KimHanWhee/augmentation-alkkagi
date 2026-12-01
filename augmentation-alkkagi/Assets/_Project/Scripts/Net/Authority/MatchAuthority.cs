@@ -21,21 +21,36 @@ namespace Alkkagi.Net.Authority
         }
 
         private readonly MatchState _state;
+        private readonly AugmentCatalog _catalog;
+        private readonly RoomRules _roomRules;
         private readonly List<Player> _players = new List<Player>();
         private int _seq;
         private float _selectionElapsed;
+        private float _turnElapsed;
 
-        /// <summary>Seconds each player has to pick an augment; 0 means no limit (same device / bot).</summary>
-        public float PickTimeoutSeconds { get; set; }
+        /// <summary>Current waiting-room settings: timers and the augment pool.</summary>
+        public RoomSettings Room { get; private set; }
+
+        /// <summary>
+        /// Online rooms have rules: the host edits settings and starts the match from the waiting room.
+        /// Without rules (same device) everyone readying up starts the match, as before.
+        /// </summary>
+        public bool HasWaitingRoom => _roomRules != null;
 
         /// <summary>Recipient player id, or null to broadcast to everyone.</summary>
         public event Action<string, AuthorityMessage> MessageSent;
 
         public MatchPhase Phase => _state.Phase;
 
-        public MatchAuthority(MatchSettings settings, AugmentSetup augments = null)
+        public MatchAuthority(MatchSettings settings, AugmentSetup augments = null,
+            RoomRules roomRules = null, RoomSettings initialRoom = null)
         {
             _state = new MatchState(settings, augments);
+            _catalog = augments?.Catalog;
+            _roomRules = roomRules;
+            Room = initialRoom ?? RoomSettings.NoLimits;
+            if (roomRules != null && !roomRules.IsValid(Room, _catalog, out string reason))
+                throw new ArgumentException($"Initial room settings are invalid: {reason}", nameof(initialRoom));
         }
 
         public void Join(string playerId, string nickname)
@@ -47,16 +62,17 @@ namespace Alkkagi.Net.Authority
                     SendError(playerId, ErrorCodes.RoomFull, "Room is full.");
                     return;
                 }
-                _players.Add(new Player { Id = playerId, Nickname = nickname });
+                // Names come from other clients; keep them within the same rules the menu enforces.
+                _players.Add(new Player { Id = playerId, Nickname = PlayerName.Sanitize(nickname, $"P{_players.Count + 1}") });
             }
             BroadcastRoomState();
         }
 
         /// <summary>
-        /// Lobby: start the match. Between rounds: start the next round. After the match: rematch.
-        /// Each transition waits until every player is ready.
+        /// Waiting room: mark ready (or not); the host then starts. Same device lobby, between rounds, and
+        /// after the match: the transition happens once every player is ready.
         /// </summary>
-        public void Ready(string playerId)
+        public void Ready(string playerId, bool ready = true)
         {
             var player = Find(playerId);
             if (player == null)
@@ -71,23 +87,116 @@ namespace Alkkagi.Net.Authority
                 return;
             }
 
-            player.Ready = true;
+            player.Ready = ready;
             BroadcastRoomState();
 
+            // In a waiting room only the host's START_MATCH begins the match.
+            if (!ready || (HasWaitingRoom && _state.Phase == MatchPhase.Lobby)) return;
             if (_players.Count < _state.Settings.PlayerCount || _players.Any(p => !p.Ready)) return;
 
             ClearReady();
-            if (_state.Phase == MatchPhase.RoundEnd) _state.StartNextRound();
-            else _state.StartMatch();
+            if (_state.Phase == MatchPhase.RoundEnd)
+            {
+                _state.StartNextRound();
+                AnnounceRoundOrSelection();
+            }
+            else if (HasWaitingRoom && _state.Phase == MatchPhase.MatchEnd)
+            {
+                // Back to the waiting room so the host can change settings before the next match.
+                _state.ReturnToLobby();
+                BroadcastRoomState();
+            }
+            else BeginMatch();
+        }
+
+        /// <summary>Host only: start from the waiting room once everyone else is ready.</summary>
+        public void StartMatch(string playerId)
+        {
+            if (Find(playerId) == null)
+            {
+                SendError(playerId, ErrorCodes.UnknownPlayer, "Join the room first.");
+                return;
+            }
+            if (!HasWaitingRoom || _state.Phase != MatchPhase.Lobby)
+            {
+                SendError(playerId, ErrorCodes.WrongPhase, $"Not allowed during {_state.Phase}.");
+                return;
+            }
+            if (playerId != HostId)
+            {
+                SendError(playerId, ErrorCodes.NotHost, "Only the host can start.");
+                return;
+            }
+            if (_players.Count < _state.Settings.PlayerCount || _players.Any(p => p.Id != HostId && !p.Ready))
+            {
+                SendError(playerId, ErrorCodes.NotReady, "Everyone else must be ready first.");
+                return;
+            }
+
+            ClearReady();
+            BeginMatch();
+        }
+
+        /// <summary>Host only, waiting room only. Any change un-readies the others so nobody starts on unseen settings.</summary>
+        public void UpdateRoomSettings(string playerId, RoomSettingsMsg msg)
+        {
+            if (Find(playerId) == null)
+            {
+                SendError(playerId, ErrorCodes.UnknownPlayer, "Join the room first.");
+                return;
+            }
+            if (!HasWaitingRoom || _state.Phase != MatchPhase.Lobby)
+            {
+                SendError(playerId, ErrorCodes.WrongPhase, $"Not allowed during {_state.Phase}.");
+                return;
+            }
+            if (playerId != HostId)
+            {
+                SendError(playerId, ErrorCodes.NotHost, "Only the host can change settings.");
+                return;
+            }
+
+            var settings = new RoomSettings(msg.turnSeconds, msg.pickSeconds, msg.disabledAugments);
+            if (!_roomRules.IsValid(settings, _catalog, out string reason))
+            {
+                SendError(playerId, ErrorCodes.InvalidSettings, reason);
+                return;
+            }
+
+            Room = settings;
+            ClearReady();
+            BroadcastRoomState();
+        }
+
+        private void BeginMatch()
+        {
+            _state.SetDisabledAugments(Room.DisabledAugments);
+            _state.StartMatch();
             AnnounceRoundOrSelection();
         }
 
         /// <summary>Advance authority timers. Hosts call this every frame.</summary>
         public void Tick(float deltaSeconds)
         {
-            if (_state.Phase != MatchPhase.AugmentSelect || PickTimeoutSeconds <= 0f) return;
+            if (_state.Phase == MatchPhase.Aim) TickTurn(deltaSeconds);
+            else if (_state.Phase == MatchPhase.AugmentSelect) TickSelection(deltaSeconds);
+        }
+
+        private void TickTurn(float deltaSeconds)
+        {
+            // Only aiming is timed; a shot already rolling always gets to finish.
+            if (Room.TurnSeconds <= 0) return;
+            _turnElapsed += deltaSeconds;
+            if (_turnElapsed < Room.TurnSeconds) return;
+            _state.SkipTurn();
+            BroadcastTurnStart();
+        }
+
+        private void TickSelection(float deltaSeconds)
+        {
+            if (Room.PickSeconds <= 0) return;
             _selectionElapsed += deltaSeconds;
-            if (_selectionElapsed < PickTimeoutSeconds) return;
+            if (_selectionElapsed < Room.PickSeconds) return;
 
             // docs/GDD.md §4.1: time's up, pick at random for whoever is still choosing.
             for (int i = 0; i < _players.Count && _state.Phase == MatchPhase.AugmentSelect; i++)
@@ -265,7 +374,7 @@ namespace Alkkagi.Net.Authority
                 playerId = _players[index].Id,
                 canReroll = offer.RerollsLeft > 0,
                 // Remaining time, so a reroll late in the phase doesn't look like a fresh 15 seconds.
-                deadlineMs = PickTimeoutSeconds > 0f ? (int)((PickTimeoutSeconds - _selectionElapsed) * 1000f) : 0,
+                deadlineMs = Room.PickSeconds > 0 ? (int)((Room.PickSeconds - _selectionElapsed) * 1000f) : 0,
             };
             msg.options.AddRange(offer.Options);
             Send(_players[index].Id, msg);
@@ -273,8 +382,11 @@ namespace Alkkagi.Net.Authority
 
         private void BroadcastRoomState()
         {
-            var msg = new RoomStateMsg { hostId = _players.Count > 0 ? _players[0].Id : null };
+            var msg = new RoomStateMsg { hostId = HostId, inLobby = _state.Phase == MatchPhase.Lobby };
             foreach (var p in _players) msg.players.Add(new PlayerDto { playerId = p.Id, nickname = p.Nickname, ready = p.Ready });
+            msg.settings.turnSeconds = Room.TurnSeconds;
+            msg.settings.pickSeconds = Room.PickSeconds;
+            msg.settings.disabledAugments.AddRange(Room.DisabledAugments);
             Broadcast(msg);
         }
 
@@ -289,7 +401,13 @@ namespace Alkkagi.Net.Authority
 
         private void BroadcastTurnStart()
         {
-            Broadcast(new TurnStartMsg { playerId = _players[_state.CurrentPlayer].Id, turn = _state.Turn });
+            _turnElapsed = 0f;
+            Broadcast(new TurnStartMsg
+            {
+                playerId = _players[_state.CurrentPlayer].Id,
+                turn = _state.Turn,
+                deadlineMs = Room.TurnSeconds * 1000,
+            });
         }
 
         private void BroadcastRoundEnd()
@@ -372,6 +490,8 @@ namespace Alkkagi.Net.Authority
         {
             foreach (var p in _players) p.Ready = false;
         }
+
+        private string HostId => _players.Count > 0 ? _players[0].Id : null;
 
         private Player Find(string playerId) => _players.FirstOrDefault(p => p.Id == playerId);
 

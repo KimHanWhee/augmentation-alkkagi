@@ -48,7 +48,8 @@ namespace Alkkagi.Gameplay
                 return;
             }
 
-            if (_selected.IsOut || CancelPressed())
+            // The filter is re-checked every frame: the turn may end (e.g. timer) while the player is still pulling.
+            if (_selected.IsOut || CancelPressed() || (SelectionFilter != null && !SelectionFilter(_selected)))
             {
                 EndAim();
                 return;

@@ -38,6 +38,8 @@ namespace Alkkagi.Gameplay
         private readonly List<int> _outBuffer = new List<int>();
         private readonly HashSet<string> _botPlayerIds = new HashSet<string>();
         private readonly Dictionary<string, string> _labels = new Dictionary<string, string>();
+        private readonly Dictionary<string, string> _nicknames = new Dictionary<string, string>();
+        private readonly List<PlayerDto> _roomPlayers = new List<PlayerDto>();
         // Open offers this client can see, keyed by player id. Same device sees everyone's.
         private readonly Dictionary<string, AugmentOfferMsg> _offers = new Dictionary<string, AugmentOfferMsg>();
         private IGameNetwork _net;
@@ -46,8 +48,16 @@ namespace Alkkagi.Gameplay
         private int _snapshotTick;
         private int _lastRemoteTick;
         private float _snapshotTimer;
+        // Time.time when the current turn's shot window closes, or a negative value for no limit.
+        private float _turnDeadlineAt = -1f;
+        // Our SHOOT has gone out but no TURN_RESULT confirmed it yet.
+        private bool _shotUnconfirmed;
+        // Last authority-confirmed board, to undo a local shot the authority never accepted.
+        private readonly List<StoneData> _confirmedStones = new List<StoneData>();
 
         public event Action StateChanged;
+        /// <summary>The authority refused a request of ours; the argument is an ErrorCodes value.</summary>
+        public event Action<string> RequestRefused;
         /// <summary>Human-readable notice, e.g. an augment use the authority refused.</summary>
         public event Action<string> Notice;
 
@@ -62,10 +72,25 @@ namespace Alkkagi.Gameplay
         public AugmentRuntime Augments => _augments;
         /// <summary>Active augment waiting for the player to click a target stone, or null.</summary>
         public ActiveAugment Targeting { get; private set; }
+        /// <summary>Waiting room: everyone in the room with their ready flags, in seat order.</summary>
+        public IReadOnlyList<PlayerDto> RoomPlayers => _roomPlayers;
+        public string HostId { get; private set; }
+        public RoomSettings RoomSettings { get; private set; } = RoomSettings.NoLimits;
+        public bool IsLocalHost => HostId != null && _net != null && Contains(_net.LocalPlayerIds, HostId);
+        public bool IsLocalReady => _roomPlayers.Exists(p => p.ready && _net != null && Contains(_net.LocalPlayerIds, p.playerId));
+        /// <summary>The room is full and everyone but the host is ready, so the host may start.</summary>
+        public bool CanHostStart =>
+            _roomPlayers.Count >= MatchSettings.SupportedPlayerCount && _roomPlayers.TrueForAll(p => p.playerId == HostId || p.ready);
+
+        /// <summary>Seconds left to shoot this turn, or -1 when the turn has no time limit.</summary>
+        public float TurnSecondsLeft => _turnDeadlineAt < 0f ? -1f : Mathf.Max(0f, _turnDeadlineAt - Time.time);
+
+        private bool TurnTimeUp => _turnDeadlineAt >= 0f && Time.time >= _turnDeadlineAt;
+
         /// <summary>Why the match stopped, when View is ConnectionLost.</summary>
         public string ConnectionLostReason { get; private set; }
 
-        public bool IsLocalTurn => CurrentPlayer >= 0 && _net != null && Contains(_net.LocalPlayerIds, _playerIds[CurrentPlayer]);
+        public bool IsLocalTurn => IsLocalPlayer(CurrentPlayer);
         public bool IsBotTurn => CurrentPlayer >= 0 && IsBot(CurrentPlayer);
         /// <summary>A person on this device should act now (not a bot, not a remote player).</summary>
         public bool IsHumanTurn => IsLocalTurn && !IsBotTurn;
@@ -99,14 +124,21 @@ namespace Alkkagi.Gameplay
             foreach (var id in playerIds) _botPlayerIds.Add(id);
         }
 
-        /// <summary>Display names per player id, e.g. "나" / "봇".</summary>
+        /// <summary>Display names that override nicknames, e.g. "나" / "봇" against a bot.</summary>
         public void SetPlayerLabel(string playerId, string label) => _labels[playerId] = label;
 
+        /// <summary>Override label, else the nickname from ROOM_STATE, else "P1"...</summary>
         public string GetPlayerLabel(int playerIndex)
         {
             if (playerIndex < 0 || playerIndex >= _playerIds.Count) return string.Empty;
-            return _labels.TryGetValue(_playerIds[playerIndex], out var label) ? label : $"P{playerIndex + 1}";
+            string id = _playerIds[playerIndex];
+            if (_labels.TryGetValue(id, out var label)) return label;
+            return _nicknames.TryGetValue(id, out var nickname) && !string.IsNullOrEmpty(nickname) ? nickname : $"P{playerIndex + 1}";
         }
+
+        /// <summary>This client plays that seat (online: just one seat; same device: all of them).</summary>
+        public bool IsLocalPlayer(int playerIndex) =>
+            _net != null && playerIndex >= 0 && playerIndex < _playerIds.Count && Contains(_net.LocalPlayerIds, _playerIds[playerIndex]);
 
         /// <summary>Called once by the bootstrap before Start. Pass a library to play with augments.</summary>
         public void Bind(IGameNetwork net, AugmentLibrary augmentLibrary = null)
@@ -137,6 +169,20 @@ namespace Alkkagi.Gameplay
         /// <summary>Lobby: start. Round over: next round. Match over: rematch.</summary>
         public void Ready() => _net.SendReady();
 
+        /// <summary>Waiting room: toggle this player's ready flag.</summary>
+        public void SetReady(bool ready) => _net.SendReady(ready);
+
+        /// <summary>Waiting room, host only.</summary>
+        public void StartMatch() => _net.SendStartMatch();
+
+        /// <summary>Waiting room, host only. Sends the whole settings set.</summary>
+        public void ChangeRoomSettings(RoomSettings settings)
+        {
+            var msg = new RoomSettingsMsg { turnSeconds = settings.TurnSeconds, pickSeconds = settings.PickSeconds };
+            msg.disabledAugments.AddRange(settings.DisabledAugments);
+            _net.SendRoomSettings(msg);
+        }
+
         public void PickAugment(string augmentId) => _net.SendPickAugment(augmentId);
 
         public void RerollAugment() => _net.SendReroll();
@@ -146,7 +192,7 @@ namespace Alkkagi.Gameplay
         {
             if (_augments == null || !IsHumanTurn || Targeting != null) return false;
             if (!_augments.HasCharge(CurrentPlayer, augment.Id)) return false;
-            return (augment.Window == AugmentWindow.Aim && View == MatchView.Aiming)
+            return (augment.Window == AugmentWindow.Aim && View == MatchView.Aiming && !TurnTimeUp)
                 || (augment.Window == AugmentWindow.Simulating && View == MatchView.Simulating);
         }
 
@@ -227,7 +273,7 @@ namespace Alkkagi.Gameplay
         }
 
         private bool CanSelect(Stone stone) =>
-            View == MatchView.Aiming && IsHumanTurn && Targeting == null && stone.Owner == CurrentPlayer && !stone.IsFrozen;
+            View == MatchView.Aiming && IsHumanTurn && !TurnTimeUp && Targeting == null && stone.Owner == CurrentPlayer && !stone.IsFrozen;
 
         private bool InterceptTargetClick(Stone stone)
         {
@@ -246,7 +292,9 @@ namespace Alkkagi.Gameplay
 
         private void HandleLocalShot(Stone stone, Shot shot)
         {
-            if (View != MatchView.Aiming) return;
+            // Only a shot this device may take; a release landing after the turn passed is ignored.
+            if (View != MatchView.Aiming || !IsLocalTurn) return;
+            _shotUnconfirmed = true;
             _augments?.BeginShot(stone);
             _net.SendShoot(new ShootMsg
             {
@@ -298,9 +346,27 @@ namespace Alkkagi.Gameplay
         {
             if (!Accept(msg)) return;
             _playerIds.Clear();
-            foreach (var p in msg.players) _playerIds.Add(p.playerId);
+            _roomPlayers.Clear();
+            foreach (var p in msg.players)
+            {
+                _playerIds.Add(p.playerId);
+                _nicknames[p.playerId] = p.nickname;
+                _roomPlayers.Add(p);
+            }
+            HostId = msg.hostId;
+            if (msg.settings != null)
+                RoomSettings = new RoomSettings(msg.settings.turnSeconds, msg.settings.pickSeconds, msg.settings.disabledAugments);
             if (View == MatchView.Connecting) SetView(MatchView.Lobby);
+            else if (msg.inLobby && View == MatchView.MatchOver) ReturnToLobby();
             else StateChanged?.Invoke();
+        }
+
+        private void ReturnToLobby()
+        {
+            CurrentPlayer = MatchState.NoPlayer;
+            Targeting = null;
+            _turnDeadlineAt = -1f;
+            SetView(MatchView.Lobby);
         }
 
         private void HandleAugmentOffer(AugmentOfferMsg msg)
@@ -336,13 +402,25 @@ namespace Alkkagi.Gameplay
             var stones = new List<StoneData>(msg.stones.Count);
             foreach (var dto in msg.stones) stones.Add(FromDto(dto));
             _board.Spawn(stones);
+            RememberConfirmed(stones);
+            _shotUnconfirmed = false;
+        }
+
+        private void RememberConfirmed(List<StoneData> stones)
+        {
+            _confirmedStones.Clear();
+            _confirmedStones.AddRange(stones);
         }
 
         private void HandleTurnStart(TurnStartMsg msg)
         {
             if (!Accept(msg)) return;
+            // The authority moved on without confirming our shot (turn timer won the race): put the board back.
+            if (_shotUnconfirmed) _board.Spawn(_confirmedStones);
+            _shotUnconfirmed = false;
             CurrentPlayer = _playerIds.IndexOf(msg.playerId);
             Targeting = null;
+            _turnDeadlineAt = msg.deadlineMs > 0 ? Time.time + msg.deadlineMs / 1000f : -1f;
             _snapshotTick = 0;
             _lastRemoteTick = 0;
             _snapshotTimer = 0f;
@@ -392,6 +470,8 @@ namespace Alkkagi.Gameplay
             var stones = new List<StoneData>(msg.stones.Count);
             foreach (var dto in msg.stones) stones.Add(FromDto(dto));
             _board.ApplyConfirmedState(stones);
+            RememberConfirmed(stones);
+            _shotUnconfirmed = false;
         }
 
         private void HandleRoundEnd(RoundEndMsg msg)
@@ -414,6 +494,7 @@ namespace Alkkagi.Gameplay
         {
             if (!Accept(msg)) return;
             Debug.LogWarning($"[MatchController] Authority rejected request: {msg.code} {msg.message}");
+            RequestRefused?.Invoke(msg.code);
         }
 
         private void ApplyCharges(Dictionary<string, Dictionary<string, int>> charges)

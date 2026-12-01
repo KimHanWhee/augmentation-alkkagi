@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Alkkagi.Core;
 using Alkkagi.UI;
 using TMPro;
 using UnityEditor;
@@ -61,8 +62,18 @@ namespace Alkkagi.Editor
             var online = MenuButton(multiPanel, "OnlineButton", "온라인 (1대1)");
             backButtons.Add(MenuButton(multiPanel, "BackButton", "뒤로"));
 
+            var nicknamePanel = UiFactory.CreateColumnPanel(root, "NicknamePanel", PanelSpacing);
+            Heading(nicknamePanel, "닉네임");
+            UiFactory.CreateText(nicknamePanel, "Hint", "멀티플레이에서 다른 사람에게 보이는 이름이에요.", LabelFontSize, TextAlignmentOptions.Center, StatusBox);
+            var nicknameInput = NicknameField(nicknamePanel, "NicknameInput", ButtonSize, ButtonFontSize);
+            var nicknameConfirm = MenuButton(nicknamePanel, "ConfirmButton", "확인");
+            var nicknameStatus = UiFactory.CreateText(nicknamePanel, "Status", string.Empty, LabelFontSize, TextAlignmentOptions.Center, StatusBox);
+            backButtons.Add(MenuButton(nicknamePanel, "BackButton", "뒤로"));
+
             var settingsPanel = UiFactory.CreateColumnPanel(root, "SettingsPanel", PanelSpacing);
             Heading(settingsPanel, "설정");
+            UiFactory.CreateText(settingsPanel, "NicknameLabel", "닉네임", LabelFontSize, TextAlignmentOptions.MidlineLeft, RowSize);
+            var settingsNickname = NicknameField(settingsPanel, "SettingsNickname", new Vector2(RowSize.x, ButtonSize.y * 0.8f), LabelFontSize);
             UiFactory.CreateText(settingsPanel, "SfxLabel", "효과음 볼륨", LabelFontSize, TextAlignmentOptions.MidlineLeft, RowSize);
             var sfx = UiFactory.CreateSlider(settingsPanel, "SfxVolume", new Vector2(RowSize.x, 40f));
             var shake = UiFactory.CreateToggle(settingsPanel, "ScreenShake", "화면 흔들림", RowSize, LabelFontSize);
@@ -86,6 +97,11 @@ namespace Alkkagi.Editor
             Set(so, "_multiPanel", multiPanel.gameObject);
             Set(so, "_settingsPanel", settingsPanel.gameObject);
             Set(so, "_onlinePanel", onlinePanel.gameObject);
+            Set(so, "_nicknamePanel", nicknamePanel.gameObject);
+            Set(so, "_nicknameInput", nicknameInput);
+            Set(so, "_nicknameConfirmButton", nicknameConfirm);
+            Set(so, "_nicknameStatus", nicknameStatus);
+            Set(so, "_settingsNicknameInput", settingsNickname);
             Set(so, "_hostButton", host);
             Set(so, "_roomCodeInput", code);
             Set(so, "_joinButton", join);
@@ -113,6 +129,13 @@ namespace Alkkagi.Editor
 
         private static Button MenuButton(Transform parent, string name, string label) =>
             UiFactory.CreateButton(parent, name, label, ButtonSize, ButtonFontSize);
+
+        private static TMP_InputField NicknameField(Transform parent, string name, Vector2 size, float fontSize)
+        {
+            var input = UiFactory.CreateInputField(parent, name, "닉네임 입력", size, fontSize);
+            input.characterLimit = PlayerName.MaxLength;
+            return input;
+        }
 
         private static void Heading(Transform parent, string text) =>
             UiFactory.CreateText(parent, "Heading", text, HeadingSize, TextAlignmentOptions.Center, HeadingBox, bold: true);

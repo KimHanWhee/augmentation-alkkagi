@@ -1,4 +1,5 @@
 using System;
+using Alkkagi.Core;
 using UnityEngine;
 
 namespace Alkkagi.Gameplay.Settings
@@ -12,6 +13,7 @@ namespace Alkkagi.Gameplay.Settings
         private const string SfxVolumeKey = "settings.sfxVolume";
         private const string ScreenShakeKey = "settings.screenShake";
         private const string HitStopKey = "settings.hitStop";
+        private const string NicknameKey = "settings.nickname";
 
         private const float DefaultSfxVolume = 1f;
         private const bool DefaultScreenShake = true;
@@ -21,6 +23,7 @@ namespace Alkkagi.Gameplay.Settings
         private static float _sfxVolume;
         private static bool _screenShake;
         private static bool _hitStop;
+        private static string _nickname;
 
         public static event Action Changed;
 
@@ -42,12 +45,31 @@ namespace Alkkagi.Gameplay.Settings
             set { EnsureLoaded(); _hitStop = value; Save(); }
         }
 
+        /// <summary>Name shown to other players online. Empty until the player picks one.</summary>
+        public static string Nickname
+        {
+            get { EnsureLoaded(); return _nickname; }
+        }
+
+        public static bool HasNickname => !string.IsNullOrEmpty(Nickname);
+
+        /// <summary>Saves the name if it follows PlayerName rules; returns false and keeps the old one otherwise.</summary>
+        public static bool TrySetNickname(string raw)
+        {
+            EnsureLoaded();
+            if (!PlayerName.TryNormalize(raw, out string name)) return false;
+            _nickname = name;
+            Save();
+            return true;
+        }
+
         private static void EnsureLoaded()
         {
             if (_loaded) return;
             _sfxVolume = PlayerPrefs.GetFloat(SfxVolumeKey, DefaultSfxVolume);
             _screenShake = PlayerPrefs.GetInt(ScreenShakeKey, DefaultScreenShake ? 1 : 0) != 0;
             _hitStop = PlayerPrefs.GetInt(HitStopKey, DefaultHitStop ? 1 : 0) != 0;
+            _nickname = PlayerPrefs.GetString(NicknameKey, string.Empty);
             _loaded = true;
         }
 
@@ -56,6 +78,7 @@ namespace Alkkagi.Gameplay.Settings
             PlayerPrefs.SetFloat(SfxVolumeKey, _sfxVolume);
             PlayerPrefs.SetInt(ScreenShakeKey, _screenShake ? 1 : 0);
             PlayerPrefs.SetInt(HitStopKey, _hitStop ? 1 : 0);
+            PlayerPrefs.SetString(NicknameKey, _nickname);
             // WebGL only flushes PlayerPrefs to IndexedDB on Save.
             PlayerPrefs.Save();
             Changed?.Invoke();

@@ -9,6 +9,8 @@ namespace Alkkagi.Net
     {
         public const string JoinRoom = "JOIN_ROOM";
         public const string Ready = "READY";
+        public const string RoomSettings = "ROOM_SETTINGS";
+        public const string StartMatch = "START_MATCH";
         public const string Snapshot = "SNAPSHOT";
         public const string SnapshotRelay = "SNAPSHOT_RELAY";
         public const string PickAugment = "PICK_AUGMENT";
@@ -41,6 +43,9 @@ namespace Alkkagi.Net
         public const string NoCharges = "NO_CHARGES";
         public const string InvalidTarget = "INVALID_TARGET";
         public const string NoRerolls = "NO_REROLLS";
+        public const string NotHost = "NOT_HOST";
+        public const string NotReady = "NOT_READY";
+        public const string InvalidSettings = "INVALID_SETTINGS";
     }
 
     [Serializable]
@@ -89,6 +94,15 @@ namespace Alkkagi.Net
         public string augmentId;
     }
 
+    /// <summary>Waiting-room options (docs/GDD.md §2.2). 0 seconds = no limit.</summary>
+    [Serializable]
+    public sealed class RoomSettingsDto
+    {
+        public int turnSeconds;
+        public int pickSeconds;
+        public List<string> disabledAugments = new List<string>();
+    }
+
     [Serializable]
     public sealed class PlayerDto
     {
@@ -111,7 +125,28 @@ namespace Alkkagi.Net
     [Serializable]
     public sealed class ReadyMsg : NetMessage
     {
+        /// <summary>False takes the ready back (waiting room only).</summary>
+        public bool ready = true;
+
         public ReadyMsg() : base(MessageTypes.Ready) { }
+    }
+
+    /// <summary>Host only, waiting room only. Replaces all room settings at once.</summary>
+    [Serializable]
+    public sealed class RoomSettingsMsg : NetMessage
+    {
+        public int turnSeconds;
+        public int pickSeconds;
+        public List<string> disabledAugments = new List<string>();
+
+        public RoomSettingsMsg() : base(MessageTypes.RoomSettings) { }
+    }
+
+    /// <summary>Host only: start once every other player is ready.</summary>
+    [Serializable]
+    public sealed class StartMatchMsg : NetMessage
+    {
+        public StartMatchMsg() : base(MessageTypes.StartMatch) { }
     }
 
     /// <summary>Shooter's live stone positions while simulating, so other clients can watch.</summary>
@@ -233,6 +268,9 @@ namespace Alkkagi.Net
         public string hostId;
         /// <summary>The recipient's own player id. Filled per connection by the online transport; null on same device.</summary>
         public string selfId;
+        public RoomSettingsDto settings = new RoomSettingsDto();
+        /// <summary>True while the room is in the waiting room (before the first match and after each one online).</summary>
+        public bool inLobby;
 
         public RoomStateMsg() : base(MessageTypes.RoomState) { }
     }
@@ -253,6 +291,8 @@ namespace Alkkagi.Net
     {
         public string playerId;
         public int turn;
+        /// <summary>Milliseconds to shoot before the turn passes, or 0 for no limit.</summary>
+        public int deadlineMs;
 
         public TurnStartMsg() : base(MessageTypes.TurnStart) { }
     }

@@ -187,5 +187,27 @@ namespace Alkkagi.Tests.EditMode
             Assert.Throws<ArgumentOutOfRangeException>(() => new MatchSettings(5, 0, 1f, 1f, 0.3f));
             Assert.Throws<ArgumentOutOfRangeException>(() => new MatchSettings(5, 3, 1f, 1f, 0f));
         }
+
+        [Test]
+        public void SkipTurn_PassesTurn_WithoutMovingStones()
+        {
+            var state = Started();
+            var before = state.Stones.ToList();
+
+            Assert.AreEqual(CommandResult.Ok, state.SkipTurn());
+            Assert.AreEqual(1, state.CurrentPlayer);
+            Assert.AreEqual(2, state.Turn);
+            Assert.AreEqual(MatchPhase.Aim, state.Phase);
+            CollectionAssert.AreEqual(before.Select(s => s.Id), state.Stones.Select(s => s.Id));
+        }
+
+        [Test]
+        public void SkipTurn_IsRefused_WhileAShotIsRolling()
+        {
+            var state = Started();
+            state.Shoot(0, 0);
+            Assert.AreEqual(CommandResult.WrongPhase, state.SkipTurn());
+            Assert.AreEqual(0, state.CurrentPlayer);
+        }
     }
 }

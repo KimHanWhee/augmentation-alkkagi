@@ -29,7 +29,12 @@ namespace Alkkagi.Net
         IReadOnlyList<string> LocalPlayerIds { get; }
 
         Task JoinRoom(string roomCode, string nickname);
-        void SendReady();
+        /// <summary>Waiting room: ready or (false) not ready. Between rounds and after the match: continue / rematch.</summary>
+        void SendReady(bool ready = true);
+        /// <summary>Host only, waiting room only.</summary>
+        void SendRoomSettings(RoomSettingsMsg msg);
+        /// <summary>Host only, once every other player is ready.</summary>
+        void SendStartMatch();
         /// <summary>
         /// Same device: counts as the pick of the first player, in seat order, who has not picked yet.
         /// Online: this client's player.

@@ -1,5 +1,6 @@
 using Alkkagi.Core.Bot;
 using System;
+using Alkkagi.Core;
 using Alkkagi.Gameplay;
 using Alkkagi.Gameplay.Online;
 using Alkkagi.Gameplay.Settings;
@@ -19,6 +20,7 @@ namespace Alkkagi.UI
         [SerializeField] private GameObject _multiPanel;
         [SerializeField] private GameObject _settingsPanel;
         [SerializeField] private GameObject _onlinePanel;
+        [SerializeField] private GameObject _nicknamePanel;
 
         [Header("Main")]
         [SerializeField] private Button _singleButton;
@@ -41,7 +43,13 @@ namespace Alkkagi.UI
         [SerializeField] private Button _joinButton;
         [SerializeField] private TMP_Text _onlineStatus;
 
+        [Header("Nickname")]
+        [SerializeField] private TMP_InputField _nicknameInput;
+        [SerializeField] private Button _nicknameConfirmButton;
+        [SerializeField] private TMP_Text _nicknameStatus;
+
         [Header("Settings")]
+        [SerializeField] private TMP_InputField _settingsNicknameInput;
         [SerializeField] private Slider _sfxVolumeSlider;
         [SerializeField] private Toggle _screenShakeToggle;
         [SerializeField] private Toggle _hitStopToggle;
@@ -52,7 +60,10 @@ namespace Alkkagi.UI
         private void Awake()
         {
             _singleButton.onClick.AddListener(() => Show(_singlePanel));
-            _multiButton.onClick.AddListener(() => Show(_multiPanel));
+            _multiButton.onClick.AddListener(OpenMultiplayer);
+            _nicknameConfirmButton.onClick.AddListener(ConfirmNickname);
+            _nicknameInput.onSubmit.AddListener(_ => ConfirmNickname());
+            _settingsNicknameInput.onEndEdit.AddListener(SaveSettingsNickname);
             _settingsButton.onClick.AddListener(OpenSettings);
             _quitButton.onClick.AddListener(Quit);
             // A browser page cannot close itself, so quitting only makes sense on desktop builds.
@@ -84,6 +95,7 @@ namespace Alkkagi.UI
             _sfxVolumeSlider.SetValueWithoutNotify(GameSettings.SfxVolume);
             _screenShakeToggle.SetIsOnWithoutNotify(GameSettings.ScreenShake);
             _hitStopToggle.SetIsOnWithoutNotify(GameSettings.HitStop);
+            _settingsNicknameInput.SetTextWithoutNotify(GameSettings.Nickname);
             Show(_settingsPanel);
         }
 
@@ -94,6 +106,36 @@ namespace Alkkagi.UI
             _multiPanel.SetActive(panel == _multiPanel);
             _settingsPanel.SetActive(panel == _settingsPanel);
             _onlinePanel.SetActive(panel == _onlinePanel);
+            _nicknamePanel.SetActive(panel == _nicknamePanel);
+        }
+
+        // docs/GDD.md §2.2: multiplayer asks for a name once, then uses it everywhere.
+        private void OpenMultiplayer()
+        {
+            if (GameSettings.HasNickname)
+            {
+                Show(_multiPanel);
+                return;
+            }
+            _nicknameInput.SetTextWithoutNotify(string.Empty);
+            _nicknameStatus.text = string.Empty;
+            Show(_nicknamePanel);
+        }
+
+        private void ConfirmNickname()
+        {
+            if (!GameSettings.TrySetNickname(_nicknameInput.text))
+            {
+                _nicknameStatus.text = $"1~{PlayerName.MaxLength}자로 입력해 주세요.";
+                return;
+            }
+            Show(_multiPanel);
+        }
+
+        private void SaveSettingsNickname(string text)
+        {
+            // An invalid edit just snaps back to the saved name.
+            if (!GameSettings.TrySetNickname(text)) _settingsNicknameInput.SetTextWithoutNotify(GameSettings.Nickname);
         }
 
         private void OpenOnline()
