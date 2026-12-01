@@ -14,3 +14,58 @@ MonoBehaviour:
   m_EditorClassIdentifier: Alkkagi.Gameplay::Alkkagi.Gameplay.Config.GameConfig
   _boardHalfSize: 4
   _stonesPerPlayer: 5
+  _roundsToWin: 3
+  _augmentOptions: 3
+  _comebackOptions: 4
+  _comebackRerolls: 1
+  _maxActiveAugments: 2
+  _spawnRowOffset: 2.4
+  _spawnSpacing: 1.2
+  _playerColors:
+  - {r: 0.95, g: 0.95, b: 0.92, a: 1}
+  - {r: 0.15, g: 0.15, b: 0.18, a: 1}
+  _cameraPadding: 1
+  _snapshotRate: 20
+  _remoteSmoothing: 15
+  _maxExtrapolation: 0.1
+  _turnSecondOptions: 000000000f0000001e0000003c000000
+  _defaultTurnSeconds: 30
+  _pickSecondOptions: 000000000a0000000f0000001e000000
+  _defaultPickSeconds: 15
+  _turnWarningSeconds: 5
+  _minEnabledAugments: 5
+  _feel:
+    _impactMinImpulse: 0.3
+    _impactMaxImpulse: 6
+    _shakeEnabled: 1
+    _shakeMaxAmplitude: 0.15
+    _shakeDuration: 0.15
+    _hitStopEnabled: 1
+    _hitStopMinIntensity: 0.5
+    _hitStopMaxDuration: 0.06
+    _soundEnabled: 1
+    _soundMinVolume: 0.15
+    _soundMaxVolume: 1
+    _soundPitchSoft: 1.15
+    _soundPitchHard: 0.9
+    _soundPitchJitter: 0.04
+  _bots:
+    _easy:
+      _aimErrorDegrees: 15
+      _powerError: 0.25
+      _targetSkill: 0.2
+      _basePower: 0.6
+      _powerPerUnit: 0.06
+    _normal:
+      _aimErrorDegrees: 6
+      _powerError: 0.12
+      _targetSkill: 0.6
+      _basePower: 0.6
+      _powerPerUnit: 0.06
+    _hard:
+      _aimErrorDegrees: 1.5
+      _powerError: 0.04
+      _targetSkill: 0.95
+      _basePower: 0.6
+      _powerPerUnit: 0.06
+    _thinkSeconds: 0.8
