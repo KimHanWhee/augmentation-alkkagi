@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Alkkagi.Core;
 using Alkkagi.Core.Augments;
 using Alkkagi.Gameplay.Augments;
+using Alkkagi.Gameplay.Config;
 using Alkkagi.Net;
 using UnityEngine;
 
@@ -18,6 +19,8 @@ namespace Alkkagi.Gameplay
         WaitingForResult,
         RoundOver,
         MatchOver,
+        /// <summary>The other side of an online match is gone; nothing more will happen.</summary>
+        ConnectionLost,
     }
 
     /// <summary>
@@ -28,6 +31,7 @@ namespace Alkkagi.Gameplay
     {
         [SerializeField] private Board _board;
         [SerializeField] private ShootController _shooter;
+        [SerializeField] private GameConfig _gameConfig;
 
         private readonly List<string> _playerIds = new List<string>();
         private readonly List<StoneData> _liveBuffer = new List<StoneData>();
@@ -39,6 +43,9 @@ namespace Alkkagi.Gameplay
         private IGameNetwork _net;
         private AugmentRuntime _augments;
         private int _lastSeq;
+        private int _snapshotTick;
+        private int _lastRemoteTick;
+        private float _snapshotTimer;
 
         public event Action StateChanged;
         /// <summary>Human-readable notice, e.g. an augment use the authority refused.</summary>
@@ -55,6 +62,8 @@ namespace Alkkagi.Gameplay
         public AugmentRuntime Augments => _augments;
         /// <summary>Active augment waiting for the player to click a target stone, or null.</summary>
         public ActiveAugment Targeting { get; private set; }
+        /// <summary>Why the match stopped, when View is ConnectionLost.</summary>
+        public string ConnectionLostReason { get; private set; }
 
         public bool IsLocalTurn => CurrentPlayer >= 0 && _net != null && Contains(_net.LocalPlayerIds, _playerIds[CurrentPlayer]);
         public bool IsBotTurn => CurrentPlayer >= 0 && IsBot(CurrentPlayer);
@@ -121,6 +130,8 @@ namespace Alkkagi.Gameplay
             _net.OnRoundEnd += HandleRoundEnd;
             _net.OnMatchEnd += HandleMatchEnd;
             _net.OnError += HandleError;
+            _net.OnSnapshot += HandleSnapshot;
+            _net.OnConnectionLost += HandleConnectionLost;
         }
 
         /// <summary>Lobby: start. Round over: next round. Match over: rematch.</summary>
@@ -193,6 +204,26 @@ namespace Alkkagi.Gameplay
             _net.OnRoundEnd -= HandleRoundEnd;
             _net.OnMatchEnd -= HandleMatchEnd;
             _net.OnError -= HandleError;
+            _net.OnSnapshot -= HandleSnapshot;
+            _net.OnConnectionLost -= HandleConnectionLost;
+        }
+
+        private void Update()
+        {
+            if (View != MatchView.Simulating || !IsLocalTurn) return;
+            // The shooter streams its simulation so the other side can watch it (NETWORK.md SNAPSHOT).
+            _snapshotTimer += Time.deltaTime;
+            if (_snapshotTimer < _gameConfig.SnapshotInterval) return;
+            _snapshotTimer = 0f;
+            SendSnapshot();
+        }
+
+        private void SendSnapshot()
+        {
+            _board.CollectTurnState(_liveBuffer, _outBuffer);
+            var msg = new SnapshotMsg { tick = ++_snapshotTick };
+            foreach (var s in _liveBuffer) msg.stones.Add(ToDto(s));
+            _net.SendSnapshot(msg);
         }
 
         private bool CanSelect(Stone stone) =>
@@ -258,7 +289,7 @@ namespace Alkkagi.Gameplay
         private bool Accept(AuthorityMessage msg)
         {
             // NETWORK.md: drop anything whose seq goes backwards.
-            if (msg.seq <= _lastSeq) return false;
+            if (View == MatchView.ConnectionLost || msg.seq <= _lastSeq) return false;
             _lastSeq = msg.seq;
             return true;
         }
@@ -312,8 +343,30 @@ namespace Alkkagi.Gameplay
             if (!Accept(msg)) return;
             CurrentPlayer = _playerIds.IndexOf(msg.playerId);
             Targeting = null;
+            _snapshotTick = 0;
+            _lastRemoteTick = 0;
+            _snapshotTimer = 0f;
+            _board.SetRemoteControlled(!IsLocalTurn);
             _augments?.EndTurn();
             SetView(MatchView.Aiming);
+        }
+
+        private void HandleSnapshot(SnapshotRelayMsg msg)
+        {
+            if (!Accept(msg) || IsLocalTurn || msg.tick <= _lastRemoteTick) return;
+            _lastRemoteTick = msg.tick;
+            var stones = new List<StoneData>(msg.stones.Count);
+            foreach (var dto in msg.stones) stones.Add(FromDto(dto));
+            _board.ApplySnapshot(stones);
+            // The first snapshot is how a watcher learns the opponent has shot.
+            if (View == MatchView.Aiming) SetView(MatchView.Simulating);
+        }
+
+        private void HandleConnectionLost(string reason)
+        {
+            ConnectionLostReason = reason;
+            Targeting = null;
+            SetView(MatchView.ConnectionLost);
         }
 
         private void HandleAugmentUsed(AugmentUsedMsg msg)

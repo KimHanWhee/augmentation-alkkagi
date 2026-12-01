@@ -141,6 +141,15 @@ namespace Alkkagi.Core
             return CommandResult.Ok;
         }
 
+        /// <summary>Pick a random option for a player who ran out of time.</summary>
+        public CommandResult AutoPick(int player)
+        {
+            if (Phase != MatchPhase.AugmentSelect) return CommandResult.WrongPhase;
+            var offer = _offers[player];
+            if (offer.IsDone) return CommandResult.WrongPhase;
+            return PickAugment(player, offer.Options[_augments.Random.Next(offer.Options.Count)]);
+        }
+
         public CommandResult RerollAugment(int player)
         {
             if (Phase != MatchPhase.AugmentSelect) return CommandResult.WrongPhase;

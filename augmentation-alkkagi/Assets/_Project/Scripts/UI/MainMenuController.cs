@@ -1,6 +1,9 @@
 using Alkkagi.Core.Bot;
+using System;
 using Alkkagi.Gameplay;
+using Alkkagi.Gameplay.Online;
 using Alkkagi.Gameplay.Settings;
+using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -15,6 +18,7 @@ namespace Alkkagi.UI
         [SerializeField] private GameObject _singlePanel;
         [SerializeField] private GameObject _multiPanel;
         [SerializeField] private GameObject _settingsPanel;
+        [SerializeField] private GameObject _onlinePanel;
 
         [Header("Main")]
         [SerializeField] private Button _singleButton;
@@ -29,8 +33,13 @@ namespace Alkkagi.UI
 
         [Header("Multi")]
         [SerializeField] private Button _sameDeviceButton;
-        [Tooltip("Disabled until online play lands in M4.")]
         [SerializeField] private Button _onlineButton;
+
+        [Header("Online")]
+        [SerializeField] private Button _hostButton;
+        [SerializeField] private TMP_InputField _roomCodeInput;
+        [SerializeField] private Button _joinButton;
+        [SerializeField] private TMP_Text _onlineStatus;
 
         [Header("Settings")]
         [SerializeField] private Slider _sfxVolumeSlider;
@@ -54,7 +63,11 @@ namespace Alkkagi.UI
             _hardButton.onClick.AddListener(() => StartBotMatch(BotDifficulty.Hard));
 
             _sameDeviceButton.onClick.AddListener(StartSameDeviceMatch);
-            _onlineButton.interactable = false;
+            // No registered service (e.g. a build without Bootstrap) means no online play.
+            _onlineButton.interactable = OnlineServices.Sessions != null;
+            _onlineButton.onClick.AddListener(OpenOnline);
+            _hostButton.onClick.AddListener(HostOnline);
+            _joinButton.onClick.AddListener(JoinOnline);
 
             _sfxVolumeSlider.onValueChanged.AddListener(v => GameSettings.SfxVolume = v);
             _screenShakeToggle.onValueChanged.AddListener(v => GameSettings.ScreenShake = v);
@@ -80,6 +93,69 @@ namespace Alkkagi.UI
             _singlePanel.SetActive(panel == _singlePanel);
             _multiPanel.SetActive(panel == _multiPanel);
             _settingsPanel.SetActive(panel == _settingsPanel);
+            _onlinePanel.SetActive(panel == _onlinePanel);
+        }
+
+        private void OpenOnline()
+        {
+            _onlineStatus.text = string.Empty;
+            SetOnlineBusy(false);
+            Show(_onlinePanel);
+        }
+
+        private async void HostOnline()
+        {
+            SetOnlineBusy(true);
+            _onlineStatus.text = "방을 만드는 중…";
+            try
+            {
+                await OnlineServices.Sessions.HostAsync();
+                StartOnlineMatch();
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[MainMenu] Host failed: {e}");
+                _onlineStatus.text = "방을 만들지 못했어요. 인터넷 연결을 확인해 주세요.";
+                SetOnlineBusy(false);
+            }
+        }
+
+        private async void JoinOnline()
+        {
+            string code = _roomCodeInput.text.Trim();
+            if (code.Length == 0)
+            {
+                _onlineStatus.text = "방 코드를 입력해 주세요.";
+                return;
+            }
+
+            SetOnlineBusy(true);
+            _onlineStatus.text = "참가하는 중…";
+            try
+            {
+                await OnlineServices.Sessions.JoinAsync(code);
+                StartOnlineMatch();
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[MainMenu] Join failed: {e}");
+                _onlineStatus.text = "참가하지 못했어요. 방 코드를 확인해 주세요.";
+                SetOnlineBusy(false);
+            }
+        }
+
+        private void SetOnlineBusy(bool busy)
+        {
+            _hostButton.interactable = !busy;
+            _joinButton.interactable = !busy;
+            _roomCodeInput.interactable = !busy;
+            foreach (var back in _backButtons) back.interactable = !busy;
+        }
+
+        private static void StartOnlineMatch()
+        {
+            MatchLaunch.Online();
+            SceneManager.LoadScene(SceneNames.Match);
         }
 
         private static void StartBotMatch(BotDifficulty difficulty)

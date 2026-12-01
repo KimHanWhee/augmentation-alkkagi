@@ -7,7 +7,10 @@ namespace Alkkagi.Net
 {
     public static class MessageTypes
     {
+        public const string JoinRoom = "JOIN_ROOM";
         public const string Ready = "READY";
+        public const string Snapshot = "SNAPSHOT";
+        public const string SnapshotRelay = "SNAPSHOT_RELAY";
         public const string PickAugment = "PICK_AUGMENT";
         public const string RerollAugment = "REROLL_AUGMENT";
         public const string Shoot = "SHOOT";
@@ -97,6 +100,31 @@ namespace Alkkagi.Net
     // ---- Client -> authority ----
 
     [Serializable]
+    public sealed class JoinRoomMsg : NetMessage
+    {
+        public string roomCode;
+        public string nickname;
+
+        public JoinRoomMsg() : base(MessageTypes.JoinRoom) { }
+    }
+
+    [Serializable]
+    public sealed class ReadyMsg : NetMessage
+    {
+        public ReadyMsg() : base(MessageTypes.Ready) { }
+    }
+
+    /// <summary>Shooter's live stone positions while simulating, so other clients can watch.</summary>
+    [Serializable]
+    public sealed class SnapshotMsg : NetMessage
+    {
+        public int tick;
+        public List<StoneDto> stones = new List<StoneDto>();
+
+        public SnapshotMsg() : base(MessageTypes.Snapshot) { }
+    }
+
+    [Serializable]
     public sealed class ShootMsg : NetMessage
     {
         public int stoneId;
@@ -143,6 +171,16 @@ namespace Alkkagi.Net
     }
 
     // ---- Authority -> client ----
+
+    /// <summary>The shooter's snapshot forwarded to everyone else.</summary>
+    [Serializable]
+    public sealed class SnapshotRelayMsg : AuthorityMessage
+    {
+        public int tick;
+        public List<StoneDto> stones = new List<StoneDto>();
+
+        public SnapshotRelayMsg() : base(MessageTypes.SnapshotRelay) { }
+    }
 
     /// <summary>Sent only to the player it belongs to.</summary>
     [Serializable]
@@ -193,6 +231,8 @@ namespace Alkkagi.Net
     {
         public List<PlayerDto> players = new List<PlayerDto>();
         public string hostId;
+        /// <summary>The recipient's own player id. Filled per connection by the online transport; null on same device.</summary>
+        public string selfId;
 
         public RoomStateMsg() : base(MessageTypes.RoomState) { }
     }

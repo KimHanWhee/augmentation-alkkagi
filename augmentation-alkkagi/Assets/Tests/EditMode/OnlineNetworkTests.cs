@@ -1,0 +1,225 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Alkkagi.Core;
+using Alkkagi.Net;
+using Alkkagi.Net.Online;
+using NUnit.Framework;
+
+namespace Alkkagi.Tests.EditMode
+{
+    /// <summary>Host and guest wired through an in-memory transport pair, no sockets.</summary>
+    public class OnlineNetworkTests
+    {
+        private static readonly MatchSettings Settings = new MatchSettings(2, 2, 2.5f, 1.2f, 0.3f);
+
+        /// <summary>Two ends of a fake reliable link. Messages are delivered on Poll, like the real transport.</summary>
+        private sealed class LoopbackTransport : IMessageTransport
+        {
+            private readonly Queue<Action> _pending = new Queue<Action>();
+            private readonly int _myConnectionToPeer;
+            public LoopbackTransport Peer;
+
+            public event Action<int> Connected;
+            public event Action<int> Disconnected;
+            public event Action<int, string> Received;
+
+            public List<string> Sent { get; } = new List<string>();
+
+            public LoopbackTransport(int connectionToPeer) => _myConnectionToPeer = connectionToPeer;
+
+            public void Send(int connectionId, string payload)
+            {
+                Sent.Add(payload);
+                Peer._pending.Enqueue(() => Peer.Received?.Invoke(Peer._myConnectionToPeer, payload));
+            }
+
+            public void Poll()
+            {
+                while (_pending.Count > 0) _pending.Dequeue()();
+            }
+
+            public void Connect()
+            {
+                _pending.Enqueue(() => Connected?.Invoke(_myConnectionToPeer));
+                Peer._pending.Enqueue(() => Peer.Connected?.Invoke(Peer._myConnectionToPeer));
+            }
+
+            public void Drop() => Peer._pending.Enqueue(() => Peer.Disconnected?.Invoke(Peer._myConnectionToPeer));
+
+            public void Dispose() { }
+        }
+
+        private LoopbackTransport _hostLink;
+        private LoopbackTransport _guestLink;
+        private OnlineHostNetwork _host;
+        private OnlineClientNetwork _guest;
+
+        [SetUp]
+        public void SetUp()
+        {
+            // Host sees the guest as connection 7; the guest sees the host as connection 0.
+            _hostLink = new LoopbackTransport(7);
+            _guestLink = new LoopbackTransport(0);
+            _hostLink.Peer = _guestLink;
+            _guestLink.Peer = _hostLink;
+            _host = new OnlineHostNetwork(Settings, null, _hostLink, 0f);
+            _guest = new OnlineClientNetwork(_guestLink);
+        }
+
+        private void Flush(int rounds = 4)
+        {
+            for (int i = 0; i < rounds; i++)
+            {
+                _host.Update(0f);
+                _guest.Update();
+            }
+        }
+
+        private void JoinBoth()
+        {
+            _host.JoinRoom("ABCD", "host");
+            var joined = _guest.JoinRoom("ABCD", "guest");
+            _hostLink.Connect();
+            Flush();
+            Assert.IsTrue(joined.IsCompleted, "guest join should complete once seated");
+        }
+
+        [Test]
+        public void Guest_LearnsItsSeat_FromSelfId()
+        {
+            var hostRooms = new List<RoomStateMsg>();
+            var guestRooms = new List<RoomStateMsg>();
+            _host.OnRoomState += hostRooms.Add;
+            _guest.OnRoomState += guestRooms.Add;
+            JoinBoth();
+
+            CollectionAssert.AreEqual(new[] { "p1" }, _host.LocalPlayerIds);
+            CollectionAssert.AreEqual(new[] { "p2" }, _guest.LocalPlayerIds);
+            Assert.AreEqual("p1", hostRooms.Last().selfId);
+            Assert.AreEqual("p2", guestRooms.Last().selfId);
+            CollectionAssert.AreEqual(new[] { "host", "guest" }, guestRooms.Last().players.Select(p => p.nickname));
+        }
+
+        [Test]
+        public void MatchStarts_OnlyWhenBothSidesReady()
+        {
+            var starts = new List<string>();
+            _host.OnRoundStart += _ => starts.Add("host");
+            _guest.OnRoundStart += _ => starts.Add("guest");
+            JoinBoth();
+
+            _host.SendReady();
+            Flush();
+            CollectionAssert.IsEmpty(starts);
+
+            _guest.SendReady();
+            Flush();
+            CollectionAssert.AreEquivalent(new[] { "host", "guest" }, starts);
+        }
+
+        [Test]
+        public void GuestTurn_IsValidatedByHostAuthority()
+        {
+            var guestErrors = new List<string>();
+            var hostTurns = new List<string>();
+            _guest.OnError += m => guestErrors.Add(m.code);
+            _host.OnTurnStart += m => hostTurns.Add(m.playerId);
+            JoinBoth();
+            _host.SendReady();
+            _guest.SendReady();
+            Flush();
+
+            _guest.SendShoot(new ShootMsg { stoneId = 2 }); // p1 opens, so this is out of turn
+            Flush();
+            CollectionAssert.AreEqual(new[] { ErrorCodes.NotYourTurn }, guestErrors);
+
+            _host.SendShoot(new ShootMsg { stoneId = 0 });
+            _host.SendTurnCommit(new TurnCommitMsg());
+            _guest.SendShoot(new ShootMsg { stoneId = 2 });
+            _guest.SendTurnCommit(new TurnCommitMsg());
+            Flush();
+            CollectionAssert.AreEqual(new[] { "p1", "p2", "p1" }, hostTurns);
+            Assert.AreEqual(1, guestErrors.Count);
+        }
+
+        [Test]
+        public void Snapshots_FromShooter_ReachTheOtherSideOnly()
+        {
+            var hostSnaps = new List<int>();
+            var guestSnaps = new List<int>();
+            _host.OnSnapshot += m => hostSnaps.Add(m.tick);
+            _guest.OnSnapshot += m => guestSnaps.Add(m.tick);
+            JoinBoth();
+            _host.SendReady();
+            _guest.SendReady();
+            Flush();
+
+            _host.SendSnapshot(new SnapshotMsg { tick = 1 }); // Aim phase: ignored
+            _host.SendShoot(new ShootMsg { stoneId = 0 });
+            _host.SendSnapshot(new SnapshotMsg { tick = 2 });
+            _guest.SendSnapshot(new SnapshotMsg { tick = 3 }); // not the shooter: ignored
+            Flush();
+
+            CollectionAssert.AreEqual(new[] { 2 }, guestSnaps);
+            CollectionAssert.IsEmpty(hostSnaps);
+        }
+
+        [Test]
+        public void PickTimeout_AutoPicksForTheSlowPlayer()
+        {
+            _host = new OnlineHostNetwork(Settings, TestAugments.Setup(3), _hostLink, 15f);
+            var offers = new Dictionary<string, AugmentOfferMsg>();
+            var picks = new List<string>();
+            _guest.OnAugmentOffer += m => offers[m.playerId] = m;
+            _guest.OnAugmentPicked += m => picks.Add(m.playerId);
+            int starts = 0;
+            _guest.OnRoundStart += _ => starts++;
+            JoinBoth();
+            _host.SendReady();
+            _guest.SendReady();
+            Flush();
+            Assert.AreEqual(15000, offers["p2"].deadlineMs);
+
+            _host.SendPickAugment("not-offered"); // rejected, so the host is still choosing
+            _host.Update(14f);
+            Flush();
+            CollectionAssert.IsEmpty(picks);
+
+            _host.Update(1.5f);
+            Flush();
+            CollectionAssert.AreEquivalent(new[] { "p1", "p2" }, picks);
+            Assert.AreEqual(1, starts);
+        }
+
+        [Test]
+        public void GuestDisconnect_IsReportedToHost_AndHostLossToGuest()
+        {
+            var hostLost = new List<string>();
+            var guestLost = new List<string>();
+            _host.OnConnectionLost += hostLost.Add;
+            _guest.OnConnectionLost += guestLost.Add;
+            JoinBoth();
+
+            _guestLink.Drop();
+            Flush();
+            Assert.AreEqual(1, hostLost.Count);
+
+            _hostLink.Drop();
+            Flush();
+            Assert.AreEqual(1, guestLost.Count);
+        }
+
+        [Test]
+        public void GarbageFromGuest_IsIgnored()
+        {
+            JoinBoth();
+            Assert.DoesNotThrow(() =>
+            {
+                _guestLink.Send(0, "{not json");
+                _guestLink.Send(0, "{\"type\":\"HACK\"}");
+                Flush();
+            });
+        }
+    }
+}

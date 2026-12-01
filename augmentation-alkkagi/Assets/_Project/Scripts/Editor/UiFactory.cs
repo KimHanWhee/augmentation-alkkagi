@@ -113,6 +113,29 @@ namespace Alkkagi.Editor
             return slider;
         }
 
+        /// <summary>Single-line TMP text box with a placeholder.</summary>
+        public static TMP_InputField CreateInputField(Transform parent, string name, string placeholder, Vector2 size, float fontSize)
+        {
+            var go = TMP_DefaultControls.CreateInputField(new TMP_DefaultControls.Resources
+            {
+                inputField = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/InputFieldBackground.psd"),
+            });
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            ((RectTransform)go.transform).sizeDelta = size;
+
+            var input = go.GetComponent<TMP_InputField>();
+            input.lineType = TMP_InputField.LineType.SingleLine;
+            input.pointSize = fontSize;
+            input.textComponent.alignment = TextAlignmentOptions.Center;
+            input.textComponent.color = ButtonTextColor;
+            var hint = (TMP_Text)input.placeholder;
+            hint.text = placeholder;
+            hint.fontSize = fontSize;
+            hint.alignment = TextAlignmentOptions.Center;
+            return input;
+        }
+
         /// <summary>Checkbox on the left, TMP label on the right.</summary>
         public static Toggle CreateToggle(Transform parent, string name, string label, Vector2 size, float fontSize)
         {

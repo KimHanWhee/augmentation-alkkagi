@@ -1,0 +1,189 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Alkkagi.Core;
+using Alkkagi.Core.Augments;
+using Alkkagi.Net.Authority;
+using Alkkagi.Net.Codec;
+
+namespace Alkkagi.Net.Online
+{
+    /// <summary>
+    /// The hosting player's side of an online match: runs MatchAuthority in-process for everyone,
+    /// plays seat p1 locally, and talks JSON to the guest over the transport.
+    /// </summary>
+    public sealed class OnlineHostNetwork : IGameNetwork
+    {
+        public const string HostPlayerId = "p1";
+        public const string GuestPlayerId = "p2";
+
+        private readonly MatchAuthority _authority;
+        private readonly IMessageTransport _transport;
+        private readonly Dictionary<int, string> _playerByConnection = new Dictionary<int, string>();
+        private readonly Queue<AuthorityMessage> _inbox = new Queue<AuthorityMessage>();
+        private readonly string[] _localIds = { HostPlayerId };
+        private string _lostReason;
+        private bool _pumping;
+
+        public event Action<RoomStateMsg> OnRoomState;
+        public event Action<AugmentOfferMsg> OnAugmentOffer;
+        public event Action<AugmentPickedMsg> OnAugmentPicked;
+        public event Action<RoundStartMsg> OnRoundStart;
+        public event Action<TurnStartMsg> OnTurnStart;
+        public event Action<SnapshotRelayMsg> OnSnapshot;
+        public event Action<AugmentUsedMsg> OnAugmentUsed;
+        public event Action<AugmentRejectedMsg> OnAugmentRejected;
+        public event Action<TurnResultMsg> OnTurnResult;
+        public event Action<RoundEndMsg> OnRoundEnd;
+        public event Action<MatchEndMsg> OnMatchEnd;
+        public event Action<ErrorMsg> OnError;
+        public event Action<string> OnConnectionLost;
+
+        public IReadOnlyList<string> LocalPlayerIds => _localIds;
+
+        public OnlineHostNetwork(MatchSettings settings, AugmentSetup augments, IMessageTransport transport, float pickTimeoutSeconds)
+        {
+            _authority = new MatchAuthority(settings, augments) { PickTimeoutSeconds = pickTimeoutSeconds };
+            _authority.MessageSent += Route;
+            _transport = transport;
+            _transport.Received += HandleRemote;
+            _transport.Disconnected += HandleDisconnected;
+        }
+
+        public Task JoinRoom(string roomCode, string nickname)
+        {
+            _authority.Join(HostPlayerId, nickname);
+            Pump();
+            return Task.CompletedTask;
+        }
+
+        /// <summary>Poll the transport and run authority timers. Call every frame.</summary>
+        public void Update(float deltaSeconds)
+        {
+            _transport.Poll();
+            _authority.Tick(deltaSeconds);
+            Pump();
+        }
+
+        public void SendReady() => Act(() => _authority.Ready(HostPlayerId));
+        public void SendPickAugment(string augmentId) => Act(() => _authority.PickAugment(HostPlayerId, new PickAugmentMsg { augmentId = augmentId }));
+        public void SendReroll() => Act(() => _authority.RerollAugment(HostPlayerId));
+        public void SendShoot(ShootMsg msg) => Act(() => _authority.Shoot(HostPlayerId, msg));
+        public void SendTurnCommit(TurnCommitMsg msg) => Act(() => _authority.TurnCommit(HostPlayerId, msg));
+        public void SendUseAugment(UseAugmentMsg msg) => Act(() => _authority.UseAugment(HostPlayerId, msg));
+        public void SendSnapshot(SnapshotMsg msg) => Act(() => _authority.RelaySnapshot(HostPlayerId, msg));
+
+        private void Act(Action action)
+        {
+            action();
+            Pump();
+        }
+
+        private void HandleRemote(int connection, string json)
+        {
+            NetMessage msg;
+            try
+            {
+                msg = MessageCodec.Decode(json);
+            }
+            catch (FormatException)
+            {
+                // A garbled message from a guest must never take the host down; drop it.
+                return;
+            }
+
+            if (msg is JoinRoomMsg join)
+            {
+                if (!_playerByConnection.TryGetValue(connection, out var id))
+                {
+                    // The session caps players at 2, but if a third gets through it gets ROOM_FULL via a placeholder id.
+                    id = _playerByConnection.ContainsValue(GuestPlayerId) ? $"c{connection}" : GuestPlayerId;
+                    _playerByConnection[connection] = id;
+                }
+                _authority.Join(id, join.nickname);
+                Pump();
+                return;
+            }
+
+            if (!_playerByConnection.TryGetValue(connection, out var player)) return;
+            switch (msg)
+            {
+                case ReadyMsg _: _authority.Ready(player); break;
+                case PickAugmentMsg m: _authority.PickAugment(player, m); break;
+                case RerollAugmentMsg _: _authority.RerollAugment(player); break;
+                case ShootMsg m: _authority.Shoot(player, m); break;
+                case TurnCommitMsg m: _authority.TurnCommit(player, m); break;
+                case UseAugmentMsg m: _authority.UseAugment(player, m); break;
+                case SnapshotMsg m: _authority.RelaySnapshot(player, m); break;
+            }
+            Pump();
+        }
+
+        private void HandleDisconnected(int connection)
+        {
+            if (!_playerByConnection.TryGetValue(connection, out var player) || player != GuestPlayerId) return;
+            _playerByConnection.Remove(connection);
+            // Reconnect is out of scope for M4 (docs/NETWORK.md 연결 끊김 is TBD); end the match for the host.
+            _lostReason = "상대의 연결이 끊겼습니다.";
+            Pump();
+        }
+
+        /// <summary>Authority output: remote copies go out now, the host's own copy is queued for in-order dispatch.</summary>
+        private void Route(string recipient, AuthorityMessage msg)
+        {
+            foreach (var pair in _playerByConnection)
+            {
+                if (recipient != null && recipient != pair.Value) continue;
+                // ROOM_STATE tells each receiver who they are (docs/NETWORK.md selfId).
+                if (msg is RoomStateMsg room) room.selfId = pair.Value;
+                _transport.Send(pair.Key, MessageCodec.Encode(msg));
+            }
+
+            if (recipient == null || recipient == HostPlayerId)
+            {
+                if (msg is RoomStateMsg room) room.selfId = HostPlayerId;
+                _inbox.Enqueue(msg);
+            }
+        }
+
+        // Deliver in order and never re-enter: a handler that sends while we dispatch just queues more work.
+        private void Pump()
+        {
+            if (_pumping) return;
+            _pumping = true;
+            try
+            {
+                while (_inbox.Count > 0) Dispatch(_inbox.Dequeue());
+                if (_lostReason != null)
+                {
+                    string reason = _lostReason;
+                    _lostReason = null;
+                    OnConnectionLost?.Invoke(reason);
+                }
+            }
+            finally
+            {
+                _pumping = false;
+            }
+        }
+
+        private void Dispatch(AuthorityMessage msg)
+        {
+            switch (msg)
+            {
+                case RoomStateMsg m: OnRoomState?.Invoke(m); break;
+                case AugmentOfferMsg m: OnAugmentOffer?.Invoke(m); break;
+                case AugmentPickedMsg m: OnAugmentPicked?.Invoke(m); break;
+                case RoundStartMsg m: OnRoundStart?.Invoke(m); break;
+                case TurnStartMsg m: OnTurnStart?.Invoke(m); break;
+                case SnapshotRelayMsg m: OnSnapshot?.Invoke(m); break;
+                case AugmentUsedMsg m: OnAugmentUsed?.Invoke(m); break;
+                case AugmentRejectedMsg m: OnAugmentRejected?.Invoke(m); break;
+                case TurnResultMsg m: OnTurnResult?.Invoke(m); break;
+                case RoundEndMsg m: OnRoundEnd?.Invoke(m); break;
+                case MatchEndMsg m: OnMatchEnd?.Invoke(m); break;
+                case ErrorMsg m: OnError?.Invoke(m); break;
+            }
+        }
+    }
+}

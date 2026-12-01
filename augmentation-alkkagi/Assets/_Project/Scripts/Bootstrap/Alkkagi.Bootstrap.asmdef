@@ -5,7 +5,9 @@
         "Alkkagi.Core",
         "Alkkagi.Gameplay",
         "Alkkagi.Net.Abstractions",
-        "Alkkagi.Net.Local"
+        "Alkkagi.Net.Local",
+        "Alkkagi.Net.Online",
+        "Alkkagi.Net.Ugs"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

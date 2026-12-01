@@ -9,6 +9,8 @@ namespace Alkkagi.Gameplay
         SameDevice,
         /// <summary>One person against a bot.</summary>
         VsBot,
+        /// <summary>Two devices over the network; the room was created or joined in the menu.</summary>
+        Online,
     }
 
     public static class SceneNames
@@ -27,6 +29,8 @@ namespace Alkkagi.Gameplay
         public static BotDifficulty Difficulty { get; private set; } = BotDifficulty.Normal;
 
         public static void SameDevice() => Mode = MatchMode.SameDevice;
+
+        public static void Online() => Mode = MatchMode.Online;
 
         public static void VsBot(BotDifficulty difficulty)
         {

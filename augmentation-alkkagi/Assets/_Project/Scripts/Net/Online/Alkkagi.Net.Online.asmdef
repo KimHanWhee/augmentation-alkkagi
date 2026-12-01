@@ -1,0 +1,19 @@
+{
+    "name": "Alkkagi.Net.Online",
+    "rootNamespace": "Alkkagi.Net.Online",
+    "references": [
+        "Alkkagi.Core",
+        "Alkkagi.Net.Abstractions",
+        "Alkkagi.Net.Authority",
+        "Alkkagi.Net.Codec"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

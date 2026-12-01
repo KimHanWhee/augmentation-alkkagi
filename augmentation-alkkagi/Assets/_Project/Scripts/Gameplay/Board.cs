@@ -27,12 +27,25 @@ namespace Alkkagi.Gameplay
         private SettleDetector _settle;
         // One material per distinct bounciness, so augments can change it per player.
         private readonly Dictionary<float, PhysicsMaterial2D> _materials = new Dictionary<float, PhysicsMaterial2D>();
+        // Remote mode: latest snapshot per stone id, chased every physics step.
+        private readonly Dictionary<int, RemoteTarget> _remoteTargets = new Dictionary<int, RemoteTarget>();
+        private readonly HashSet<int> _snapshotIds = new HashSet<int>();
+        private bool _remote;
+
+        private struct RemoteTarget
+        {
+            public Vector2 Position;
+            public Vector2 Velocity;
+            public float ReceivedAt;
+        }
 
         public IReadOnlyList<Stone> Stones => _stones;
         public SettleState SettleState => _settle?.State ?? SettleState.Idle;
         public bool IsSimulating => SettleState == SettleState.Moving;
         public float MaxSpeed { get; private set; }
         public float HalfSize => _gameConfig.BoardHalfSize;
+        /// <summary>Another client is simulating this shot; stones follow its snapshots.</summary>
+        public bool IsRemoteControlled => _remote;
 
         /// <summary>Per-player stone stats; null uses the config baseline (sandbox).</summary>
         public Func<int, StoneStats, StoneStats> StatsProvider { get; set; }
@@ -78,6 +91,7 @@ namespace Alkkagi.Gameplay
                 if (StatsProvider != null) stats = StatsProvider(data.Owner, stats);
                 stone.Init(data.Id, data.Owner, _gameConfig.GetPlayerColor(data.Owner), _physicsConfig, stats, MaterialFor(stats.Bounciness));
                 stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint);
+                stone.SetRemote(_remote);
                 _stones.Add(stone);
             }
         }
@@ -100,6 +114,7 @@ namespace Alkkagi.Gameplay
         /// <summary>Snaps every stone to the authority's confirmed state; stones it no longer lists are removed.</summary>
         public void ApplyConfirmedState(IReadOnlyCollection<StoneData> liveStones)
         {
+            _remoteTargets.Clear();
             var byId = new Dictionary<int, StoneData>(liveStones.Count);
             foreach (var data in liveStones) byId[data.Id] = data;
 
@@ -112,6 +127,46 @@ namespace Alkkagi.Gameplay
                     stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint);
                 }
                 else stone.Fall(_fallDuration);
+            }
+        }
+
+        /// <summary>
+        /// Remote mode is for watching another client's shot: no local physics, out or settle detection,
+        /// because the shooter is the physics authority (CLAUDE.md rule 9).
+        /// </summary>
+        public void SetRemoteControlled(bool remote)
+        {
+            _remote = remote;
+            _remoteTargets.Clear();
+            _settle = null;
+            foreach (var stone in _stones)
+            {
+                if (!stone.IsOut) stone.SetRemote(remote);
+            }
+        }
+
+        /// <summary>Latest positions from the shooter. Stones it no longer lists have gone out.</summary>
+        public void ApplySnapshot(IReadOnlyCollection<StoneData> liveStones)
+        {
+            if (!_remote) return;
+            _snapshotIds.Clear();
+            foreach (var data in liveStones)
+            {
+                _snapshotIds.Add(data.Id);
+                _remoteTargets[data.Id] = new RemoteTarget
+                {
+                    Position = data.Position.ToUnity(),
+                    Velocity = data.Velocity.ToUnity(),
+                    ReceivedAt = Time.time,
+                };
+            }
+
+            foreach (var stone in _stones)
+            {
+                if (stone.IsOut || _snapshotIds.Contains(stone.Id)) continue;
+                _remoteTargets.Remove(stone.Id);
+                stone.Fall(_fallDuration);
+                GameEvents.RaiseStoneOut(stone);
             }
         }
 
@@ -148,6 +203,12 @@ namespace Alkkagi.Gameplay
 
         private void FixedUpdate()
         {
+            if (_remote)
+            {
+                StepRemote();
+                return;
+            }
+
             float maxSpeed = 0f;
             foreach (var stone in _stones)
             {
@@ -177,6 +238,19 @@ namespace Alkkagi.Gameplay
                 }
             }
             GameEvents.RaiseSettled(state);
+        }
+
+        private void StepRemote()
+        {
+            // Frame-rate independent exponential approach toward a slightly extrapolated snapshot.
+            float blend = 1f - Mathf.Exp(-_gameConfig.RemoteSmoothing * Time.fixedDeltaTime);
+            foreach (var stone in _stones)
+            {
+                if (stone.IsOut || !_remoteTargets.TryGetValue(stone.Id, out var target)) continue;
+                float age = Mathf.Clamp(Time.time - target.ReceivedAt, 0f, _gameConfig.MaxExtrapolation);
+                Vector2 goal = target.Position + target.Velocity * age;
+                stone.MoveRemote(Vector2.Lerp(stone.Position, goal, blend));
+            }
         }
     }
 }

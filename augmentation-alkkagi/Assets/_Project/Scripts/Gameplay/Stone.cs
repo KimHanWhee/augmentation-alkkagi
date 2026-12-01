@@ -19,6 +19,8 @@ namespace Alkkagi.Gameplay
         public int Owner { get; private set; }
         public bool IsOut { get; private set; }
         public bool IsFrozen { get; private set; }
+        /// <summary>Driven by another client's snapshots instead of local physics (CLAUDE.md rule 9).</summary>
+        public bool IsRemote { get; private set; }
         public Vector2 Position => _body.position;
         public Vector2 Velocity => _body.linearVelocity;
         public float Speed => _body.linearVelocity.magnitude;
@@ -96,9 +98,24 @@ namespace Alkkagi.Gameplay
             if (IsFrozen == frozen || IsOut) return;
             IsFrozen = frozen;
             Stop();
-            _body.bodyType = frozen ? RigidbodyType2D.Kinematic : RigidbodyType2D.Dynamic;
+            UpdateBodyType();
             _renderer.color = frozen ? Color.Lerp(_baseColor, tint, 0.6f) : _baseColor;
         }
+
+        /// <summary>Remote stones are kinematic and only move where snapshots put them.</summary>
+        public void SetRemote(bool remote)
+        {
+            if (IsRemote == remote) return;
+            IsRemote = remote;
+            Stop();
+            UpdateBodyType();
+        }
+
+        /// <summary>Remote mode: step toward a snapshot position. Call from FixedUpdate so interpolation stays smooth.</summary>
+        public void MoveRemote(Vector2 position) => _body.MovePosition(position);
+
+        private void UpdateBodyType() =>
+            _body.bodyType = IsFrozen || IsRemote ? RigidbodyType2D.Kinematic : RigidbodyType2D.Dynamic;
 
         public void Fall(float duration)
         {

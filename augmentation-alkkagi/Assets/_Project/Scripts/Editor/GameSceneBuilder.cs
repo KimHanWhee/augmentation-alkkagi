@@ -167,6 +167,7 @@ namespace Alkkagi.Editor
             var matchSo = new SerializedObject(match);
             matchSo.FindProperty("_board").objectReferenceValue = board;
             matchSo.FindProperty("_shooter").objectReferenceValue = shooter;
+            matchSo.FindProperty("_gameConfig").objectReferenceValue = gameConfig;
             matchSo.ApplyModifiedPropertiesWithoutUndo();
 
             var bot = go.AddComponent<BotPlayer>();

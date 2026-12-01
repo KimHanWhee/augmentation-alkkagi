@@ -22,13 +22,16 @@ Assets/
     Scripts/
       Core/        # 순수 C#. UnityEngine 의존 금지. 룰·상태머신·증강 런타임 상태
       Gameplay/    # MonoBehaviour. Stone, Board, ShootController, MatchController, Feel/
+        Online/      # IOnlineSessions (메뉴·HUD가 아는 방 만들기/참가 인터페이스)
       Augments/    # Augment / ActiveAugment ScriptableObject 구현체
-      Net/         # 전부 UnityEngine 의존 금지
+      Net/         # UnityEngine 의존 금지 (Ugs만 예외)
         Abstractions/  # IGameNetwork, 메시지 DTO
         Authority/     # MatchAuthority (권한 주체 로직, 전송 계층 없음)
+        Codec/         # MessageCodec (JSON ↔ DTO)
         Local/         # LocalHotseatNetwork
+        Online/        # OnlineHostNetwork / OnlineClientNetwork, IMessageTransport (전송 계층 모름)
         WebSocket/     # WebSocketNetwork
-        Ugs/           # UgsNetwork
+        Ugs/           # UGS 세션 + Unity Transport. Unity 패키지 위에서만 동작하므로 UnityEngine 허용
       UI/
       Bootstrap/   # 네트워크 구현체를 고르는 유일한 곳 (규칙 5)
       Editor/      # 씬 빌더 등 에디터 전용 도구
@@ -70,4 +73,4 @@ Assets/
 - M4 전까지 네트워크 구현체(WebSocket/UGS) 코드는 작성하지 않는다. `IGameNetwork`와 `LocalHotseatNetwork`만.
 
 ## 현재 마일스톤
-M4 — 온라인 1v1 (docs/GDD.md §6, §8, docs/NETWORK.md 참고). M1(손맛), M2(룰), M2.5(메뉴·싱글), M3(증강) 완료.
+M4.5 — 닉네임·대기방 (docs/GDD.md §2.2, §8). M1(손맛), M2(룰), M2.5(메뉴·싱글), M3(증강), M4(온라인 1v1, UGS) 완료.

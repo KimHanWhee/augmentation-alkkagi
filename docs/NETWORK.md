@@ -9,6 +9,15 @@
 - 좌표: 보드 로컬 좌표 (보드 중심 = 0,0), 단위 Unity unit
 - ID: `playerId`(string), `stoneId`(int, 매치 내 고유), `augmentId`(string, GDD 증강 ID)
 - 권한 주체 → 클라 메시지는 `seq`(int, 단조 증가)를 가진다. 클라는 `seq`가 역행한 메시지를 버린다
+- 직렬화: `MessageCodec`(`Net/Codec`, Newtonsoft). null 필드는 생략한다. 알 수 없는 `type`이나 깨진 JSON은 버린다 (상대를 끊지 않음)
+
+## 전송 (UGS, M4)
+- 방장이 `MatchAuthority`를 자기 프로세스에서 돌리고 `p1` 자리를 쓴다. 참가자는 `p2`
+- Multiplayer Services 세션(최대 2명, 비공개, 코드로 참가) + Relay **WSS**. 방장·참가자 모두 WSS를 요청한다 (WebGL과 PC가 같은 방에 들어오기 위해)
+- 세션에 우리 `INetworkHandler`를 꽂아 Unity Transport `NetworkDriver`(WebSocket 인터페이스)를 직접 쓴다. Netcode는 쓰지 않는다
+- 파이프라인: Fragmentation(최대 64KB) + ReliableSequenced. 메시지 하나 = 길이(int) + UTF-8 JSON
+- 상대가 10초간 아무것도 보내지 않거나 Relay가 할당을 무효화하면 연결 끊김으로 본다
+- 온라인 방에 있는 동안 `Application.runInBackground = true`. 창이 포커스를 잃어 갱신이 멈추면 Relay가 몇 초 만에 끊기 때문
 
 ## 클라 → 권한 주체
 
@@ -19,7 +28,7 @@
 | `PICK_AUGMENT` | 증강 선택 | `augmentId` |
 | `REROLL_AUGMENT` | 리롤 (패배자 1회) | - |
 | `SHOOT` | 발사 (슈터) | `stoneId`, `dirX`, `dirY`, `power` |
-| `SNAPSHOT` | 시뮬레이션 중 20Hz (슈터) | `tick`, `stones[]` |
+| `SNAPSHOT` | 시뮬레이션 중 `GameConfig.snapshotRate`(기본 20Hz) 주기 (슈터). `tick`은 턴마다 1부터 | `tick`, `stones[]` (아직 판 위에 있는 돌만) |
 | `TURN_COMMIT` | 전체 정지 (슈터) | `stones[]`, `outStoneIds[]`, `chargeUses[]` |
 | `USE_AUGMENT` | 액티브 사용 | `augmentId`, `targetStoneId?` |
 
@@ -27,12 +36,12 @@
 
 | type | 언제 | 필드 |
 |---|---|---|
-| `ROOM_STATE` | 입장·변경 시 | `players[]`, `hostId` |
-| `AUGMENT_OFFER` | 증강 선택 페이즈 (해당 플레이어에게만) | `playerId`, `options[]`, `canReroll`, `deadlineMs` (0이면 제한 없음) |
+| `ROOM_STATE` | 입장·변경 시 | `players[]`, `hostId`, `selfId` |
+| `AUGMENT_OFFER` | 증강 선택 페이즈 (해당 플레이어에게만) | `playerId`, `options[]`, `canReroll`, `deadlineMs` (남은 시간 ms, 0이면 제한 없음) |
 | `AUGMENT_PICKED` | 선택 확정 | `playerId`, `augmentId` |
 | `ROUND_START` | 라운드 시작 | `round`, `stones[]`, `charges{}` |
 | `TURN_START` | 턴 시작 | `playerId`, `turn` |
-| `SNAPSHOT_RELAY` | 슈터 스냅샷 중계 | `tick`, `stones[]` |
+| `SNAPSHOT_RELAY` | 슈터 스냅샷 중계 (슈터를 뺀 나머지에게) | `tick`, `stones[]` |
 | `AUGMENT_USED` | 액티브 사용 승인 | `playerId`, `augmentId`, `targetStoneId?`, `chargesLeft` |
 | `AUGMENT_REJECTED` | 액티브 사용 거절 | `augmentId`, `reason` |
 | `TURN_RESULT` | 턴 확정 (정답 상태) | `stones[]`, `outStoneIds[]`, `charges{}` |
@@ -57,7 +66,8 @@
 ```
 - `SHOOT.power`: 0~1로 정규화한 세기. 물리 튜닝 값(최대 충격량 등)과 무관
 - `ROOM_STATE.hostId`: 먼저 입장한 플레이어
-- `TODO(M4)`: 온라인 클라이언트가 자기 `playerId`를 알 방법이 없다. `ROOM_STATE`에 수신자 기준 `selfId`를 넣는 안을 M4에서 확정
+- `ROOM_STATE.selfId`: 받는 사람 자신의 `playerId`. 수신자마다 다르게 채운다. 온라인 클라는 첫 `ROOM_STATE`로 자기 자리를 안다 (같은 기기에서는 비워 둠)
+- `SNAPSHOT` 받는 쪽: 돌을 Kinematic으로 두고 최신 스냅샷 위치로 부드럽게 따라간다 (`GameConfig.remoteSmoothing`, 속도로 짧게 앞질러 예측 `maxExtrapolation`). 스냅샷에서 빠진 돌은 판 밖으로 떨어진 것으로 처리. `TURN_RESULT`가 오면 그 상태로 덮어쓴다
 
 ## 에러 코드 (`ERROR.code`)
 | code | 의미 |
@@ -76,7 +86,8 @@
 `USE_AUGMENT` 거절만 예외로 `AUGMENT_REJECTED`(`reason`은 위 코드)로 보낸다.
 
 ## 검증 규칙 (권한 주체)
-- `SHOOT`, `SNAPSHOT`, `TURN_COMMIT`: 현재 턴 플레이어가 보낸 것만 수락
+- `SHOOT`, `SNAPSHOT`, `TURN_COMMIT`: 현재 턴 플레이어가 보낸 것만 수락. `SNAPSHOT`은 `Simulating` 중에만 중계하고, 아니면 조용히 버린다 (`ERROR` 없음)
+- 증강 선택 제한 시간(`GameConfig.onlinePickSeconds`, 기본 15초, 온라인만): 지나면 아직 안 고른 플레이어의 선택지 중 하나를 무작위로 골라 `AUGMENT_PICKED`를 보낸다
 - `USE_AUGMENT`:
   - 보유 중인 액티브 증강인가
   - 남은 횟수 > 0 인가
@@ -118,7 +129,11 @@ all     → 권한주체  READY                              # 다음 라운드 
 ```
 
 ## 연결 끊김
-- 끊긴 플레이어 턴이면 30초 대기 후 턴 스킵 (`TBD`)
+- **M4 동작:** 1대1에서 상대가 끊기면 매치가 끝난다. 남은 쪽은 `OnConnectionLost(reason)`을 받고 "메인으로"만 할 수 있다. 재접속 없음
+- 매치 화면을 나가면(메인으로, 종료) 세션에서도 나간다
+
+이후 (`TBD`, 3~4인전이나 재접속을 넣을 때 정함):
+- 끊긴 플레이어 턴이면 30초 대기 후 턴 스킵
 - 재접속 시 권한 주체가 `ROOM_STATE` + 최신 `TURN_RESULT` 재전송
 - 슈터가 시뮬레이션 중 끊기면 마지막 `SNAPSHOT` 기준으로 확정 (`TBD`)
 
@@ -130,13 +145,15 @@ public interface IGameNetwork {
     event Action<AugmentPickedMsg> OnAugmentPicked;
     event Action<RoundStartMsg> OnRoundStart;
     event Action<TurnStartMsg> OnTurnStart;
-    event Action<SnapshotMsg> OnSnapshot;
+    event Action<SnapshotRelayMsg> OnSnapshot;
     event Action<AugmentUsedMsg> OnAugmentUsed;
     event Action<AugmentRejectedMsg> OnAugmentRejected;
     event Action<TurnResultMsg> OnTurnResult;
     event Action<RoundEndMsg> OnRoundEnd;
     event Action<MatchEndMsg> OnMatchEnd;
     event Action<ErrorMsg> OnError;
+    // 상대(또는 방장)와의 연결이 끊김. reason은 화면에 보여줄 문장. 같은 기기에서는 발생하지 않음
+    event Action<string> OnConnectionLost;
 
     // 이 클라이언트가 대신 행동하는 플레이어. 같은 기기: 전원, 온라인: 자기 자신
     IReadOnlyList<string> LocalPlayerIds { get; }
@@ -150,7 +167,8 @@ public interface IGameNetwork {
     void SendTurnCommit(TurnCommitMsg msg);
     void SendUseAugment(UseAugmentMsg msg);
 }
-// 구현체: LocalHotseatNetwork(M2~), WebSocketNetwork, UgsNetwork(M4)
+// 구현체: LocalHotseatNetwork(M2~), OnlineHostNetwork / OnlineClientNetwork(M4), WebSocketNetwork(미정)
 ```
-- `SNAPSHOT` 관련 멤버는 M4에서 추가
+- `OnlineHostNetwork`(방장, 권한 주체 내장)와 `OnlineClientNetwork`(참가자)는 `Net/Online`에 있고 전송 계층을 모른다. `IMessageTransport`(연결·끊김·문자열 송수신)만 쓰고, UGS용 구현은 `Net/Ugs`의 `UtpMessageTransport`
+- 메뉴·HUD는 `Gameplay/Online`의 `IOnlineSessions`(방 만들기·코드로 참가·나가기)만 알고, UGS 구현은 Bootstrap이 시작할 때 등록한다 (CLAUDE.md 규칙 5)
 - 권한 주체 로직은 `MatchAuthority`(`Net/Authority`, 전송 계층 없음)에 한 벌로 두고 `LocalHotseatNetwork`와 UGS 방장이 공유한다

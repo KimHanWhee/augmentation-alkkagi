@@ -23,6 +23,10 @@ namespace Alkkagi.Net.Authority
         private readonly MatchState _state;
         private readonly List<Player> _players = new List<Player>();
         private int _seq;
+        private float _selectionElapsed;
+
+        /// <summary>Seconds each player has to pick an augment; 0 means no limit (same device / bot).</summary>
+        public float PickTimeoutSeconds { get; set; }
 
         /// <summary>Recipient player id, or null to broadcast to everyone.</summary>
         public event Action<string, AuthorityMessage> MessageSent;
@@ -78,6 +82,36 @@ namespace Alkkagi.Net.Authority
             AnnounceRoundOrSelection();
         }
 
+        /// <summary>Advance authority timers. Hosts call this every frame.</summary>
+        public void Tick(float deltaSeconds)
+        {
+            if (_state.Phase != MatchPhase.AugmentSelect || PickTimeoutSeconds <= 0f) return;
+            _selectionElapsed += deltaSeconds;
+            if (_selectionElapsed < PickTimeoutSeconds) return;
+
+            // docs/GDD.md §4.1: time's up, pick at random for whoever is still choosing.
+            for (int i = 0; i < _players.Count && _state.Phase == MatchPhase.AugmentSelect; i++)
+            {
+                if (_state.GetOffer(i).IsDone) continue;
+                _state.AutoPick(i);
+                AnnouncePick(_players[i].Id, _state.GetLoadout(i).Items[_state.GetLoadout(i).Items.Count - 1].Def.Id);
+            }
+        }
+
+        /// <summary>Forward the shooter's live positions to everyone else. Only the current shooter may send.</summary>
+        public void RelaySnapshot(string playerId, SnapshotMsg msg)
+        {
+            int index = IndexOf(playerId);
+            if (index < 0 || _state.Phase != MatchPhase.Simulating || index != _state.CurrentPlayer) return;
+            foreach (var other in _players)
+            {
+                if (other.Id == playerId) continue;
+                var relay = new SnapshotRelayMsg { tick = msg.tick };
+                relay.stones.AddRange(msg.stones);
+                Send(other.Id, relay);
+            }
+        }
+
         public void PickAugment(string playerId, PickAugmentMsg msg)
         {
             int index = IndexOf(playerId);
@@ -94,7 +128,12 @@ namespace Alkkagi.Net.Authority
                 return;
             }
 
-            Broadcast(new AugmentPickedMsg { playerId = playerId, augmentId = msg.augmentId });
+            AnnouncePick(playerId, msg.augmentId);
+        }
+
+        private void AnnouncePick(string playerId, string augmentId)
+        {
+            Broadcast(new AugmentPickedMsg { playerId = playerId, augmentId = augmentId });
             if (_state.Phase == MatchPhase.Aim) BroadcastRoundStart();
         }
 
@@ -211,6 +250,7 @@ namespace Alkkagi.Net.Authority
                 BroadcastRoundStart();
                 return;
             }
+            _selectionElapsed = 0f;
             for (int i = 0; i < _players.Count; i++)
             {
                 if (!_state.GetOffer(i).IsDone) SendOffer(i);
@@ -224,8 +264,8 @@ namespace Alkkagi.Net.Authority
             {
                 playerId = _players[index].Id,
                 canReroll = offer.RerollsLeft > 0,
-                // Same device and bot play have no pick timer; online (M4) sets one.
-                deadlineMs = 0,
+                // Remaining time, so a reroll late in the phase doesn't look like a fresh 15 seconds.
+                deadlineMs = PickTimeoutSeconds > 0f ? (int)((PickTimeoutSeconds - _selectionElapsed) * 1000f) : 0,
             };
             msg.options.AddRange(offer.Options);
             Send(_players[index].Id, msg);

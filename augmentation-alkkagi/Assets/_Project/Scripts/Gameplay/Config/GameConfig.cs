@@ -34,6 +34,16 @@ namespace Alkkagi.Gameplay.Config
         [Tooltip("Extra space around the board in the camera view, in Unity units.")]
         [SerializeField, Min(0f)] private float _cameraPadding = 1f;
 
+        [Header("Online (docs/NETWORK.md)")]
+        [Tooltip("SNAPSHOT messages per second the shooter sends while stones move.")]
+        [SerializeField, Min(1f)] private float _snapshotRate = 20f;
+        [Tooltip("How fast remote stones close the gap to the latest snapshot (1/s). Higher = snappier, lower = smoother.")]
+        [SerializeField, Min(0.1f)] private float _remoteSmoothing = 15f;
+        [Tooltip("Longest a remote stone keeps moving on its last known velocity while waiting for the next snapshot, in seconds.")]
+        [SerializeField, Min(0f)] private float _maxExtrapolation = 0.1f;
+        [Tooltip("Seconds each player has to pick an augment online before one is picked for them. 0 = no limit.")]
+        [SerializeField, Min(0f)] private float _onlinePickSeconds = 15f;
+
         [Header("Feel")]
         [SerializeField] private FeelSettings _feel = new FeelSettings();
 
@@ -44,6 +54,10 @@ namespace Alkkagi.Gameplay.Config
         public float CameraPadding => _cameraPadding;
         public FeelSettings Feel => _feel;
         public BotSettings Bots => _bots;
+        public float SnapshotInterval => 1f / _snapshotRate;
+        public float RemoteSmoothing => _remoteSmoothing;
+        public float MaxExtrapolation => _maxExtrapolation;
+        public float OnlinePickSeconds => _onlinePickSeconds;
 
         public Color GetPlayerColor(int player) => _playerColors[player];
 
