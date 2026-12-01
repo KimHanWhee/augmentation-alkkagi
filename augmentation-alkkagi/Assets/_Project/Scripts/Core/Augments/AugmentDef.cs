@@ -16,10 +16,28 @@ namespace Alkkagi.Core.Augments
         Simulating,
     }
 
+    /// <summary>Which stone an active augment is aimed at. Values are serialized in assets: only append.</summary>
     public enum AugmentTarget
     {
         None,
         OpponentStone,
+        OwnStone,
+        AnyStone,
+    }
+
+    public static class AugmentTargeting
+    {
+        /// <summary>The one rule for valid targets, shared by the authority and the client's click check.</summary>
+        public static bool Allows(AugmentTarget target, int stoneOwner, int user)
+        {
+            switch (target)
+            {
+                case AugmentTarget.OpponentStone: return stoneOwner != user;
+                case AugmentTarget.OwnStone: return stoneOwner == user;
+                case AugmentTarget.AnyStone: return true;
+                default: return false;
+            }
+        }
     }
 
     /// <summary>

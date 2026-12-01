@@ -21,6 +21,8 @@ namespace Alkkagi.Gameplay
         [SerializeField] private Sprite _surfaceSprite;
         [Tooltip("Stone art per player, 1 unit across. A missing entry uses a circle tinted with the player color.")]
         [SerializeField] private Sprite[] _stoneSprites = new Sprite[0];
+        [Tooltip("Pulsing ring around stones that can be picked as an augment target.")]
+        [SerializeField] private Color _targetHighlightColor = new Color(0.93f, 0.52f, 0.13f);
         [Tooltip("Color blended onto frozen stones.")]
         [SerializeField] private Color _frozenTint = new Color(0.55f, 0.85f, 1f);
 
@@ -175,6 +177,12 @@ namespace Alkkagi.Gameplay
                 stone.Fall(_fallDuration);
                 GameEvents.RaiseStoneOut(stone);
             }
+        }
+
+        /// <summary>Ring the stones the predicate accepts (augment target picking); null clears every ring.</summary>
+        public void HighlightTargets(Predicate<Stone> isTarget)
+        {
+            foreach (var stone in _stones) stone.SetHighlight(isTarget != null && isTarget(stone), _targetHighlightColor);
         }
 
         /// <summary>Freeze a stone right away (e.g. on AUGMENT_USED), before the next confirmed state arrives.</summary>

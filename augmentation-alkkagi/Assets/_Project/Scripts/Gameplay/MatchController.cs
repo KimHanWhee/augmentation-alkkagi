@@ -219,7 +219,7 @@ namespace Alkkagi.Gameplay
             if (!CanUseNow(augment)) return;
             if (augment.NeedsTarget)
             {
-                Targeting = augment;
+                SetTargeting(augment);
                 StateChanged?.Invoke();
                 return;
             }
@@ -229,7 +229,7 @@ namespace Alkkagi.Gameplay
         public void CancelTargeting()
         {
             if (Targeting == null) return;
-            Targeting = null;
+            SetTargeting(null);
             StateChanged?.Invoke();
         }
 
@@ -296,14 +296,24 @@ namespace Alkkagi.Gameplay
         private bool InterceptTargetClick(Stone stone)
         {
             if (Targeting == null) return false;
-            // Only opponent stones are valid targets for the M3 set; anything else just keeps targeting open.
-            if (Targeting.Target == AugmentTarget.OpponentStone && stone.Owner != CurrentPlayer)
+            // A click on a stone that isn't a valid target just keeps targeting open.
+            if (IsValidTarget(stone))
             {
                 _net.SendUseAugment(new UseAugmentMsg { augmentId = Targeting.Id, targetStoneId = stone.Id });
-                Targeting = null;
+                SetTargeting(null);
                 StateChanged?.Invoke();
             }
             return true;
+        }
+
+        /// <summary>The stone can be picked for the augment currently waiting for a target.</summary>
+        public bool IsValidTarget(Stone stone) =>
+            Targeting != null && !stone.IsOut && AugmentTargeting.Allows(Targeting.Target, stone.Owner, CurrentPlayer);
+
+        private void SetTargeting(ActiveAugment augment)
+        {
+            Targeting = augment;
+            _board.HighlightTargets(augment != null ? (Predicate<Stone>)IsValidTarget : null);
         }
 
         // ---- Local events -> requests ----
@@ -383,7 +393,7 @@ namespace Alkkagi.Gameplay
         private void ReturnToLobby()
         {
             CurrentPlayer = MatchState.NoPlayer;
-            Targeting = null;
+            SetTargeting(null);
             _turnDeadlineAt = -1f;
             _shotUnconfirmed = false;
             _offers.Clear();
@@ -451,7 +461,7 @@ namespace Alkkagi.Gameplay
             if (_shotUnconfirmed) _board.Spawn(_confirmedStones);
             _shotUnconfirmed = false;
             CurrentPlayer = _playerIds.IndexOf(msg.playerId);
-            Targeting = null;
+            SetTargeting(null);
             _turnDeadlineAt = msg.deadlineMs > 0 ? Time.time + msg.deadlineMs / 1000f : -1f;
             _snapshotTick = 0;
             _lastRemoteTick = 0;
@@ -475,7 +485,7 @@ namespace Alkkagi.Gameplay
         private void HandleConnectionLost(string reason)
         {
             ConnectionLostReason = reason;
-            Targeting = null;
+            SetTargeting(null);
             SetView(MatchView.ConnectionLost);
         }
 

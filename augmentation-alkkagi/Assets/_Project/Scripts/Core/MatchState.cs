@@ -227,7 +227,7 @@ namespace Alkkagi.Core
             {
                 if (targetStoneId == null || !_stones.TryGetValue(targetStoneId.Value, out target))
                     return CommandResult.InvalidTarget;
-                if (instance.Def.Target == AugmentTarget.OpponentStone && target.Owner == player)
+                if (!AugmentTargeting.Allows(instance.Def.Target, target.Owner, player))
                     return CommandResult.InvalidTarget;
             }
 

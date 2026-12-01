@@ -273,5 +273,18 @@ namespace Alkkagi.Tests.EditMode
                 new AugmentDef("x", AugmentKind.Passive), new AugmentDef("x", AugmentKind.Passive),
             }));
         }
+
+        [Test]
+        public void Targeting_FollowsTheTargetKind()
+        {
+            const int me = 0, them = 1;
+            Assert.IsTrue(AugmentTargeting.Allows(AugmentTarget.OpponentStone, them, me));
+            Assert.IsFalse(AugmentTargeting.Allows(AugmentTarget.OpponentStone, me, me));
+            Assert.IsTrue(AugmentTargeting.Allows(AugmentTarget.OwnStone, me, me));
+            Assert.IsFalse(AugmentTargeting.Allows(AugmentTarget.OwnStone, them, me));
+            Assert.IsTrue(AugmentTargeting.Allows(AugmentTarget.AnyStone, me, me));
+            Assert.IsTrue(AugmentTargeting.Allows(AugmentTarget.AnyStone, them, me));
+            Assert.IsFalse(AugmentTargeting.Allows(AugmentTarget.None, them, me));
+        }
     }
 }
