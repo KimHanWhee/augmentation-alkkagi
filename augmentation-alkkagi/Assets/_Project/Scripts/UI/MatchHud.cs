@@ -30,8 +30,17 @@ namespace Alkkagi.UI
         // Online: this side pressed ready and waits for the other one. Cleared when the view moves on.
         private bool _waitingForOpponent;
         private MatchView _lastView;
+        // Built side by side; a lone button moves to the middle.
+        private Vector2 _bannerButtonPos;
+        private Vector2 _menuButtonPos;
 
         private static bool IsOnline => MatchLaunch.Mode == MatchMode.Online;
+
+        private void Awake()
+        {
+            _bannerButtonPos = ((RectTransform)_bannerButton.transform).anchoredPosition;
+            _menuButtonPos = ((RectTransform)_menuButton.transform).anchoredPosition;
+        }
 
         private void OnEnable()
         {
@@ -155,6 +164,10 @@ namespace Alkkagi.UI
             _bannerButton.gameObject.SetActive(buttonLabel != null);
             if (buttonLabel != null) _bannerButtonText.text = buttonLabel;
             _menuButton.gameObject.SetActive(showMenu);
+
+            bool both = buttonLabel != null && showMenu;
+            ((RectTransform)_bannerButton.transform).anchoredPosition = both ? _bannerButtonPos : new Vector2(0f, _bannerButtonPos.y);
+            ((RectTransform)_menuButton.transform).anchoredPosition = both ? _menuButtonPos : new Vector2(0f, _menuButtonPos.y);
         }
     }
 }

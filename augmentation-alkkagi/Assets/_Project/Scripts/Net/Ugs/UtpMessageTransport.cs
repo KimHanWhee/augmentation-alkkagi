@@ -19,6 +19,8 @@ namespace Alkkagi.Net.Ugs
         // Largest single JSON message we expect (a full TURN_RESULT is a few KB); fragments above the MTU.
         private const int PayloadCapacity = 64 * 1024;
         private const int ClientHostConnectionId = 0;
+        // Transport default is 30 s of silence before a peer counts as gone; a turn-based match should say so sooner.
+        private const int DisconnectTimeoutMs = 10000;
 
         private readonly bool _isHost;
         private readonly Dictionary<int, NetworkConnection> _connections = new Dictionary<int, NetworkConnection>();
@@ -41,6 +43,7 @@ namespace Alkkagi.Net.Ugs
             var settings = new NetworkSettings();
             settings.WithRelayParameters(ref relay);
             settings.WithFragmentationStageParameters(PayloadCapacity);
+            settings.WithNetworkConfigParameters(disconnectTimeoutMS: DisconnectTimeoutMs);
 
             _driver = NetworkDriver.Create(new WebSocketNetworkInterface(), settings);
             _pipeline = _driver.CreatePipeline(typeof(FragmentationPipelineStage), typeof(ReliableSequencedPipelineStage));
@@ -60,6 +63,13 @@ namespace Alkkagi.Net.Ugs
         {
             if (!_driver.IsCreated) return;
             _driver.ScheduleUpdate().Complete();
+
+            // Relay itself dropped us (e.g. this window stopped updating): every peer is unreachable now.
+            if (_driver.GetRelayConnectionStatus() == RelayConnectionStatus.AllocationInvalid)
+            {
+                DropAll();
+                return;
+            }
 
             if (_isHost)
             {
@@ -101,6 +111,14 @@ namespace Alkkagi.Net.Ugs
                         return;
                 }
             }
+        }
+
+        private void DropAll()
+        {
+            if (_connections.Count == 0) return;
+            var ids = new List<int>(_connections.Keys);
+            _connections.Clear();
+            foreach (int id in ids) Disconnected?.Invoke(id);
         }
 
         public void Send(int connectionId, string payload)
