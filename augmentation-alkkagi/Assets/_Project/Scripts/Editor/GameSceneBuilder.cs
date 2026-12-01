@@ -31,6 +31,8 @@ namespace Alkkagi.Editor
         private static readonly string[] StoneArtPaths = { "Assets/_Project/Art/Match/stone_white.png", "Assets/_Project/Art/Match/stone_black.png" };
         private const string MenuBackgroundPath = "Assets/_Project/Art/UI/menu_background.png";
         private const int BackdropSortingOrder = -20;
+        private static readonly Vector3 BoardShadowOffset = new Vector3(0.008f, -0.014f, 0f);
+        private static readonly Color BoardShadowColor = new Color(0.12f, 0.17f, 0.32f, 0.22f);
         // Widest screen the backdrop must still cover (21:9).
         private const float WidestAspect = 21f / 9f;
         private static readonly Color BackdropFallback = new Color(0.83f, 0.94f, 0.92f);
@@ -102,6 +104,16 @@ namespace Alkkagi.Editor
             surfaceGo.transform.SetParent(boardGo.transform, false);
             var surface = surfaceGo.AddComponent<SpriteRenderer>();
             surface.sortingOrder = SurfaceSortingOrder;
+
+            // Soft drop shadow so the borderless board still lifts off the tabletop. A child of the surface,
+            // so it follows the board's size; the offset is in surface-local units (the surface is scaled to the board).
+            var shadowGo = new GameObject("Shadow");
+            shadowGo.transform.SetParent(surfaceGo.transform, false);
+            shadowGo.transform.localPosition = BoardShadowOffset;
+            var shadow = shadowGo.AddComponent<SpriteRenderer>();
+            shadow.sprite = UiFactory.LoadWorldSprite(BoardArtPath);
+            shadow.color = BoardShadowColor;
+            shadow.sortingOrder = SurfaceSortingOrder - 1;
 
             var board = boardGo.AddComponent<Board>();
             var so = new SerializedObject(board);
