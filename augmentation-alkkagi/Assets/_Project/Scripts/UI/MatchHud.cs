@@ -146,7 +146,8 @@ namespace Alkkagi.UI
                         : $"{_match.GetPlayerLabel(_match.RoundWinner)} 라운드 승리!", "다음 라운드", showMenu: false);
                     break;
                 case MatchView.MatchOver:
-                    ShowReadyBanner($"{_match.GetPlayerLabel(_match.MatchWinner)} 최종 승리!", "다시 하기", showMenu: true);
+                    // Online rematches go through the waiting room (docs/GDD.md §2.2).
+                    ShowReadyBanner($"{_match.GetPlayerLabel(_match.MatchWinner)} 최종 승리!", IsOnline ? "대기방으로" : "다시 하기", showMenu: true);
                     break;
                 case MatchView.ConnectionLost:
                     ShowBanner(_match.ConnectionLostReason, null, showMenu: true);

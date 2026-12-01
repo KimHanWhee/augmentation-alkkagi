@@ -131,6 +131,15 @@ namespace Alkkagi.Core
             PrepareRound(firstPlayer: 0, comebackPlayer: NoPlayer);
         }
 
+        /// <summary>Online rooms go back to the waiting room after a match instead of rematching directly.</summary>
+        public void ReturnToLobby()
+        {
+            if (Phase != MatchPhase.MatchEnd)
+                throw new InvalidOperationException($"Cannot return to the lobby during {Phase}.");
+            Phase = MatchPhase.Lobby;
+            CurrentPlayer = NoPlayer;
+        }
+
         public void StartNextRound()
         {
             if (Phase != MatchPhase.RoundEnd)

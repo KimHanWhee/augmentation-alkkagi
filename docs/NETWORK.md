@@ -24,7 +24,7 @@
 | type | 언제 | 필드 |
 |---|---|---|
 | `JOIN_ROOM` | 입장 | `roomCode`, `nickname` |
-| `READY` | 대기방: 준비 / 준비 취소(`ready=false`). 라운드 사이 진행 / 재대결: 전원이 보내면 진행. 턴 진행 중(`Aim`, `Simulating`)에는 `WRONG_PHASE`로 거절 | `ready` (기본 `true`) |
+| `READY` | 대기방: 준비 / 준비 취소(`ready=false`). 라운드 사이 진행 / 매치 후: 전원이 보내면 진행 (매치 후에는 온라인이면 대기방으로, 같은 기기면 바로 재대결). 턴 진행 중(`Aim`, `Simulating`)에는 `WRONG_PHASE`로 거절 | `ready` (기본 `true`) |
 | `ROOM_SETTINGS` | 대기방에서 방장만. 설정 전체를 한 번에 교체. 바뀌면 다른 사람의 준비가 풀린다 | `turnSeconds`, `pickSeconds`, `disabledAugments[]` |
 | `START_MATCH` | 대기방에서 방장만. 나머지 전원이 준비됐을 때 | - |
 | `PICK_AUGMENT` | 증강 선택 | `augmentId` |
@@ -38,7 +38,7 @@
 
 | type | 언제 | 필드 |
 |---|---|---|
-| `ROOM_STATE` | 입장·준비·설정 변경 시 | `players[]`, `hostId`, `selfId`, `settings` |
+| `ROOM_STATE` | 입장·준비·설정 변경·대기방 복귀 시 | `players[]`, `hostId`, `selfId`, `settings`, `inLobby` |
 | `AUGMENT_OFFER` | 증강 선택 페이즈 (해당 플레이어에게만) | `playerId`, `options[]`, `canReroll`, `deadlineMs` (남은 시간 ms, 0이면 제한 없음) |
 | `AUGMENT_PICKED` | 선택 확정 | `playerId`, `augmentId` |
 | `ROUND_START` | 라운드 시작 | `round`, `stones[]`, `charges{}` |
@@ -71,6 +71,7 @@
 ```
 - `SHOOT.power`: 0~1로 정규화한 세기. 물리 튜닝 값(최대 충격량 등)과 무관
 - `ROOM_STATE.hostId`: 먼저 입장한 플레이어
+- `ROOM_STATE.inLobby`: 지금 대기방인가. 매치가 끝나고 전원 `READY`로 대기방에 돌아가면 `true`인 `ROOM_STATE`가 간다. 클라는 이걸 보고 대기방 화면으로 바꾼다
 - `ROOM_STATE.selfId`: 받는 사람 자신의 `playerId`. 수신자마다 다르게 채운다. 온라인 클라는 첫 `ROOM_STATE`로 자기 자리를 안다 (같은 기기에서는 비워 둠)
 - `SNAPSHOT` 받는 쪽: 돌을 Kinematic으로 두고 최신 스냅샷 위치로 부드럽게 따라간다 (`GameConfig.remoteSmoothing`, 속도로 짧게 앞질러 예측 `maxExtrapolation`). 스냅샷에서 빠진 돌은 판 밖으로 떨어진 것으로 처리. `TURN_RESULT`가 오면 그 상태로 덮어쓴다
 
@@ -131,7 +132,7 @@ p1      → 권한주체  TURN_COMMIT
 권한주체 → all     ROUND_START, TURN_START
 ...턴 반복...
 권한주체 → all     TURN_RESULT, ROUND_END             # 매치가 끝나면 MATCH_END가 이어짐
-all     → 권한주체  READY                              # 다음 라운드 (매치 종료 후면 재대결)
+all     → 권한주체  READY                              # 다음 라운드. 매치 후: 온라인은 ROOM_STATE(inLobby=true)로 대기방 복귀, 같은 기기는 바로 재대결
 권한주체 → all     ROUND_START, TURN_START
 ```
 증강이 켜진 매치는 `ROUND_START` 전에 선택 페이즈가 들어간다 (1라운드 포함):

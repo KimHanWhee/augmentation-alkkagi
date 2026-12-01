@@ -357,7 +357,16 @@ namespace Alkkagi.Gameplay
             if (msg.settings != null)
                 RoomSettings = new RoomSettings(msg.settings.turnSeconds, msg.settings.pickSeconds, msg.settings.disabledAugments);
             if (View == MatchView.Connecting) SetView(MatchView.Lobby);
+            else if (msg.inLobby && View == MatchView.MatchOver) ReturnToLobby();
             else StateChanged?.Invoke();
+        }
+
+        private void ReturnToLobby()
+        {
+            CurrentPlayer = MatchState.NoPlayer;
+            Targeting = null;
+            _turnDeadlineAt = -1f;
+            SetView(MatchView.Lobby);
         }
 
         private void HandleAugmentOffer(AugmentOfferMsg msg)

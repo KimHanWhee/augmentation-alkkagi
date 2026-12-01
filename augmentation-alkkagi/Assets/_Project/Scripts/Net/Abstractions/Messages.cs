@@ -269,6 +269,8 @@ namespace Alkkagi.Net
         /// <summary>The recipient's own player id. Filled per connection by the online transport; null on same device.</summary>
         public string selfId;
         public RoomSettingsDto settings = new RoomSettingsDto();
+        /// <summary>True while the room is in the waiting room (before the first match and after each one online).</summary>
+        public bool inLobby;
 
         public RoomStateMsg() : base(MessageTypes.RoomState) { }
     }

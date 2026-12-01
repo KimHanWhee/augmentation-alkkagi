@@ -200,6 +200,89 @@ namespace Alkkagi.Tests.EditMode
             Assert.AreEqual("p1", Last<TurnStartMsg>().playerId);
         }
 
+        // ---- After the match ----
+
+        /// <summary>
+        /// Every round, whoever opens (the loser opens round 2) shoots and both p2 stones go out,
+        /// so p1 wins every round and the match.
+        /// </summary>
+        private static void WinRoundForP1(MatchAuthority authority, List<(string to, AuthorityMessage msg)> sent)
+        {
+            string shooter = sent.Select(s => s.msg).OfType<TurnStartMsg>().Last().playerId;
+            authority.Shoot(shooter, new ShootMsg { stoneId = shooter == "p1" ? 0 : 2, dirY = 1f, power = 1f });
+            var commit = new TurnCommitMsg();
+            commit.outStoneIds.AddRange(new[] { 2, 3 });
+            authority.TurnCommit(shooter, commit);
+        }
+
+        private void PlayMatchToTheEnd()
+        {
+            GuestReadyAndStart();
+            for (int round = 0; round < Settings.RoundsToWin; round++)
+            {
+                if (round > 0)
+                {
+                    _authority.Ready("p1");
+                    _authority.Ready("p2");
+                }
+                WinRoundForP1(_authority, _sent);
+            }
+            Assert.AreEqual(MatchPhase.MatchEnd, _authority.Phase);
+        }
+
+        [Test]
+        public void AfterTheMatch_EveryoneReady_ReturnsToTheWaitingRoom()
+        {
+            Create(RoomSettings.NoLimits);
+            PlayMatchToTheEnd();
+
+            _authority.Ready("p1");
+            Assert.AreEqual(MatchPhase.MatchEnd, _authority.Phase, "one player alone does not move the room");
+            _authority.Ready("p2");
+
+            Assert.AreEqual(MatchPhase.Lobby, _authority.Phase);
+            var room = Last<RoomStateMsg>();
+            Assert.IsTrue(room.inLobby);
+            Assert.IsTrue(room.players.TrueForAll(p => !p.ready), "back in the waiting room nobody is ready yet");
+        }
+
+        [Test]
+        public void BackInTheWaitingRoom_HostCanChangeSettings_AndStartAgain()
+        {
+            Create(RoomSettings.NoLimits);
+            PlayMatchToTheEnd();
+            _authority.Ready("p1");
+            _authority.Ready("p2");
+
+            _authority.UpdateRoomSettings("p1", new RoomSettingsMsg { turnSeconds = 15 });
+            Assert.AreEqual(15, _authority.Room.TurnSeconds);
+            GuestReadyAndStart();
+            Assert.AreEqual(MatchPhase.Aim, _authority.Phase);
+            Assert.AreEqual(15000, Last<TurnStartMsg>().deadlineMs);
+            Assert.AreEqual(1, Last<RoundStartMsg>().round, "a fresh match starts from round 1");
+        }
+
+        [Test]
+        public void WithoutAWaitingRoom_EveryoneReady_RematchesDirectly()
+        {
+            _authority = new MatchAuthority(Settings);
+            _sent = new List<(string, AuthorityMessage)>();
+            _authority.MessageSent += (to, msg) => _sent.Add((to, msg));
+            _authority.Join("p1", "A");
+            _authority.Join("p2", "B");
+            for (int round = 0; round < Settings.RoundsToWin; round++)
+            {
+                _authority.Ready("p1");
+                _authority.Ready("p2");
+                WinRoundForP1(_authority, _sent);
+            }
+            Assert.AreEqual(MatchPhase.MatchEnd, _authority.Phase);
+            _authority.Ready("p1");
+            _authority.Ready("p2");
+            Assert.AreEqual(MatchPhase.Aim, _authority.Phase);
+            Assert.AreEqual(1, Last<RoundStartMsg>().round, "rematch starts a new match");
+        }
+
         // ---- Nicknames ----
 
         [Test]

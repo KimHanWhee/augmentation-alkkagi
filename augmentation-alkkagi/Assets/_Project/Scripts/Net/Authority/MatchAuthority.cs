@@ -100,6 +100,12 @@ namespace Alkkagi.Net.Authority
                 _state.StartNextRound();
                 AnnounceRoundOrSelection();
             }
+            else if (HasWaitingRoom && _state.Phase == MatchPhase.MatchEnd)
+            {
+                // Back to the waiting room so the host can change settings before the next match.
+                _state.ReturnToLobby();
+                BroadcastRoomState();
+            }
             else BeginMatch();
         }
 
@@ -376,7 +382,7 @@ namespace Alkkagi.Net.Authority
 
         private void BroadcastRoomState()
         {
-            var msg = new RoomStateMsg { hostId = HostId };
+            var msg = new RoomStateMsg { hostId = HostId, inLobby = _state.Phase == MatchPhase.Lobby };
             foreach (var p in _players) msg.players.Add(new PlayerDto { playerId = p.Id, nickname = p.Nickname, ready = p.Ready });
             msg.settings.turnSeconds = Room.TurnSeconds;
             msg.settings.pickSeconds = Room.PickSeconds;
