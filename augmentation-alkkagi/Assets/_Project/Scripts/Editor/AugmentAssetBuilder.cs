@@ -54,7 +54,7 @@ namespace Alkkagi.Editor
             // Visual references are wired on every build (not tuning numbers).
             SetObject(augments[augments.Count - 1], "_auraMaterial", FlameMaterial());
             augments.Add(Make<RopeAugment>("rope", "로프 반동",
-                "내가 쏜 돌이 다른 돌에 닿기 전에는 판 밖으로 나가지 않고 튕겨 돌아옵니다.\n튕길 때마다 30% 빨라집니다. (최대 3번)", null));
+                "내가 쏜 돌이 다른 돌에 닿기 전에는 판 밖으로 나가지 않고 튕겨 돌아옵니다.\n튕길 때마다 30% 빨라지고(최대 3번), 처음 튕긴 뒤로는 돌에 부딪힐 때까지 속도가 줄지 않아요.", null));
 
             augments.Add(Make<StealAugment>("steal", "알을 가져가",
                 "조준 중 사용 · 라운드 1회\n이번 턴에 내 돌로 맞춘 상대 돌이 턴이 끝날 때 내 돌이 됩니다.", so => ConfigureTurnEffect(so, AugmentTurnEffect.ConvertHitStones)));

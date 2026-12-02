@@ -38,6 +38,7 @@ namespace Alkkagi.Gameplay
         private SpriteRenderer _renderer;
         private Color _baseColor;
         private float _impulseMultiplier = 1f;
+        private float _baseDamping;
         private SpriteRenderer _highlight;
         private SpriteRenderer _effectOverlay;
         private Color _highlightColor;
@@ -93,9 +94,13 @@ namespace Alkkagi.Gameplay
         {
             _impulseMultiplier = stats.ImpulseMultiplier;
             _body.mass = stats.Mass;
+            _baseDamping = stats.LinearDamping;
             _body.linearDamping = stats.LinearDamping;
             _body.sharedMaterial = material;
         }
+
+        /// <summary>Scale the stone's slow-down for now (0 = glides without losing speed); 1 restores its stats.</summary>
+        public void SetDampingScale(float scale) => _body.linearDamping = _baseDamping * scale;
 
         public void ApplyShot(in Shot shot)
         {
