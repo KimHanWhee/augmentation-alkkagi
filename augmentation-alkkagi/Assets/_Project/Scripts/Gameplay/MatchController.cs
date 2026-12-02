@@ -356,6 +356,7 @@ namespace Alkkagi.Gameplay
                 if (_turnContactPairs.Add(pair)) _turnContacts.Add(new ContactDto { a = pair.Item1, b = pair.Item2 });
             }
             _augments?.HandleCollision(hit);
+            _augments?.HandleHitSeen(hit);
         }
 
         private void HandleSettled(SettleState state)
@@ -507,7 +508,11 @@ namespace Alkkagi.Gameplay
             _board.ApplySnapshot(stones);
             // Watcher stones are kinematic and never collide here; replay the shooter's hits for sound and shake.
             foreach (var h in msg.hits)
-                GameEvents.RaiseCollision(new CollisionInfo(new Vector2(h.x, h.y), h.impulse, h.speed, FindStone(h.a), FindStone(h.b)));
+            {
+                var replayed = new CollisionInfo(new Vector2(h.x, h.y), h.impulse, h.speed, FindStone(h.a), FindStone(h.b));
+                GameEvents.RaiseCollision(replayed);
+                _augments?.HandleHitSeen(replayed);
+            }
             // The first snapshot is how a watcher learns the opponent has shot.
             if (View == MatchView.Aiming) SetView(MatchView.Simulating);
         }

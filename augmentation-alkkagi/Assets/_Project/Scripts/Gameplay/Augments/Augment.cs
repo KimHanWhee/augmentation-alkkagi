@@ -33,6 +33,12 @@ namespace Alkkagi.Gameplay.Augments
         /// <summary>One of the owner's stones collided with another stone.</summary>
         public virtual void OnOwnStoneHit(AugmentContext context, Stone own, Stone other, in CollisionInfo hit) { }
 
+        /// <summary>
+        /// Visual only: one of the owner's stones touched another, as seen on this screen. Runs on every screen,
+        /// including hits replayed to watchers, so it must never change physics or rules.
+        /// </summary>
+        public virtual void OnHitSeen(AugmentContext context, Stone own, Stone other) { }
+
         /// <summary>One of the owner's stones just crossed the edge. Return true to keep it in play.</summary>
         public virtual bool TryRescueFromEdge(AugmentContext context, Stone own) => false;
     }

@@ -33,6 +33,8 @@ namespace Alkkagi.Gameplay
 
         public int Id { get; private set; }
         public int Owner { get; private set; }
+        /// <summary>Whose stone it looks like. Differs from Owner only while a rule change is previewed mid-shot.</summary>
+        public int LookOwner { get; private set; }
         public bool IsOut { get; private set; }
         public bool IsFrozen { get; private set; }
         /// <summary>Driven by another client's snapshots instead of local physics (CLAUDE.md rule 9).</summary>
@@ -54,6 +56,7 @@ namespace Alkkagi.Gameplay
         {
             Id = id;
             Owner = owner;
+            LookOwner = owner;
             Radius = config.StoneRadius;
             name = $"Stone_{id}_P{owner}";
             _baseColor = color;
@@ -189,6 +192,13 @@ namespace Alkkagi.Gameplay
         {
             Owner = owner;
             name = $"Stone_{Id}_P{owner}";
+            ShowLookOf(owner, sprite, color);
+        }
+
+        /// <summary>Look like another player's stone without changing who owns it (the authority decides that).</summary>
+        public void ShowLookOf(int owner, Sprite sprite, Color color)
+        {
+            LookOwner = owner;
             _baseColor = color;
             _renderer.sprite = sprite != null ? sprite : PlaceholderSprites.Circle;
             if (!IsFrozen) _renderer.color = color;

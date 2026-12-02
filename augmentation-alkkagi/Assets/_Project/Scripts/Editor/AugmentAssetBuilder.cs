@@ -54,7 +54,7 @@ namespace Alkkagi.Editor
             augments.Add(Make<RopeAugment>("rope", "로프 반동",
                 "내가 쏜 돌이 다른 돌에 닿기 전에는 판 밖으로 나가지 않고 튕겨 돌아옵니다.\n튕길 때마다 30% 빨라집니다. (최대 3번)", null));
 
-            augments.Add(Make<TurnEffectAugment>("steal", "알을 가져가",
+            augments.Add(Make<StealAugment>("steal", "알을 가져가",
                 "조준 중 사용 · 라운드 1회\n이번 턴에 내 돌로 맞춘 상대 돌이 턴이 끝날 때 내 돌이 됩니다.", so => ConfigureTurnEffect(so, AugmentTurnEffect.ConvertHitStones)));
             augments.Add(Make<TurnEffectAugment>("copy", "돌이 복사가 된다고",
                 "조준 중 사용 · 라운드 1회\n이번 턴에 내 돌이 상대 돌과 처음 부딪히면 내 돌이 하나 복사됩니다.\n상대 돌을 못 내보내면 상대 돌도 복사돼요.", so => ConfigureTurnEffect(so, AugmentTurnEffect.CopyOnFirstHit)));
@@ -82,6 +82,9 @@ namespace Alkkagi.Editor
             where T : Augment
         {
             string path = $"{Folder}/{id}.asset";
+            // An augment that moved to its own class: replace the old asset (the library is rebuilt below).
+            var existing = AssetDatabase.LoadAssetAtPath<Augment>(path);
+            if (existing != null && !(existing is T)) AssetDatabase.DeleteAsset(path);
             var asset = AssetDatabase.LoadAssetAtPath<T>(path);
             bool created = asset == null;
             if (created)

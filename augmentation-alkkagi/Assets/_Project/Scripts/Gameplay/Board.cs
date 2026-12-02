@@ -159,12 +159,14 @@ namespace Alkkagi.Gameplay
                 }
                 byId.Remove(stone.Id);
                 stone.Place(data.Position.ToUnity());
-                if (data.Owner != stone.Owner)
+                if (data.Owner != stone.Owner || stone.LookOwner != data.Owner)
                 {
+                    // Already popped when previewed at the hit; only pop for changes seen for the first time.
+                    bool firstSeen = stone.LookOwner != data.Owner;
                     // Re-tint from the new owner's base color, then put the effect tint back on.
                     stone.SetFrozen(false, _frozenTint, _frozenOverlay);
                     stone.SetOwner(data.Owner, StoneSpriteFor(data.Owner), StoneTintFor(data.Owner));
-                    stone.PopIn();
+                    if (firstSeen) stone.PopIn();
                     changed = true;
                 }
                 stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint, _frozenOverlay);
@@ -225,6 +227,14 @@ namespace Alkkagi.Gameplay
         }
 
         /// <summary>Freeze a stone right away (e.g. on AUGMENT_USED), before the next confirmed state arrives.</summary>
+        /// <summary>Show a stone as another player's right away; the confirmed state settles it at turn end.</summary>
+        public void PreviewOwner(Stone stone, int owner)
+        {
+            if (stone.IsOut || stone.LookOwner == owner) return;
+            stone.ShowLookOf(owner, StoneSpriteFor(owner), StoneTintFor(owner));
+            stone.PopIn();
+        }
+
         public void Freeze(Stone stone) => stone.SetFrozen(true, _frozenTint, _frozenOverlay);
 
         private Sprite StoneSpriteFor(int owner) =>

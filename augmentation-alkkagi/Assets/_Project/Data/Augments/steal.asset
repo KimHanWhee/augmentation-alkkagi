@@ -9,9 +9,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2abb230c822c41f4eb2504e5174c82e4, type: 3}
+  m_Script: {fileID: 11500000, guid: 9189c8b76b1978f478603ce3068eb1e4, type: 3}
   m_Name: steal
-  m_EditorClassIdentifier: Alkkagi.Augments::Alkkagi.Augments.TurnEffectAugment
+  m_EditorClassIdentifier: Alkkagi.Augments::Alkkagi.Augments.StealAugment
   _id: steal
   _displayName: "\uC54C\uC744 \uAC00\uC838\uAC00"
   _description: "\uC870\uC900 \uC911 \uC0AC\uC6A9 \xB7 \uB77C\uC6B4\uB4DC 1\uD68C\n\uC774\uBC88

@@ -24,6 +24,9 @@ namespace Alkkagi.Gameplay.Augments
         /// <summary>Spend one charge of a round-limited passive; it is reported to the authority with the turn.</summary>
         public void SpendCharge(int owner, Augment augment) => _runtime.SpendLocally(owner, augment.Id);
 
+        /// <summary>The owner had this active approved (AUGMENT_USED) during the current turn.</summary>
+        public bool UsedThisTurn(int owner, Augment augment) => _runtime.UsedThisTurn(owner, augment);
+
         /// <summary>The stone touched any other stone since the shot began.</summary>
         public bool HasHitStone(Stone stone) => _runtime.HitThisShot(stone);
 
@@ -53,6 +56,8 @@ namespace Alkkagi.Gameplay.Augments
         private readonly HashSet<Stone> _hitThisShot = new HashSet<Stone>();
         private readonly Dictionary<string, int> _shotCounters = new Dictionary<string, int>();
         private readonly List<Augment> _rescueOrder = new List<Augment>();
+        // Actives approved this turn, for hooks that react to them later in the turn (e.g. steal's color preview).
+        private readonly HashSet<(int, string)> _usedThisTurn = new HashSet<(int, string)>();
         private readonly AugmentContext _context;
 
         public AugmentLibrary Library => _library;
@@ -130,6 +135,7 @@ namespace Alkkagi.Gameplay.Augments
             _reportedThisShot.Clear();
             _hitThisShot.Clear();
             _shotCounters.Clear();
+            _usedThisTurn.Clear();
         }
 
         /// <summary>Round-limited passives that fired since the shot, for TURN_COMMIT.chargeUses.</summary>
@@ -168,6 +174,16 @@ namespace Alkkagi.Gameplay.Augments
 
         internal bool HitThisShot(Stone stone) => _hitThisShot.Contains(stone);
 
+        internal bool UsedThisTurn(int owner, Augment augment) => _usedThisTurn.Contains((owner, augment.Id));
+
+        /// <summary>A hit this screen saw (simulated or replayed): visual-only hooks.</summary>
+        public void HandleHitSeen(in CollisionInfo hit)
+        {
+            if (hit.A == null || hit.B == null) return;
+            foreach (var augment in _owned[hit.A.Owner]) augment.OnHitSeen(_context, hit.A, hit.B);
+            foreach (var augment in _owned[hit.B.Owner]) augment.OnHitSeen(_context, hit.B, hit.A);
+        }
+
         internal int ShotCounter(Augment augment) => _shotCounters.TryGetValue(augment.Id, out int n) ? n : 0;
 
         internal void BumpShotCounter(Augment augment) => _shotCounters[augment.Id] = ShotCounter(augment) + 1;
@@ -183,7 +199,9 @@ namespace Alkkagi.Gameplay.Augments
 
         public void ApplyActive(int player, string augmentId, Stone target)
         {
-            if (_library.Find(augmentId) is ActiveAugment active) active.Apply(_context, target);
+            if (!(_library.Find(augmentId) is ActiveAugment active)) return;
+            _usedThisTurn.Add((player, augmentId));
+            active.Apply(_context, target);
         }
     }
 }
