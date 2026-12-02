@@ -50,6 +50,9 @@ namespace Alkkagi.Gameplay
         private float _snapshotTimer;
         // Hits simulated since the last snapshot, sent along so watchers get the same impact feedback.
         private readonly List<HitDto> _pendingHits = new List<HitDto>();
+        // Every touching pair of this shot, first touch order, for TURN_COMMIT.contacts.
+        private readonly List<ContactDto> _turnContacts = new List<ContactDto>();
+        private readonly HashSet<(int, int)> _turnContactPairs = new HashSet<(int, int)>();
         // Time.time when the current turn's shot window closes, or a negative value for no limit.
         private float _turnDeadlineAt = -1f;
         // Our SHOOT has gone out but no TURN_RESULT confirmed it yet.
@@ -349,6 +352,8 @@ namespace Alkkagi.Gameplay
                     a = hit.A.Id, b = hit.B.Id, x = hit.Point.x, y = hit.Point.y,
                     impulse = hit.Impulse, speed = hit.RelativeSpeed,
                 });
+                var pair = hit.A.Id < hit.B.Id ? (hit.A.Id, hit.B.Id) : (hit.B.Id, hit.A.Id);
+                if (_turnContactPairs.Add(pair)) _turnContacts.Add(new ContactDto { a = pair.Item1, b = pair.Item2 });
             }
             _augments?.HandleCollision(hit);
         }
@@ -363,6 +368,7 @@ namespace Alkkagi.Gameplay
             var msg = new TurnCommitMsg();
             foreach (var s in _liveBuffer) msg.stones.Add(ToDto(s));
             msg.outStoneIds.AddRange(_outBuffer);
+            msg.contacts.AddRange(_turnContacts);
             if (_augments != null)
             {
                 foreach (var use in _augments.PendingUses)
@@ -482,6 +488,8 @@ namespace Alkkagi.Gameplay
             _snapshotTick = 0;
             _lastRemoteTick = 0;
             _pendingHits.Clear();
+            _turnContacts.Clear();
+            _turnContactPairs.Clear();
             _snapshotTimer = 0f;
             _board.SetRemoteControlled(!IsLocalTurn);
             // Stones may have gone out last turn; stat augments that depend on the count update now.

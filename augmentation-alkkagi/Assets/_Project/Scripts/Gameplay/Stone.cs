@@ -18,6 +18,9 @@ namespace Alkkagi.Gameplay
         // How much of the effect tint mixes into the stone color when an overlay already shows the effect.
         private const float TintWithOverlay = 0.3f;
         private const float TintWithoutOverlay = 0.6f;
+        // Pop-in when a rule creates or takes over a stone: start size and duration (unscaled seconds).
+        private const float PopStartScale = 0.3f;
+        private const float PopDuration = 0.3f;
 
         private Rigidbody2D _body;
         private CircleCollider2D _collider;
@@ -179,6 +182,35 @@ namespace Alkkagi.Gameplay
             if (_highlight == null || !_highlight.enabled) return;
             float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * HighlightPulseSpeed);
             _highlight.color = new Color(_highlightColor.r, _highlightColor.g, _highlightColor.b, Mathf.Lerp(HighlightMinAlpha, 1f, pulse));
+        }
+
+        /// <summary>The authority gave this stone to another player (e.g. 알을 가져가).</summary>
+        public void SetOwner(int owner, Sprite sprite, Color color)
+        {
+            Owner = owner;
+            name = $"Stone_{Id}_P{owner}";
+            _baseColor = color;
+            _renderer.sprite = sprite != null ? sprite : PlaceholderSprites.Circle;
+            if (!IsFrozen) _renderer.color = color;
+        }
+
+        /// <summary>Grow in from small, so a stone that changed or appeared catches the eye.</summary>
+        public void PopIn()
+        {
+            if (isActiveAndEnabled) StartCoroutine(PopRoutine(transform.localScale));
+        }
+
+        private IEnumerator PopRoutine(Vector3 fullScale)
+        {
+            for (float t = 0f; t < PopDuration; t += Time.unscaledDeltaTime)
+            {
+                float k = t / PopDuration;
+                // Overshoot a little before settling: reads as a "pop" rather than a fade.
+                float scale = Mathf.LerpUnclamped(PopStartScale, 1f, 1f - Mathf.Pow(1f - k, 3f) + Mathf.Sin(k * Mathf.PI) * 0.15f);
+                transform.localScale = fullScale * scale;
+                yield return null;
+            }
+            transform.localScale = fullScale;
         }
 
         public void Fall(float duration)

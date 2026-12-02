@@ -419,7 +419,10 @@ namespace Alkkagi.Net.Authority
                 chargeUses.Add(new ChargeUse(owner, use.augmentId));
             }
 
-            var result = _state.CommitTurn(index, stones, msg.outStoneIds, chargeUses, out var outcome);
+            var contacts = new List<StoneContact>(msg.contacts.Count);
+            foreach (var contact in msg.contacts) contacts.Add(new StoneContact(contact.a, contact.b));
+
+            var result = _state.CommitTurn(index, stones, msg.outStoneIds, chargeUses, contacts, out var outcome);
             if (result != CommandResult.Ok)
             {
                 SendRejection(playerId, result);

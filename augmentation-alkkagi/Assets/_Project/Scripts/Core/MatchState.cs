@@ -57,6 +57,7 @@ namespace Alkkagi.Core
     {
         public const int NoPlayer = -1;
         private static readonly ChargeUse[] NoChargeUses = Array.Empty<ChargeUse>();
+        private static readonly StoneContact[] NoContacts = Array.Empty<StoneContact>();
 
         private readonly MatchSettings _settings;
         private readonly AugmentSetup _augments;
@@ -69,6 +70,10 @@ namespace Alkkagi.Core
         // Frozen effects end within a couple of turns, so a handful of passes always reaches someone who can shoot.
         private const int MaxBlockedPasses = 8;
         private int _pendingFirstPlayer;
+        // Rules can add stones mid-round (copies); ids keep counting up so they never collide.
+        private int _nextStoneId;
+        // Actives used this turn whose effect lands when the turn is committed.
+        private readonly List<AugmentTurnEffect> _turnEffects = new List<AugmentTurnEffect>();
         // Augments that can be drawn this match: the full catalog minus whatever the room switched off.
         private AugmentCatalog _pool;
 
@@ -237,19 +242,25 @@ namespace Alkkagi.Core
             }
 
             instance.Consume();
+            if (instance.Def.TurnEffect != AugmentTurnEffect.None) _turnEffects.Add(instance.Def.TurnEffect);
             if (instance.Def.TargetEffectId != null)
                 AddEffect(target, new StoneEffect(instance.Def.TargetEffectId, Turn + instance.Def.TargetEffectTurns));
             return CommandResult.Ok;
         }
 
         public CommandResult CommitTurn(int player, IReadOnlyList<StoneData> stones, IReadOnlyCollection<int> outStoneIds, out TurnOutcome outcome) =>
-            CommitTurn(player, stones, outStoneIds, NoChargeUses, out outcome);
+            CommitTurn(player, stones, outStoneIds, NoChargeUses, NoContacts, out outcome);
+
+        public CommandResult CommitTurn(int player, IReadOnlyList<StoneData> stones, IReadOnlyCollection<int> outStoneIds,
+            IReadOnlyList<ChargeUse> chargeUses, out TurnOutcome outcome) =>
+            CommitTurn(player, stones, outStoneIds, chargeUses, NoContacts, out outcome);
 
         /// <param name="stones">Resting state reported by the shooter. Unreported live stones keep their last state.</param>
         /// <param name="outStoneIds">Stones that left the board during this turn.</param>
         /// <param name="chargeUses">Round-limited passives that fired during the shot.</param>
+        /// <param name="contacts">Stones that touched during the shot, in order; drives turn-end augment effects.</param>
         public CommandResult CommitTurn(int player, IReadOnlyList<StoneData> stones, IReadOnlyCollection<int> outStoneIds,
-            IReadOnlyList<ChargeUse> chargeUses, out TurnOutcome outcome)
+            IReadOnlyList<ChargeUse> chargeUses, IReadOnlyList<StoneContact> contacts, out TurnOutcome outcome)
         {
             outcome = TurnOutcome.None;
             if (Phase != MatchPhase.Simulating) return CommandResult.WrongPhase;
@@ -264,8 +275,20 @@ namespace Alkkagi.Core
             {
                 if (!_stones.ContainsKey(id)) return CommandResult.InvalidStone;
             }
+            foreach (var contact in contacts)
+            {
+                if (!_stones.ContainsKey(contact.A) || !_stones.ContainsKey(contact.B)) return CommandResult.InvalidStone;
+            }
             var chargeResult = ValidateChargeUses(chargeUses);
             if (chargeResult != CommandResult.Ok) return chargeResult;
+
+            // Effects judge "my stone hit theirs" by who owned what before the shot.
+            Dictionary<int, int> ownerBefore = null;
+            if (_turnEffects.Count > 0)
+            {
+                ownerBefore = new Dictionary<int, int>(_stones.Count);
+                foreach (var stone in _stones.Values) ownerBefore[stone.Id] = stone.Owner;
+            }
 
             foreach (var stone in stones)
             {
@@ -274,6 +297,13 @@ namespace Alkkagi.Core
             }
             foreach (int id in outStoneIds) _stones.Remove(id);
             foreach (var use in chargeUses) _loadouts[use.Player].Find(use.AugmentId).Consume();
+
+            if (ownerBefore != null)
+            {
+                var resolver = new TurnEffectResolver(_settings, _stones, ownerBefore, contacts, outStoneIds.ToList(), player);
+                foreach (var effect in _turnEffects) resolver.Apply(effect, ref _nextStoneId);
+            }
+            _turnEffects.Clear();
 
             outcome = ResolveTurn();
             return CommandResult.Ok;
@@ -361,6 +391,7 @@ namespace Alkkagi.Core
         {
             CurrentPlayer = OpponentOf(CurrentPlayer);
             Turn++;
+            _turnEffects.Clear();
             ExpireEffects();
             Phase = MatchPhase.Aim;
         }
@@ -421,6 +452,8 @@ namespace Alkkagi.Core
 
             _stones.Clear();
             foreach (var stone in StoneLayout.CreateRows(_settings)) _stones.Add(stone.Id, stone);
+            _nextStoneId = _stones.Count == 0 ? 0 : _stones.Keys.Max() + 1;
+            _turnEffects.Clear();
             foreach (var loadout in _loadouts) loadout.RechargeAll();
 
             Phase = MatchPhase.Aim;

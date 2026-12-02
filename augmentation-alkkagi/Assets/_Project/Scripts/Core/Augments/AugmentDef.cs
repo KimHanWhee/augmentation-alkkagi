@@ -25,6 +25,19 @@ namespace Alkkagi.Core.Augments
         AnyStone,
     }
 
+    /// <summary>
+    /// What an active augment does to the board when the turn it was used in ends, decided by the authority.
+    /// Values are serialized in assets: only append.
+    /// </summary>
+    public enum AugmentTurnEffect
+    {
+        None,
+        /// <summary>Opponent stones the shooter's stones touched become the shooter's.</summary>
+        ConvertHitStones,
+        /// <summary>The first shooter-opponent touch copies the shooter's stone (and the opponent's if none went out).</summary>
+        CopyOnFirstHit,
+    }
+
     public static class AugmentTargeting
     {
         /// <summary>The one rule for valid targets, shared by the authority and the client's click check.</summary>
@@ -56,9 +69,12 @@ namespace Alkkagi.Core.Augments
         public string TargetEffectId { get; }
         /// <summary>How many more turn ends the target effect survives after the current turn.</summary>
         public int TargetEffectTurns { get; }
+        /// <summary>Applied by the authority when the turn this augment was used in is committed.</summary>
+        public AugmentTurnEffect TurnEffect { get; }
 
         public AugmentDef(string id, AugmentKind kind, AugmentWindow window = AugmentWindow.None, int chargesPerRound = 0,
-            AugmentTarget target = AugmentTarget.None, string targetEffectId = null, int targetEffectTurns = 0)
+            AugmentTarget target = AugmentTarget.None, string targetEffectId = null, int targetEffectTurns = 0,
+            AugmentTurnEffect turnEffect = AugmentTurnEffect.None)
         {
             if (string.IsNullOrEmpty(id)) throw new ArgumentException("Augment id is required.", nameof(id));
             if (chargesPerRound < 0) throw new ArgumentOutOfRangeException(nameof(chargesPerRound));
@@ -71,6 +87,8 @@ namespace Alkkagi.Core.Augments
             if (targetEffectId != null && target == AugmentTarget.None)
                 throw new ArgumentException($"Augment '{id}' has a target effect but no target.", nameof(targetEffectId));
             if (targetEffectTurns < 0) throw new ArgumentOutOfRangeException(nameof(targetEffectTurns));
+            if (kind == AugmentKind.Passive && turnEffect != AugmentTurnEffect.None)
+                throw new ArgumentException($"Passive augment '{id}' cannot have a turn effect.", nameof(turnEffect));
 
             Id = id;
             Kind = kind;
@@ -79,6 +97,7 @@ namespace Alkkagi.Core.Augments
             Target = target;
             TargetEffectId = targetEffectId;
             TargetEffectTurns = targetEffectTurns;
+            TurnEffect = turnEffect;
         }
 
         public bool NeedsTarget => Target != AugmentTarget.None;

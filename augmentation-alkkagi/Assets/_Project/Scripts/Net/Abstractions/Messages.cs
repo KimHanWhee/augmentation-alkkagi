@@ -106,6 +106,14 @@ namespace Alkkagi.Net
     }
 
     /// <summary>A stone-on-stone hit the shooter simulated, so watchers can play the same impact feedback.</summary>
+    /// <summary>Two stones touched during the shot (TURN_COMMIT.contacts), in the order it happened.</summary>
+    [Serializable]
+    public sealed class ContactDto
+    {
+        public int a;
+        public int b;
+    }
+
     [Serializable]
     public sealed class HitDto
     {
@@ -202,6 +210,8 @@ namespace Alkkagi.Net
         public List<StoneDto> stones = new List<StoneDto>();
         public List<int> outStoneIds = new List<int>();
         public List<ChargeUseDto> chargeUses = new List<ChargeUseDto>();
+        /// <summary>Each touching pair once, first touch order. Augments such as 알을 가져가 resolve from it.</summary>
+        public List<ContactDto> contacts = new List<ContactDto>();
 
         public TurnCommitMsg() : base(MessageTypes.TurnCommit) { }
     }

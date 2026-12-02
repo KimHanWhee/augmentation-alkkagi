@@ -32,7 +32,7 @@
 | `REROLL_AUGMENT` | 리롤 (패배자 1회) | - |
 | `SHOOT` | 발사 (슈터) | `stoneId`, `dirX`, `dirY`, `power` |
 | `SNAPSHOT` | 시뮬레이션 중 `GameConfig.snapshotRate`(기본 20Hz) 주기 (슈터). `tick`은 턴마다 1부터 | `tick`, `stones[]` (아직 판 위에 있는 돌만), `hits[]` (직전 스냅샷 이후 돌끼리 충돌) |
-| `TURN_COMMIT` | 전체 정지 (슈터) | `stones[]`, `outStoneIds[]`, `chargeUses[]` |
+| `TURN_COMMIT` | 전체 정지 (슈터) | `stones[]`, `outStoneIds[]`, `chargeUses[]`, `contacts[]` (이번 샷에서 맞닿은 돌 쌍, 처음 닿은 순서, 쌍마다 한 번) |
 | `USE_AUGMENT` | 액티브 사용 | `augmentId`, `targetStoneId?` |
 
 ## 권한 주체 → 클라
@@ -47,7 +47,7 @@
 | `SNAPSHOT_RELAY` | 슈터 스냅샷 중계 (슈터를 뺀 나머지에게) | `tick`, `stones[]`, `hits[]` |
 | `AUGMENT_USED` | 액티브 사용 승인 | `playerId`, `augmentId`, `targetStoneId?`, `chargesLeft` |
 | `AUGMENT_REJECTED` | 액티브 사용 거절 | `augmentId`, `reason` |
-| `TURN_RESULT` | 턴 확정 (정답 상태) | `stones[]`, `outStoneIds[]`, `charges{}` |
+| `TURN_RESULT` | 턴 확정 (정답 상태) | `stones[]`, `outStoneIds[]`, `charges{}`. 증강 때문에 `owner`가 바뀐 돌이나 새 `id`의 돌(복사)이 있을 수 있다. 클라는 주인을 바꾸고 새 돌을 만든다 |
 | `ROUND_END` | 라운드 종료 | `winnerId` (무승부면 `null`), `score{}` |
 | `MATCH_END` | 매치 종료 | `winnerId`, `score{}` |
 | `ERROR` | 잘못된 요청 | `code`, `message` |
@@ -61,6 +61,9 @@
 
 // chargeUses[]: 시뮬레이션 중 발동한 라운드 횟수제 패시브 (예: 쿠션). 슈터가 보고, 권한 주체가 검증·차감
 [ { "playerId": "p2", "augmentId": "cushion" } ]
+
+// contacts[] (TURN_COMMIT): 돌 id 쌍. 턴 끝 증강 효과(알을 가져가, 돌이 복사가 된다고)를 권한 주체가 이걸로 판정
+[ { "a": 0, "b": 7 }, { "a": 7, "b": 8 } ]
 
 // charges: 플레이어별 라운드 횟수제 증강(액티브 + 쿠션 같은 패시브)의 남은 횟수
 { "p1": { "freeze": 1, "brake": 2 }, "p2": { "double_shot": 1 } }
@@ -108,6 +111,10 @@
   - 통과 시 차감 후 `AUGMENT_USED` 브로드캐스트, 실패 시 요청자에게만 `AUGMENT_REJECTED`
 - `PICK_AUGMENT`: 받은 `options[]` 안의 ID인가, 데드라인 전인가. 같은 기기에서는 아직 안 고른 플레이어 중 자리 순서가 가장 빠른 사람의 선택으로 처리
 - `TURN_COMMIT.chargeUses[]`: 해당 플레이어가 보유한 라운드 횟수제 패시브이고 남은 횟수 안인가
+- `TURN_COMMIT.contacts[]`: 두 돌 모두 턴 시작 때 판 위에 있던 돌인가 (아니면 `INVALID_STONE`). 이번 턴에 쓴 턴 끝 효과 액티브가 있으면 커밋을 반영한 뒤 적용한다
+  - 알을 가져가: 슈터 돌과 닿은 상대 돌 중 판에 남은 돌의 `owner`를 슈터로
+  - 돌이 복사가 된다고: 슈터 돌과 상대 돌이 처음 닿은 쌍 하나. 슈터 돌이 남아 있으면 옆에 복사, 이번 턴에 나간 상대 돌이 없으면 상대 돌도 옆에 복사. 새 돌 id는 라운드 안에서 계속 증가하고, 판 안·다른 돌과 겹치지 않는 가장 가까운 자리(판 중앙 쪽 우선)에 놓는다. 자리가 없으면 만들지 않는다
+  - 판정은 샷 전의 주인 기준. 바뀐 주인 때문에 라운드가 끝날 수 있다 (상대 돌이 0개면 승리)
 - `REROLL_AUGMENT`: 직전 라운드 패배자이고 미사용인가
 - `ROOM_SETTINGS`: 방장인가, 대기방인가, 시간 값이 `GameConfig`의 선택지 안인가, 꺼진 증강이 모두 존재하고 켜진 증강이 최소 개수 이상인가
 - 턴 시간제한: `Aim` 동안만 잰다. 넘기면 발사 없이 다음 플레이어의 `TURN_START` (돌은 그대로, 효과 만료는 일반 턴 종료와 같음). 이미 쏜 샷은 끝까지 진행

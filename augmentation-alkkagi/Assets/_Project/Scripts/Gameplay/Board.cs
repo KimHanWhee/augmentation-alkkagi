@@ -89,21 +89,7 @@ namespace Alkkagi.Gameplay
             _stones.Clear();
             _outThisShot.Clear();
 
-            foreach (var data in stones)
-            {
-                var go = new GameObject();
-                go.transform.SetParent(transform, false);
-                go.transform.localPosition = data.Position.ToUnity();
-                var stone = go.AddComponent<Stone>();
-                var stats = StoneStats.FromConfig(_physicsConfig);
-                var sprite = StoneSpriteFor(data.Owner);
-                // Real art already carries the player's look; only the placeholder needs tinting.
-                var tint = sprite != null ? Color.white : _gameConfig.GetPlayerColor(data.Owner);
-                stone.Init(data.Id, data.Owner, sprite, tint, _physicsConfig, stats, MaterialFor(stats.Bounciness));
-                stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint, _frozenOverlay);
-                stone.SetRemote(_remote);
-                _stones.Add(stone);
-            }
+            foreach (var data in stones) CreateStone(data);
             // After every stone exists, so stat hooks that count stones see the whole board.
             RefreshStats();
         }
@@ -135,23 +121,61 @@ namespace Alkkagi.Gameplay
             outStoneIds.AddRange(_outThisShot);
         }
 
-        /// <summary>Snaps every stone to the authority's confirmed state; stones it no longer lists are removed.</summary>
+        private Stone CreateStone(StoneData data)
+        {
+            var go = new GameObject();
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = data.Position.ToUnity();
+            var stone = go.AddComponent<Stone>();
+            var stats = StoneStats.FromConfig(_physicsConfig);
+            stone.Init(data.Id, data.Owner, StoneSpriteFor(data.Owner), StoneTintFor(data.Owner), _physicsConfig, stats, MaterialFor(stats.Bounciness));
+            stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint, _frozenOverlay);
+            stone.SetRemote(_remote);
+            _stones.Add(stone);
+            return stone;
+        }
+
+        // Real art already carries the player's look; only the placeholder needs tinting.
+        private Color StoneTintFor(int owner) => StoneSpriteFor(owner) != null ? Color.white : _gameConfig.GetPlayerColor(owner);
+
+        /// <summary>
+        /// Snaps every stone to the authority's confirmed state: stones it no longer lists are removed, stones it
+        /// gave to another player change hands, and stones it created (e.g. copies) appear.
+        /// </summary>
         public void ApplyConfirmedState(IReadOnlyCollection<StoneData> liveStones)
         {
             _remoteTargets.Clear();
             var byId = new Dictionary<int, StoneData>(liveStones.Count);
             foreach (var data in liveStones) byId[data.Id] = data;
 
+            bool changed = false;
             foreach (var stone in _stones)
             {
                 if (stone.IsOut) continue;
-                if (byId.TryGetValue(stone.Id, out var data))
+                if (!byId.TryGetValue(stone.Id, out var data))
                 {
-                    stone.Place(data.Position.ToUnity());
-                    stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint, _frozenOverlay);
+                    stone.Fall(_fallDuration);
+                    continue;
                 }
-                else stone.Fall(_fallDuration);
+                byId.Remove(stone.Id);
+                stone.Place(data.Position.ToUnity());
+                if (data.Owner != stone.Owner)
+                {
+                    // Re-tint from the new owner's base color, then put the effect tint back on.
+                    stone.SetFrozen(false, _frozenTint, _frozenOverlay);
+                    stone.SetOwner(data.Owner, StoneSpriteFor(data.Owner), StoneTintFor(data.Owner));
+                    stone.PopIn();
+                    changed = true;
+                }
+                stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint, _frozenOverlay);
             }
+            // Whatever is left is new to this board.
+            foreach (var data in byId.Values)
+            {
+                CreateStone(data).PopIn();
+                changed = true;
+            }
+            if (changed) RefreshStats();
         }
 
         /// <summary>
