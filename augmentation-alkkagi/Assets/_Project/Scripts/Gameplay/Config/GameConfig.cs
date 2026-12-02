@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Alkkagi.Core;
 using Alkkagi.Core.Augments;
 using UnityEngine;
@@ -27,8 +28,12 @@ namespace Alkkagi.Gameplay.Config
         [SerializeField, Min(0f)] private float _spawnRowOffset = 2.4f;
         [Tooltip("Horizontal distance between stones in a row.")]
         [SerializeField, Min(0f)] private float _spawnSpacing = 1.2f;
-        [Tooltip("One color per player, in player order.")]
-        [SerializeField] private Color[] _playerColors = { new Color(0.95f, 0.95f, 0.92f), new Color(0.15f, 0.15f, 0.18f) };
+        [Tooltip("Per seat: white, black, red, blue (matches the stone art). Turn badge and placeholder stones use these.")]
+        [SerializeField] private Color[] _playerColors =
+        {
+            new Color(0.95f, 0.95f, 0.92f), new Color(0.15f, 0.15f, 0.18f),
+            new Color(0.93f, 0.27f, 0.2f), new Color(0.2f, 0.56f, 0.95f),
+        };
 
         [Header("View")]
         [Tooltip("Extra space around the board in the camera view, in Unity units.")]
@@ -57,6 +62,17 @@ namespace Alkkagi.Gameplay.Config
         [SerializeField, Min(1f)] private float _endVoteSeconds = 20f;
         [Tooltip("The host cannot switch off augments below this many.")]
         [SerializeField, Min(0)] private int _minEnabledAugments = 5;
+        [Header("Board sizes (waiting room)")]
+        [Tooltip("Half sizes the host can pick, smallest first: 작게, 보통, 크게, 아주 크게. Board art exists for each (tools/art/make_board.py).")]
+        [SerializeField] private float[] _boardSizes = { 4f, 5f, 6f, 7f };
+        [Tooltip("1-based option used automatically for 2 players / for 3-4 players.")]
+        [SerializeField, Min(1)] private int _autoBoardSizeTwo = 2;
+        [SerializeField, Min(1)] private int _autoBoardSizeMore = 3;
+        [Tooltip("Stone rows sit at this share of the half size, snapped to the grid spacing.")]
+        [SerializeField, Range(0.2f, 0.9f)] private float _spawnRowRatio = 0.6f;
+        [SerializeField, Min(0.1f)] private float _gridSpacing = 0.6f;
+        [Tooltip("With 3-4 players rows stay at least this far out, so rows on adjacent sides don't touch at the corners.")]
+        [SerializeField, Min(0f)] private float _crowdedMinRowOffset = 3f;
 
         [Header("Feel")]
         [SerializeField] private FeelSettings _feel = new FeelSettings();
@@ -77,14 +93,22 @@ namespace Alkkagi.Gameplay.Config
         public int TurnWarningSeconds => _turnWarningSeconds;
         public int RoundsToWin => _roundsToWin;
 
-        public Color GetPlayerColor(int player) => _playerColors[player];
+        public Color GetPlayerColor(int player) => _playerColors[Mathf.Clamp(player, 0, _playerColors.Length - 1)];
 
         public BoardRules CreateBoardRules() => new BoardRules(_boardHalfSize);
 
         public AugmentRules ToAugmentRules() =>
             new AugmentRules(_augmentOptions, _comebackOptions, _comebackRerolls, _maxActiveAugments);
 
-        public RoomRules ToRoomRules() => new RoomRules(_turnSecondOptions, _pickSecondOptions, _minEnabledAugments, _endVoteSeconds);
+        public RoomRules ToRoomRules() => new RoomRules(_turnSecondOptions, _pickSecondOptions, _minEnabledAugments, _endVoteSeconds, ToBoardSizing());
+
+        public BoardSizing ToBoardSizing() =>
+            new BoardSizing(_boardSizes, _autoBoardSizeTwo, _autoBoardSizeMore, _spawnRowRatio, _gridSpacing, _crowdedMinRowOffset);
+
+        public IReadOnlyList<float> BoardSizes => _boardSizes;
+
+        /// <summary>Camera half height per unit of board half size: keeps the board the same size on screen at any board size.</summary>
+        public float CameraScale => (_boardHalfSize + _cameraPadding) / _boardHalfSize;
 
         /// <summary>Settings a freshly created online room starts with: default timers, every augment on.</summary>
         public RoomSettings DefaultRoomSettings() => new RoomSettings(_defaultTurnSeconds, _defaultPickSeconds, null);

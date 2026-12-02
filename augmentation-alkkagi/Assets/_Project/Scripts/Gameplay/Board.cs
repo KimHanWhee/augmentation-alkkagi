@@ -17,8 +17,8 @@ namespace Alkkagi.Gameplay
         [SerializeField, Min(0.01f)] private float _fallDuration = 0.35f;
         [Tooltip("Sandbox: spawn the default layout on start. Off when a match controller drives spawning.")]
         [SerializeField] private bool _spawnSandboxOnStart = true;
-        [Tooltip("Board art, 1 unit across. Empty uses a flat square in the surface color.")]
-        [SerializeField] private Sprite _surfaceSprite;
+        [Tooltip("Board art per size, matched by half size (GameConfig board sizes). The closest one is used.")]
+        [SerializeField] private BoardArt[] _surfaceArts = new BoardArt[0];
         [Tooltip("Stone art per player, 1 unit across. A missing entry uses a circle tinted with the player color.")]
         [SerializeField] private Sprite[] _stoneSprites = new Sprite[0];
         [Tooltip("Pulsing ring around stones that can be picked as an augment target.")]
@@ -62,7 +62,24 @@ namespace Alkkagi.Gameplay
         public SettleState SettleState => _settle?.State ?? SettleState.Idle;
         public bool IsSimulating => SettleState == SettleState.Moving;
         public float MaxSpeed { get; private set; }
-        public float HalfSize => _gameConfig.BoardHalfSize;
+        public float HalfSize => _halfSize > 0f ? _halfSize : _gameConfig.BoardHalfSize;
+        // Set per match from ROUND_START; 0 until then (the config's default board).
+        private float _halfSize;
+        private Camera _camera;
+
+        [Serializable]
+        public struct BoardArt
+        {
+            public float HalfSize;
+            public Sprite Sprite;
+        }
+
+        /// <summary>Switch to another board size (art, out line, camera); stones are respawned right after.</summary>
+        public void SetHalfSize(float halfSize)
+        {
+            _halfSize = halfSize;
+            ApplyConfig();
+        }
         /// <summary>Another client is simulating this shot; stones follow its snapshots.</summary>
         public bool IsRemoteControlled => _remote;
 
@@ -258,7 +275,7 @@ namespace Alkkagi.Gameplay
             {
                 if (!stone.IsOut) _freeSpotBuffer.Add(new StoneData(stone.Id, stone.Owner, stone.Position.ToNumerics(), default, stone.Radius));
             }
-            var settings = _gameConfig.ToMatchSettings(_physicsConfig.StoneRadius);
+            var settings = _gameConfig.ToMatchSettings(_physicsConfig.StoneRadius).WithBoard(HalfSize, 0f);
             return StonePlacement.IsFree(settings, _freeSpotBuffer, position.ToNumerics(), _physicsConfig.StoneRadius);
         }
 
@@ -289,7 +306,7 @@ namespace Alkkagi.Gameplay
         public void ShowCornerZones(float size, Color color)
         {
             ClearAugmentMarks();
-            float center = _gameConfig.BoardHalfSize - size * 0.5f;
+            float center = HalfSize - size * 0.5f;
             for (int sx = -1; sx <= 1; sx += 2)
             {
                 for (int sy = -1; sy <= 1; sy += 2)
@@ -340,14 +357,32 @@ namespace Alkkagi.Gameplay
 
         private void ApplyConfig()
         {
-            _rules = _gameConfig.CreateBoardRules();
+            _rules = new BoardRules(HalfSize);
             _settle = null;
             // Rebuilt lazily so values edited in play mode take effect on the next spawn.
             _materials.Clear();
 
-            _surface.sprite = _surfaceSprite != null ? _surfaceSprite : PlaceholderSprites.Square;
-            _surface.color = _surfaceSprite != null ? Color.white : _surfaceColor;
-            _surface.transform.localScale = Vector3.one * (_gameConfig.BoardHalfSize * 2f);
+            var art = SurfaceSpriteFor(HalfSize);
+            _surface.sprite = art != null ? art : PlaceholderSprites.Square;
+            _surface.color = art != null ? Color.white : _surfaceColor;
+            _surface.transform.localScale = Vector3.one * (HalfSize * 2f);
+            if (_camera == null) _camera = Camera.main;
+            // The board keeps its size on screen; on a bigger board stones simply look smaller.
+            if (_camera != null) _camera.orthographicSize = HalfSize * _gameConfig.CameraScale;
+        }
+
+        private Sprite SurfaceSpriteFor(float halfSize)
+        {
+            Sprite best = null;
+            float bestGap = float.MaxValue;
+            foreach (var art in _surfaceArts)
+            {
+                float gap = Mathf.Abs(art.HalfSize - halfSize);
+                if (art.Sprite == null || gap >= bestGap) continue;
+                best = art.Sprite;
+                bestGap = gap;
+            }
+            return best;
         }
 
         private void HandleShoot(Stone stone, Shot shot)

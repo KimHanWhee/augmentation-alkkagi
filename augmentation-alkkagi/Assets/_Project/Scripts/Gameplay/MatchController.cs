@@ -74,8 +74,11 @@ namespace Alkkagi.Gameplay
         /// <summary>Last round winner index, or NoPlayer for a draw.</summary>
         public int RoundWinner { get; private set; } = MatchState.NoPlayer;
         public int MatchWinner { get; private set; } = MatchState.NoPlayer;
-        public IReadOnlyList<string> PlayerIds => _playerIds;
         public IReadOnlyDictionary<string, int> Score { get; private set; } = new Dictionary<string, int>();
+        /// <summary>Last round's placing (1 = first) and rank points per player id; empty after a draw.</summary>
+        public IReadOnlyDictionary<string, int> RoundRanks { get; private set; } = new Dictionary<string, int>();
+        public IReadOnlyDictionary<string, int> RoundPoints { get; private set; } = new Dictionary<string, int>();
+        public IReadOnlyList<string> PlayerIds => _playerIds;
         public AugmentRuntime Augments => _augments;
         /// <summary>Active augment waiting for the player to click a target stone, or null.</summary>
         public ActiveAugment Targeting { get; private set; }
@@ -111,7 +114,7 @@ namespace Alkkagi.Gameplay
         public bool IsLocalReady => _roomPlayers.Exists(p => p.ready && _net != null && Contains(_net.LocalPlayerIds, p.playerId));
         /// <summary>The room is full and everyone but the host is ready, so the host may start.</summary>
         public bool CanHostStart =>
-            _roomPlayers.Count >= MatchSettings.SupportedPlayerCount && _roomPlayers.TrueForAll(p => p.playerId == HostId || p.ready);
+            _roomPlayers.Count >= MatchSettings.MinPlayerCount && _roomPlayers.TrueForAll(p => p.playerId == HostId || p.ready);
 
         /// <summary>Seconds left to shoot this turn, or -1 when the turn has no time limit.</summary>
         public float TurnSecondsLeft => _turnDeadlineAt < 0f ? -1f : Mathf.Max(0f, _turnDeadlineAt - Time.time);
@@ -186,7 +189,7 @@ namespace Alkkagi.Gameplay
             _net = net;
             if (augmentLibrary != null)
             {
-                _augments = new AugmentRuntime(augmentLibrary, _board, MatchSettings.SupportedPlayerCount);
+                _augments = new AugmentRuntime(augmentLibrary, _board, MatchSettings.MaxPlayerCount);
                 _board.StatsProvider = (owner, baseline) => _augments.StatsFor(owner, baseline);
                 _board.AuraProvider = _augments.AuraFor;
                 _board.OutRescue = _augments.TryRescue;
@@ -229,7 +232,7 @@ namespace Alkkagi.Gameplay
         /// <summary>Waiting room, host only. Sends the whole settings set.</summary>
         public void ChangeRoomSettings(RoomSettings settings)
         {
-            var msg = new RoomSettingsMsg { turnSeconds = settings.TurnSeconds, pickSeconds = settings.PickSeconds, hideAugments = settings.HideAugments };
+            var msg = new RoomSettingsMsg { turnSeconds = settings.TurnSeconds, pickSeconds = settings.PickSeconds, hideAugments = settings.HideAugments, boardSize = settings.BoardSize };
             msg.disabledAugments.AddRange(settings.DisabledAugments);
             _net.SendRoomSettings(msg);
         }
@@ -458,7 +461,7 @@ namespace Alkkagi.Gameplay
             }
             HostId = msg.hostId;
             if (msg.settings != null)
-                RoomSettings = new RoomSettings(msg.settings.turnSeconds, msg.settings.pickSeconds, msg.settings.disabledAugments, msg.settings.hideAugments);
+                RoomSettings = new RoomSettings(msg.settings.turnSeconds, msg.settings.pickSeconds, msg.settings.disabledAugments, msg.settings.hideAugments, msg.settings.boardSize);
             if (View == MatchView.Connecting) SetView(MatchView.Lobby);
             // After the match, or after an end vote passed mid-match.
             else if (msg.inLobby && View != MatchView.Lobby && View != MatchView.ConnectionLost) ReturnToLobby();
@@ -517,6 +520,7 @@ namespace Alkkagi.Gameplay
             RoundWinner = MatchState.NoPlayer;
             MatchWinner = MatchState.NoPlayer;
             ApplyCharges(msg.charges);
+            if (msg.boardHalfSize > 0f) _board.SetHalfSize(msg.boardHalfSize);
             var stones = new List<StoneData>(msg.stones.Count);
             foreach (var dto in msg.stones) stones.Add(FromDto(dto));
             _board.Spawn(stones);
@@ -637,6 +641,8 @@ namespace Alkkagi.Gameplay
             if (!Accept(msg)) return;
             RoundWinner = msg.winnerId == null ? MatchState.NoPlayer : _playerIds.IndexOf(msg.winnerId);
             Score = msg.score;
+            RoundRanks = msg.ranks;
+            RoundPoints = msg.points;
             _roundReasons.Clear();
             foreach (var reason in msg.decidedBy)
             {

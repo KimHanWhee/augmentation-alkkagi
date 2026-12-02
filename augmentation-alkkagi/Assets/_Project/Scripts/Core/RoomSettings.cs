@@ -22,12 +22,18 @@ namespace Alkkagi.Core
         /// the shooter still needs everyone's augments to simulate, so the data keeps flowing.
         /// </summary>
         public bool HideAugments { get; }
+        /// <summary>0 = automatic by player count, otherwise a 1-based index into RoomRules.BoardHalfSizes.</summary>
+        public int BoardSize { get; }
 
-        public RoomSettings(int turnSeconds, int pickSeconds, IEnumerable<string> disabledAugments, bool hideAugments = false)
+        public const int AutoBoardSize = 0;
+
+        public RoomSettings(int turnSeconds, int pickSeconds, IEnumerable<string> disabledAugments, bool hideAugments = false,
+            int boardSize = AutoBoardSize)
         {
             TurnSeconds = turnSeconds;
             PickSeconds = pickSeconds;
             HideAugments = hideAugments;
+            BoardSize = boardSize;
             DisabledAugments = (disabledAugments ?? None).Distinct().OrderBy(id => id, StringComparer.Ordinal).ToArray();
         }
 
@@ -43,12 +49,17 @@ namespace Alkkagi.Core
         public int MinEnabledAugments { get; }
         /// <summary>How long an end-match vote stays open before it lapses.</summary>
         public float EndVoteSeconds { get; }
+        /// <summary>Board half sizes the host can pick from, smallest first (RoomSettings.BoardSize 1..N).</summary>
+        public IReadOnlyList<float> BoardHalfSizes { get; }
+        public BoardSizing Sizing { get; }
 
         public const float DefaultEndVoteSeconds = 20f;
 
         public RoomRules(IReadOnlyList<int> turnSecondOptions, IReadOnlyList<int> pickSecondOptions, int minEnabledAugments,
-            float endVoteSeconds = DefaultEndVoteSeconds)
+            float endVoteSeconds = DefaultEndVoteSeconds, BoardSizing sizing = null)
         {
+            Sizing = sizing ?? BoardSizing.Fixed;
+            BoardHalfSizes = Sizing.HalfSizes;
             if (endVoteSeconds <= 0f) throw new ArgumentOutOfRangeException(nameof(endVoteSeconds));
             EndVoteSeconds = endVoteSeconds;
             if (turnSecondOptions == null || turnSecondOptions.Count == 0) throw new ArgumentException("Need at least one turn option.", nameof(turnSecondOptions));
@@ -62,6 +73,11 @@ namespace Alkkagi.Core
         /// <summary>Checks the settings against the allowed values and the catalog. Null catalog means no augments.</summary>
         public bool IsValid(RoomSettings settings, AugmentCatalog catalog, out string reason)
         {
+            if (settings.BoardSize < 0 || settings.BoardSize > BoardHalfSizes.Count)
+            {
+                reason = $"Board size {settings.BoardSize} is not an option.";
+                return false;
+            }
             if (!TurnSecondOptions.Contains(settings.TurnSeconds))
             {
                 reason = $"Turn limit {settings.TurnSeconds}s is not an allowed option.";
@@ -91,6 +107,48 @@ namespace Alkkagi.Core
 
             reason = null;
             return true;
+        }
+    }
+
+    /// <summary>
+    /// Board sizes a room can use and where the stone rows go on each (docs/GDD.md §3). Rows sit on the grid at a fixed
+    /// share of the half size; with 3+ players they stay far enough out that rows on adjacent sides don't touch.
+    /// </summary>
+    public sealed class BoardSizing
+    {
+        public IReadOnlyList<float> HalfSizes { get; }
+        public int AutoForTwo { get; }
+        public int AutoForMore { get; }
+        public float RowRatio { get; }
+        public float GridSpacing { get; }
+        public float CrowdedMinRowOffset { get; }
+
+        /// <summary>No size choice: the match settings' own board is used as is.</summary>
+        public static readonly BoardSizing Fixed = new BoardSizing(Array.Empty<float>(), 0, 0, 0f, 0f, 0f);
+
+        public BoardSizing(IReadOnlyList<float> halfSizes, int autoForTwo, int autoForMore, float rowRatio, float gridSpacing, float crowdedMinRowOffset)
+        {
+            HalfSizes = halfSizes.ToArray();
+            if (HalfSizes.Count > 0 && (autoForTwo < 1 || autoForTwo > HalfSizes.Count || autoForMore < 1 || autoForMore > HalfSizes.Count))
+                throw new ArgumentOutOfRangeException(nameof(autoForTwo), "Automatic sizes must be valid options.");
+            AutoForTwo = autoForTwo;
+            AutoForMore = autoForMore;
+            RowRatio = rowRatio;
+            GridSpacing = gridSpacing;
+            CrowdedMinRowOffset = crowdedMinRowOffset;
+        }
+
+        /// <summary>The size option a room ends up with: its own choice, or the automatic one for this many players.</summary>
+        public int Resolve(int boardSize, int playerCount) =>
+            boardSize != RoomSettings.AutoBoardSize ? boardSize : playerCount > MatchSettings.MinPlayerCount ? AutoForMore : AutoForTwo;
+
+        public MatchSettings Apply(MatchSettings settings, int boardSize)
+        {
+            if (HalfSizes.Count == 0) return settings;
+            float half = HalfSizes[Resolve(boardSize, settings.PlayerCount) - 1];
+            float offset = MathF.Round(half * RowRatio / GridSpacing) * GridSpacing;
+            if (settings.PlayerCount > MatchSettings.MinPlayerCount) offset = MathF.Max(offset, CrowdedMinRowOffset);
+            return settings.WithBoard(half, offset);
         }
     }
 }

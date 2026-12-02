@@ -25,8 +25,8 @@
 |---|---|---|
 | `JOIN_ROOM` | 입장 | `roomCode`, `nickname` |
 | `READY` | 대기방: 준비 / 준비 취소(`ready=false`). 라운드 사이 진행 / 매치 후: 전원이 보내면 진행 (매치 후에는 온라인이면 대기방으로, 같은 기기면 바로 재대결). 턴 진행 중(`Aim`, `Simulating`)에는 `WRONG_PHASE`로 거절 | `ready` (기본 `true`) |
-| `ROOM_SETTINGS` | 대기방에서 방장만. 설정 전체를 한 번에 교체. 바뀌면 다른 사람의 준비가 풀린다 | `turnSeconds`, `pickSeconds`, `disabledAugments[]`, `hideAugments` (상대 칸 증강 숨기기, 화면 표시만) |
-| `START_MATCH` | 대기방에서 방장만. 나머지 전원이 준비됐을 때 | - |
+| `ROOM_SETTINGS` | 대기방에서 방장만. 설정 전체를 한 번에 교체. 바뀌면 다른 사람의 준비가 풀린다 | `turnSeconds`, `pickSeconds`, `disabledAugments[]`, `hideAugments` (상대 칸 증강 숨기기, 화면 표시만), `boardSize` (0 자동: 2명 보통·3~4명 크게, 1~4 작게·보통·크게·아주 크게) |
+| `START_MATCH` | 대기방에서 방장만. 2명 이상이고 나머지 전원이 준비됐을 때. 지금 방에 있는 인원(2~4)으로 매치를 만든다 | - |
 | `END_VOTE` | 매치 중(대기방 밖) 온라인만. 열린 투표가 없으면 `agree=true`로 제안, 있으면 찬성/반대 | `agree` (기본 `true`) |
 | `PICK_AUGMENT` | 증강 선택 | `augmentId` |
 | `REROLL_AUGMENT` | 리롤 (패배자 1회) | - |
@@ -43,7 +43,7 @@
 | `ROOM_STATE` | 입장·준비·설정 변경·대기방 복귀 시 | `players[]`, `hostId`, `selfId`, `settings`, `inLobby` |
 | `AUGMENT_OFFER` | 증강 선택 페이즈 (해당 플레이어에게만) | `playerId`, `options[]`, `canReroll`, `deadlineMs` (남은 시간 ms, 0이면 제한 없음) |
 | `AUGMENT_PICKED` | 선택 확정 | `playerId`, `augmentId` |
-| `ROUND_START` | 라운드 시작 | `round`, `stones[]`, `charges{}` |
+| `ROUND_START` | 라운드 시작 | `round`, `boardHalfSize` (이번 매치 판 반폭, 클라는 판 그림·판 밖 판정·카메라를 맞춘다), `stones[]` (자리 순서대로 아래·왼쪽·위·오른쪽 변에 한 줄씩, 3명은 위 생략), `charges{}` |
 | `TURN_START` | 턴 시작 (시간 초과로 넘어간 턴, 쏠 돌이 없어 건너뛴 턴 포함) | `playerId`, `turn`, `deadlineMs` (쏘기까지 남은 ms, 0이면 제한 없음), `skippedPlayerIds[]` (바로 앞에서 쏠 수 있는 돌이 없어 건너뛴 플레이어. 클라는 안내 문구를 띄운다) |
 | `SNAPSHOT_RELAY` | 슈터 스냅샷 중계 (슈터를 뺀 나머지에게) | `tick`, `stones[]`, `hits[]` |
 | `AUGMENT_USED` | 액티브 사용 승인 | `playerId`, `augmentId`, `targetStoneId?`, `chargesLeft` |
@@ -51,7 +51,7 @@
 | `AUGMENT_TRIGGERED` | 권한 주체가 직접 판정한 증강이 발동 (경화수월 되돌리기, 내가 만든 내 세상이야 승리, 진.보 성공·실패). `TURN_RESULT` 바로 **앞** (클라가 바뀌기 전 판 위에서 연출을 시작할 수 있게. 예: 경화수월은 돌이 사라진 판을 깨뜨린 뒤 되돌아온 돌을 보여준다), 돌 놓기 결과도 마찬가지로 그 `TURN_RESULT` 앞. 클라는 이름 팝업을 띄우고, `failed`면 실패 안내를 띄운다 | `playerId`, `augmentId`, `failed` |
 | `PLACEMENT_START` | 진.보 성공: 그 사람이 보너스 돌을 놓을 차례 (턴은 아직 안 끝남) | `playerId`, `deadlineMs` (턴 시간제한과 같은 길이, 0이면 제한 없음) |
 | `TURN_RESULT` | 턴 확정 (정답 상태) | `stones[]`, `outStoneIds[]`, `charges{}`. 증강 때문에 `owner`가 바뀐 돌이나 새 `id`의 돌(복사)이 있을 수 있다. 클라는 주인을 바꾸고 새 돌을 만든다 |
-| `ROUND_END` | 라운드 종료 | `winnerId` (무승부면 `null`), `score{}`, `decidedBy[]` (라운드를 결정한 증강 `{playerId, augmentId, failed}`: 모서리 승리, 진.보 실패. 보통 전멸 승리면 빈 배열. 결과 카드에 이름·설명 표시) |
+| `ROUND_END` | 라운드 종료 | `winnerId` (단독 1등, 무승부면 `null`), `ranks{}` (플레이어별 순위, 1 = 1등, 무승부면 빈 맵), `points{}` (이번 라운드 순위 점수: 인원−1 … 0), `score{}` (누적 점수), `decidedBy[]` (라운드를 결정한 증강 `{playerId, augmentId, failed}`: 모서리 승리, 진.보 실패. 보통 전멸 승리면 빈 배열. 결과 카드에 이름·설명 표시) |
 | `MATCH_END` | 매치 종료 | `winnerId`, `score{}` |
 | `ERROR` | 잘못된 요청 | `code`, `message` |
 | `END_VOTE_STATE` | 종료 투표가 열림·바뀜·닫힘 | `proposerId`, `agreed[]`, `outcome` (`PENDING` / `PASSED` / `REJECTED` / `EXPIRED`), `deadlineMs` (PENDING일 때 남은 ms) |
@@ -88,7 +88,7 @@
 | code | 의미 |
 |---|---|
 | `UNKNOWN_PLAYER` | 입장하지 않은 플레이어의 요청 |
-| `ROOM_FULL` | 방 인원 초과 |
+| `ROOM_FULL` | 방 인원 초과 (온라인 4명, 같은 기기 2명) |
 | `WRONG_PHASE` | 지금 단계에서 허용되지 않는 요청 |
 | `NOT_YOUR_TURN` | 현재 턴 플레이어가 아님 |
 | `INVALID_STONE` | 없거나, 이미 탈락했거나, 동결됐거나, 남의 돌 |
@@ -122,10 +122,12 @@
   - 판정은 샷 전의 주인 기준. 바뀐 주인 때문에 라운드가 끝날 수 있다 (상대 돌이 0개면 승리)
 - `REROLL_AUGMENT`: 직전 라운드 패배자이고 미사용인가
 - `ROOM_SETTINGS`: 방장인가, 대기방인가, 시간 값이 `GameConfig`의 선택지 안인가, 꺼진 증강이 모두 존재하고 켜진 증강이 최소 개수 이상인가
+- 개인전 (2~4명, docs/GDD.md §3.1): 턴은 자리 순서(p1 → p2 → p3 → p4)로 돌고 순위가 정해진 사람은 건너뛴다. 돌이 다 나간 사람은 남은 순위 중 가장 낮은 순위(같은 턴에 함께면 공동), 모서리 승리는 가장 높은 순위를 받고 라운드에서 빠진다(남은 돌은 판에서 치움). 남은 사람이 1명이면 그 사람이 남은 최고 순위로 라운드 끝. 남은 사람 전원이 함께 끝나면 무승부(점수 없이 재경기). 순위 점수는 인원−1(1등) … 0(꼴등), 목표 점수 = 라운드 승리 수 × (인원−1)에 먼저 닿은 단독 최고점이 우승(최고점 동점이면 계속). 다음 라운드는 직전 꼴등(여럿이면 앞 자리)이 먼저 쏘고 리롤 보너스를 받는다
+- 손님 자리 id는 비어 있는 가장 작은 번호(p2 → p3 → p4). 매치 중 누가 나가면 지금처럼 매치를 접고 대기방으로 돌아간다
 - 턴 시간제한: `Aim` 동안만 잰다. 넘기면 발사 없이 다음 플레이어의 `TURN_START` (돌은 그대로, 효과 만료는 일반 턴 종료와 같음). 이미 쏜 샷은 끝까지 진행. 시간 초과도 턴 끝이라 모서리 승리가 나면 `AUGMENT_TRIGGERED` + `ROUND_END`
 - 턴 끝 패시브 (권한 주체가 커밋 반영 직후 판정):
   - 깨져라, 경화수월: 남은 횟수가 있는 보유자의 돌이 이번 턴에 하나라도 나갔으면, 그 사람의 돌 전부를 턴 시작 때 자리로 되돌린다 (상대 돌은 그대로). 원래 자리가 비어 있는 돌부터 되돌리고, 막힌 돌은 가까운 빈 자리로. 되돌린 사람이 한 명이면 다음 턴은 그 사람 (자기 턴에 자기 돌이 나갔으면 한 번 더 쏜다), 여럿이면 원래 순서. `TURN_RESULT.stones[]`에 되돌아온 돌이 다시 들어 있으니 클라는 떨어진 돌을 되살린다
-  - 내가 만든 내 세상이야: "턴" = 모든 플레이어가 한 번씩 쏘는 한 바퀴 (라운드마다 turn이 1부터라 turn이 플레이어 수의 배수인 차례가 끝나면 한 바퀴 끝). 매 차례 끝(시간 초과·건너뛴 차례 포함)에 보유자의 돌이 모서리 구역(중심 기준 |x|, |y| ≥ 판 반폭 − 구역 크기) 밖이면 기록을 지운다. 한 바퀴가 끝날 때 구역 안에 있던 돌은 그다음 바퀴부터 세고, 그 바퀴 내내 머물렀으면 +1. 주인이 바뀌어도 0부터. 정해진 횟수에 닿으면 그 라운드 승리, 둘 이상이 같은 바퀴 끝에 닿으면 무승부 (`ROUND_END.winnerId = null`, 발동한 사람마다 `AUGMENT_TRIGGERED`)
+  - 내가 만든 내 세상이야: "턴" = 모든 플레이어가 한 번씩 쏘는 한 바퀴 (아직 순위가 안 정해진 사람이 모두 한 번씩 차례를 마치면 한 바퀴 끝). 매 차례 끝(시간 초과·건너뛴 차례 포함)에 보유자의 돌이 모서리 구역(중심 기준 |x|, |y| ≥ 판 반폭 − 구역 크기) 밖이면 기록을 지운다. 한 바퀴가 끝날 때 구역 안에 있던 돌은 그다음 바퀴부터 세고, 그 바퀴 내내 머물렀으면 +1. 주인이 바뀌어도 0부터. 정해진 횟수에 닿으면 남은 최고 순위로 라운드에서 빠진다(1대1이면 승리), 둘 이상이 같은 바퀴 끝에 닿으면 공동 순위(남은 사람 전원이면 무승부) (`ROUND_END.winnerId = null`, 발동한 사람마다 `AUGMENT_TRIGGERED`)
 - 대기방이 있는 건 온라인뿐이다. 같은 기기에서는 전원 `READY`로 바로 시작하고 시간제한이 없다
 - `END_VOTE`: 첫 찬성이 투표를 연다(제안자 = 찬성 1표). 이미 답한 사람의 재투표, 열린 투표 없이 반대는 무시. 한 명이라도 반대하면 `REJECTED`, `GameConfig.endVoteSeconds`(기본 20초) 안에 전원이 답하지 않으면 `EXPIRED`, 전원 찬성이면 `PASSED` 뒤 매치를 버리고 `ROOM_STATE(inLobby=true)`로 대기방 복귀. 투표 중에도 게임은 계속된다
 
