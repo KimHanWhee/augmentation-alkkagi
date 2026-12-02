@@ -1,14 +1,17 @@
-"""Wood texture + an exact grid. The grid matches GameConfig defaults: board half size 4,
-line spacing 0.6 (half the 1.2 stone spacing), centered, so 13 lines."""
+"""Wood texture + an exact grid. Pass GameConfig's board half size (default 4). Lines are 0.6 apart
+(half the 1.2 stone spacing), centered, ending at least 0.4 inside the edge: half 4 -> 13 lines, half 5 -> 15."""
 import sys
 from PIL import Image, ImageDraw, ImageEnhance
 
 src, dst = sys.argv[1], sys.argv[2]
+HALF = float(sys.argv[3]) if len(sys.argv) > 3 else 4.0
 SIZE = 1024
-BOARD_UNITS = 8.0          # 2 x BoardHalfSize
+BOARD_UNITS = HALF * 2
 SPACING_UNITS = 0.6
-LINES_EACH_SIDE = 6        # 6 * 0.6 = 3.6 < 4, so 13 lines in total
-STAR_STEPS = (-3, 0, 3)    # star points at the 3rd line from center and the center
+EDGE_MARGIN = 0.4          # the outermost line stays this far inside the board edge
+LINES_EACH_SIDE = int((HALF - EDGE_MARGIN) / SPACING_UNITS + 1e-6)
+STAR = LINES_EACH_SIDE - 3  # star points on the 4th line from the edge, like a Go board
+STAR_STEPS = (-STAR, 0, STAR)
 LINE_COLOR = (120, 78, 40, 210)
 LINE_WIDTH = 3
 STAR_RADIUS = 7

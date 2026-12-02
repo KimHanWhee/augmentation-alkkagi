@@ -6,12 +6,13 @@ Post-processing for images generated with Scenario. Needs Python 3 with Pillow (
 Draws the exact grid onto a grid-free wood texture and writes the board sprite.
 
 ```
-python tools/art/make_board.py <wood.png> augmentation-alkkagi/Assets/_Project/Art/Match/board.png
+python tools/art/make_board.py tools/art/source/wood_raw.png augmentation-alkkagi/Assets/_Project/Art/Match/board.png 5
 ```
 
-The grid constants at the top match `GameConfig` defaults: board half size 4, line spacing 0.6
-(half the 1.2 stone spacing), 13 lines, star points at the 3rd line from center. Change them
-together with the config, and keep `spawnRowOffset` on a grid line (a multiple of 0.6).
+The last argument is `GameConfig.boardHalfSize`. Lines are 0.6 apart (half the 1.2 stone spacing),
+the outermost one at least 0.4 inside the edge (half 4: 13 lines, half 5: 15), star points on the
+4th line from the edge. Rerun it whenever the board size changes, and keep `spawnRowOffset` on a
+grid line (a multiple of 0.6). `source/wood_raw.png` is the grid-free wood texture from Scenario.
 
 ## crop_stone.py
 Trims a generated stone (transparent background) to the edge of the circle and squares it,

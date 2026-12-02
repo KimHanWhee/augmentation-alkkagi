@@ -12,19 +12,19 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 22fef8f1a0cab0041b5308e305ecd72c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Alkkagi.Gameplay::Alkkagi.Gameplay.Config.GameConfig
-  _boardHalfSize: 4
+  _boardHalfSize: 5
   _stonesPerPlayer: 5
   _roundsToWin: 3
   _augmentOptions: 3
   _comebackOptions: 4
   _comebackRerolls: 1
   _maxActiveAugments: 5
-  _spawnRowOffset: 2.4
+  _spawnRowOffset: 3
   _spawnSpacing: 1.2
   _playerColors:
   - {r: 0.95, g: 0.95, b: 0.92, a: 1}
   - {r: 0.15, g: 0.15, b: 0.18, a: 1}
-  _cameraPadding: 1
+  _cameraPadding: 1.25
   _snapshotRate: 20
   _remoteSmoothing: 15
   _maxExtrapolation: 0.1
