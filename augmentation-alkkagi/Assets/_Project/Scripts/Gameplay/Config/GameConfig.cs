@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Alkkagi.Core;
 using Alkkagi.Core.Augments;
 using UnityEngine;
@@ -57,6 +58,17 @@ namespace Alkkagi.Gameplay.Config
         [SerializeField, Min(1f)] private float _endVoteSeconds = 20f;
         [Tooltip("The host cannot switch off augments below this many.")]
         [SerializeField, Min(0)] private int _minEnabledAugments = 5;
+        [Header("Board sizes (waiting room)")]
+        [Tooltip("Half sizes the host can pick, smallest first: 작게, 보통, 크게, 아주 크게. Board art exists for each (tools/art/make_board.py).")]
+        [SerializeField] private float[] _boardSizes = { 4f, 5f, 6f, 7f };
+        [Tooltip("1-based option used automatically for 2 players / for 3-4 players.")]
+        [SerializeField, Min(1)] private int _autoBoardSizeTwo = 2;
+        [SerializeField, Min(1)] private int _autoBoardSizeMore = 3;
+        [Tooltip("Stone rows sit at this share of the half size, snapped to the grid spacing.")]
+        [SerializeField, Range(0.2f, 0.9f)] private float _spawnRowRatio = 0.6f;
+        [SerializeField, Min(0.1f)] private float _gridSpacing = 0.6f;
+        [Tooltip("With 3-4 players rows stay at least this far out, so rows on adjacent sides don't touch at the corners.")]
+        [SerializeField, Min(0f)] private float _crowdedMinRowOffset = 3f;
 
         [Header("Feel")]
         [SerializeField] private FeelSettings _feel = new FeelSettings();
@@ -84,7 +96,15 @@ namespace Alkkagi.Gameplay.Config
         public AugmentRules ToAugmentRules() =>
             new AugmentRules(_augmentOptions, _comebackOptions, _comebackRerolls, _maxActiveAugments);
 
-        public RoomRules ToRoomRules() => new RoomRules(_turnSecondOptions, _pickSecondOptions, _minEnabledAugments, _endVoteSeconds);
+        public RoomRules ToRoomRules() => new RoomRules(_turnSecondOptions, _pickSecondOptions, _minEnabledAugments, _endVoteSeconds, ToBoardSizing());
+
+        public BoardSizing ToBoardSizing() =>
+            new BoardSizing(_boardSizes, _autoBoardSizeTwo, _autoBoardSizeMore, _spawnRowRatio, _gridSpacing, _crowdedMinRowOffset);
+
+        public IReadOnlyList<float> BoardSizes => _boardSizes;
+
+        /// <summary>Camera half height per unit of board half size: keeps the board the same size on screen at any board size.</summary>
+        public float CameraScale => (_boardHalfSize + _cameraPadding) / _boardHalfSize;
 
         /// <summary>Settings a freshly created online room starts with: default timers, every augment on.</summary>
         public RoomSettings DefaultRoomSettings() => new RoomSettings(_defaultTurnSeconds, _defaultPickSeconds, null);

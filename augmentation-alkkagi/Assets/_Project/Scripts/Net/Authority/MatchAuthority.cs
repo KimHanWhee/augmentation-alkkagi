@@ -20,7 +20,7 @@ namespace Alkkagi.Net.Authority
             public bool Ready;
         }
 
-        private readonly MatchState _state;
+        private MatchState _state;
         private readonly AugmentCatalog _catalog;
         private readonly RoomRules _roomRules;
         private readonly List<Player> _players = new List<Player>();
@@ -42,6 +42,11 @@ namespace Alkkagi.Net.Authority
         /// </summary>
         public bool HasWaitingRoom => _roomRules != null;
 
+        // Online rooms take up to 4 (free-for-all); same-device matches keep their fixed seat count.
+        private int Capacity => HasWaitingRoom ? MatchSettings.MaxPlayerCount : _baseSettings.PlayerCount;
+        private readonly MatchSettings _baseSettings;
+        private readonly AugmentSetup _augments;
+
         /// <summary>Recipient player id, or null to broadcast to everyone.</summary>
         public event Action<string, AuthorityMessage> MessageSent;
 
@@ -50,6 +55,8 @@ namespace Alkkagi.Net.Authority
         public MatchAuthority(MatchSettings settings, AugmentSetup augments = null,
             RoomRules roomRules = null, RoomSettings initialRoom = null)
         {
+            _baseSettings = settings;
+            _augments = augments;
             _state = new MatchState(settings, augments);
             _catalog = augments?.Catalog;
             _roomRules = roomRules;
@@ -62,7 +69,7 @@ namespace Alkkagi.Net.Authority
         {
             if (Find(playerId) == null)
             {
-                if (_players.Count >= _state.Settings.PlayerCount)
+                if (_players.Count >= Capacity)
                 {
                     SendError(playerId, ErrorCodes.RoomFull, "Room is full.");
                     return;
@@ -118,7 +125,7 @@ namespace Alkkagi.Net.Authority
 
             // In a waiting room only the host's START_MATCH begins the match.
             if (!ready || (HasWaitingRoom && _state.Phase == MatchPhase.Lobby)) return;
-            if (_players.Count < _state.Settings.PlayerCount || _players.Any(p => !p.Ready)) return;
+            if (_players.Count < _baseSettings.PlayerCount || _players.Any(p => !p.Ready)) return;
 
             ClearReady();
             if (_state.Phase == MatchPhase.RoundEnd)
@@ -153,7 +160,7 @@ namespace Alkkagi.Net.Authority
                 SendError(playerId, ErrorCodes.NotHost, "Only the host can start.");
                 return;
             }
-            if (_players.Count < _state.Settings.PlayerCount || _players.Any(p => p.Id != HostId && !p.Ready))
+            if (_players.Count < MatchSettings.MinPlayerCount || _players.Any(p => p.Id != HostId && !p.Ready))
             {
                 SendError(playerId, ErrorCodes.NotReady, "Everyone else must be ready first.");
                 return;
@@ -182,7 +189,7 @@ namespace Alkkagi.Net.Authority
                 return;
             }
 
-            var settings = new RoomSettings(msg.turnSeconds, msg.pickSeconds, msg.disabledAugments, msg.hideAugments);
+            var settings = new RoomSettings(msg.turnSeconds, msg.pickSeconds, msg.disabledAugments, msg.hideAugments, msg.boardSize);
             if (!_roomRules.IsValid(settings, _catalog, out string reason))
             {
                 SendError(playerId, ErrorCodes.InvalidSettings, reason);
@@ -267,6 +274,12 @@ namespace Alkkagi.Net.Authority
 
         private void BeginMatch()
         {
+            // A fresh state per match: the seat count (and with it the board) is whoever is in the room right now.
+            if (HasWaitingRoom)
+            {
+                var settings = _roomRules.Sizing.Apply(_baseSettings.WithPlayerCount(_players.Count), Room.BoardSize);
+                _state = new MatchState(settings, _augments);
+            }
             _state.SetDisabledAugments(Room.DisabledAugments);
             _state.StartMatch();
             AnnounceRoundOrSelection();
@@ -548,12 +561,13 @@ namespace Alkkagi.Net.Authority
             msg.settings.pickSeconds = Room.PickSeconds;
             msg.settings.disabledAugments.AddRange(Room.DisabledAugments);
             msg.settings.hideAugments = Room.HideAugments;
+            msg.settings.boardSize = Room.BoardSize;
             Broadcast(msg);
         }
 
         private void BroadcastRoundStart()
         {
-            var msg = new RoundStartMsg { round = _state.Round };
+            var msg = new RoundStartMsg { round = _state.Round, boardHalfSize = _state.Settings.BoardHalfSize };
             msg.stones.AddRange(_state.Stones.Select(ToDto));
             FillCharges(msg.charges);
             Broadcast(msg);

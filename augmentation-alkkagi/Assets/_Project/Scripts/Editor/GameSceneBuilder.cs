@@ -26,7 +26,9 @@ namespace Alkkagi.Editor
         private static readonly string[] GeneratedRoots =
             { "Backdrop", "Board", "ShootController", "SandboxDebug", "Feedback", "Match", "Canvas", "EventSystem" };
 
-        private const string BoardArtPath = "Assets/_Project/Art/Match/board.png";
+        private const string BoardArtPath = "Assets/_Project/Art/Match/board_5.png";
+        // One board per GameConfig board size (tools/art/make_board.py <wood> board_<half>.png <half>).
+        private const string BoardArtPattern = "Assets/_Project/Art/Match/board_{0}.png";
         private const string BackdropArtPath = "Assets/_Project/Art/Match/backdrop.png";
         private const string FrozenArtPath = "Assets/_Project/Art/Match/effect_frozen.png";
         private static readonly string[] StoneArtPaths = { "Assets/_Project/Art/Match/stone_white.png", "Assets/_Project/Art/Match/stone_black.png" };
@@ -89,7 +91,7 @@ namespace Alkkagi.Editor
             camera.orthographic = true;
             camera.orthographicSize = gameConfig.BoardHalfSize + gameConfig.CameraPadding;
             camera.backgroundColor = BackdropFallback;
-            CreateBackdrop(camera);
+            CreateBackdrop(camera, gameConfig);
 
             var board = CreateBoard(gameConfig, physicsConfig, spawnSandboxOnStart: !isMatch);
             var shooter = CreateShootController(camera, board, physicsConfig, GetOrCreateLineMaterial());
@@ -126,7 +128,16 @@ namespace Alkkagi.Editor
             so.FindProperty("_physicsConfig").objectReferenceValue = physicsConfig;
             so.FindProperty("_surface").objectReferenceValue = surface;
             so.FindProperty("_spawnSandboxOnStart").boolValue = spawnSandboxOnStart;
-            so.FindProperty("_surfaceSprite").objectReferenceValue = UiFactory.LoadWorldSprite(BoardArtPath);
+            var arts = so.FindProperty("_surfaceArts");
+            arts.arraySize = gameConfig.BoardSizes.Count;
+            for (int i = 0; i < gameConfig.BoardSizes.Count; i++)
+            {
+                float half = gameConfig.BoardSizes[i];
+                var element = arts.GetArrayElementAtIndex(i);
+                element.FindPropertyRelative("HalfSize").floatValue = half;
+                element.FindPropertyRelative("Sprite").objectReferenceValue =
+                    UiFactory.LoadWorldSprite(string.Format(BoardArtPattern, half.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            }
             so.FindProperty("_frozenOverlay").objectReferenceValue = UiFactory.LoadWorldSprite(FrozenArtPath);
             var stones = so.FindProperty("_stoneSprites");
             stones.arraySize = StoneArtPaths.Length;
@@ -137,14 +148,17 @@ namespace Alkkagi.Editor
         }
 
         /// <summary>Tabletop art behind the board, scaled to cover the camera view up to the widest supported screen.</summary>
-        private static void CreateBackdrop(Camera camera)
+        private static void CreateBackdrop(Camera camera, GameConfig gameConfig)
         {
             var sprite = UiFactory.LoadWorldSprite(BackdropArtPath);
             var go = new GameObject("Backdrop");
             var renderer = go.AddComponent<SpriteRenderer>();
             renderer.sprite = sprite;
             renderer.sortingOrder = BackdropSortingOrder;
-            float viewHeight = camera.orthographicSize * 2f;
+            // Cover the view at the largest board size: the camera zooms out for bigger boards.
+            float largest = gameConfig.BoardHalfSize;
+            foreach (float half in gameConfig.BoardSizes) largest = Mathf.Max(largest, half);
+            float viewHeight = largest * gameConfig.CameraScale * 2f;
             Vector2 size = sprite.bounds.size;
             float scale = Mathf.Max(viewHeight / size.y, viewHeight * WidestAspect / size.x);
             go.transform.position = new Vector3(camera.transform.position.x, camera.transform.position.y, 0f);

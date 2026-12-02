@@ -229,7 +229,7 @@ namespace Alkkagi.Gameplay
         /// <summary>Waiting room, host only. Sends the whole settings set.</summary>
         public void ChangeRoomSettings(RoomSettings settings)
         {
-            var msg = new RoomSettingsMsg { turnSeconds = settings.TurnSeconds, pickSeconds = settings.PickSeconds, hideAugments = settings.HideAugments };
+            var msg = new RoomSettingsMsg { turnSeconds = settings.TurnSeconds, pickSeconds = settings.PickSeconds, hideAugments = settings.HideAugments, boardSize = settings.BoardSize };
             msg.disabledAugments.AddRange(settings.DisabledAugments);
             _net.SendRoomSettings(msg);
         }
@@ -458,7 +458,7 @@ namespace Alkkagi.Gameplay
             }
             HostId = msg.hostId;
             if (msg.settings != null)
-                RoomSettings = new RoomSettings(msg.settings.turnSeconds, msg.settings.pickSeconds, msg.settings.disabledAugments, msg.settings.hideAugments);
+                RoomSettings = new RoomSettings(msg.settings.turnSeconds, msg.settings.pickSeconds, msg.settings.disabledAugments, msg.settings.hideAugments, msg.settings.boardSize);
             if (View == MatchView.Connecting) SetView(MatchView.Lobby);
             // After the match, or after an end vote passed mid-match.
             else if (msg.inLobby && View != MatchView.Lobby && View != MatchView.ConnectionLost) ReturnToLobby();
@@ -517,6 +517,7 @@ namespace Alkkagi.Gameplay
             RoundWinner = MatchState.NoPlayer;
             MatchWinner = MatchState.NoPlayer;
             ApplyCharges(msg.charges);
+            if (msg.boardHalfSize > 0f) _board.SetHalfSize(msg.boardHalfSize);
             var stones = new List<StoneData>(msg.stones.Count);
             foreach (var dto in msg.stones) stones.Add(FromDto(dto));
             _board.Spawn(stones);

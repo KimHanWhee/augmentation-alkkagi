@@ -109,6 +109,8 @@ namespace Alkkagi.Net
         public List<string> disabledAugments = new List<string>();
         /// <summary>Hide each other's augments in the player panels.</summary>
         public bool hideAugments;
+        /// <summary>0 = automatic by player count, 1.. = smallest to largest board.</summary>
+        public int boardSize;
     }
 
     /// <summary>A stone-on-stone hit the shooter simulated, so watchers can play the same impact feedback.</summary>
@@ -176,6 +178,7 @@ namespace Alkkagi.Net
         public int pickSeconds;
         public List<string> disabledAugments = new List<string>();
         public bool hideAugments;
+        public int boardSize;
 
         public RoomSettingsMsg() : base(MessageTypes.RoomSettings) { }
     }
@@ -386,6 +389,8 @@ namespace Alkkagi.Net
     public sealed class RoundStartMsg : AuthorityMessage
     {
         public int round;
+        /// <summary>The board for this match (rooms pick a size; 3-4 players get a bigger one by default).</summary>
+        public float boardHalfSize;
         public List<StoneDto> stones = new List<StoneDto>();
         /// <summary>Remaining charges of round-limited augments, per player id then augment id.</summary>
         public Dictionary<string, Dictionary<string, int>> charges = new Dictionary<string, Dictionary<string, int>>();
