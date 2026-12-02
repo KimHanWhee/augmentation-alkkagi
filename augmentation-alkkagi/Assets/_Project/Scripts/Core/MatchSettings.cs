@@ -4,11 +4,13 @@ namespace Alkkagi.Core
 {
     public readonly struct MatchSettings
     {
-        /// <summary>Only 1v1 is supported until M6 (2v2 / free-for-all).</summary>
-        public const int SupportedPlayerCount = 2;
+        /// <summary>Free-for-all for 2 to 4 players (docs/GDD.md §3.1).</summary>
+        public const int MinPlayerCount = 2;
+        public const int MaxPlayerCount = 4;
 
-        public int PlayerCount => SupportedPlayerCount;
+        public int PlayerCount { get; }
         public int StonesPerPlayer { get; }
+        /// <summary>Round wins' worth of points needed; see PointsToWin.</summary>
         public int RoundsToWin { get; }
         public float SpawnRowOffset { get; }
         public float SpawnSpacing { get; }
@@ -16,14 +18,21 @@ namespace Alkkagi.Core
         /// <summary>Where stones may be placed by rules (e.g. copies). 0 = unknown, only overlaps are checked.</summary>
         public float BoardHalfSize { get; }
 
+        /// <summary>
+        /// Rank points: 1st gets PlayerCount-1, last gets 0. The target is RoundsToWin first places' worth, so a
+        /// 1v1 still needs RoundsToWin round wins and bigger rooms scale with it.
+        /// </summary>
+        public int PointsToWin => RoundsToWin * (PlayerCount - 1);
+
         public MatchSettings(int stonesPerPlayer, int roundsToWin, float spawnRowOffset, float spawnSpacing, float stoneRadius,
-            float boardHalfSize = 0f)
+            float boardHalfSize = 0f, int playerCount = MinPlayerCount)
         {
             if (stonesPerPlayer < 1) throw new ArgumentOutOfRangeException(nameof(stonesPerPlayer));
             if (roundsToWin < 1) throw new ArgumentOutOfRangeException(nameof(roundsToWin));
             if (spawnSpacing < 0f) throw new ArgumentOutOfRangeException(nameof(spawnSpacing));
             if (stoneRadius <= 0f) throw new ArgumentOutOfRangeException(nameof(stoneRadius));
             if (boardHalfSize < 0f) throw new ArgumentOutOfRangeException(nameof(boardHalfSize));
+            if (playerCount < MinPlayerCount || playerCount > MaxPlayerCount) throw new ArgumentOutOfRangeException(nameof(playerCount));
 
             StonesPerPlayer = stonesPerPlayer;
             RoundsToWin = roundsToWin;
@@ -31,6 +40,13 @@ namespace Alkkagi.Core
             SpawnSpacing = spawnSpacing;
             StoneRadius = stoneRadius;
             BoardHalfSize = boardHalfSize;
+            PlayerCount = playerCount;
         }
+
+        public MatchSettings WithPlayerCount(int playerCount) =>
+            new MatchSettings(StonesPerPlayer, RoundsToWin, SpawnRowOffset, SpawnSpacing, StoneRadius, BoardHalfSize, playerCount);
+
+        public MatchSettings WithBoard(float boardHalfSize, float spawnRowOffset) =>
+            new MatchSettings(StonesPerPlayer, RoundsToWin, spawnRowOffset, SpawnSpacing, StoneRadius, boardHalfSize, PlayerCount);
     }
 }

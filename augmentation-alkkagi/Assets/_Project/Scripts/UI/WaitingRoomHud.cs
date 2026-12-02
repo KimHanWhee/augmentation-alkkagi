@@ -152,13 +152,13 @@ namespace Alkkagi.UI
                 else _builder.Append(player.ready ? "  <color=#2E9E4F>준비 완료</color>" : "  <color=#8A8F9C>대기 중</color>");
                 _builder.Append('\n');
             }
-            if (_match.RoomPlayers.Count < MatchSettings.SupportedPlayerCount) _builder.Append("<color=#8A8F9C>상대를 기다리는 중…</color>");
+            if (_match.RoomPlayers.Count < MatchSettings.MinPlayerCount) _builder.Append("<color=#8A8F9C>상대를 기다리는 중…</color>");
             return _builder.ToString();
         }
 
         private string DescribeStatus(bool host)
         {
-            if (_match.RoomPlayers.Count < MatchSettings.SupportedPlayerCount) return "방 코드를 상대에게 알려주세요.";
+            if (_match.RoomPlayers.Count < MatchSettings.MinPlayerCount) return "방 코드를 상대에게 알려주세요.";
             if (host) return _match.CanHostStart ? "모두 준비됐어요. 시작하세요!" : "상대가 준비하면 시작할 수 있어요.";
             return _match.IsLocalReady ? "방장이 시작하기를 기다리는 중…" : "준비를 눌러 주세요.";
         }

@@ -71,7 +71,7 @@ namespace Alkkagi.Core
     }
 
     /// <summary>
-    /// Authoritative 1v1 match rules (docs/GDD.md §3-5). Rejected commands never change state.
+    /// Authoritative free-for-all match rules for 2-4 players (docs/GDD.md §3-5). Rejected commands never change state.
     /// Without an AugmentSetup the augment selection phase is skipped entirely.
     /// </summary>
     public sealed class MatchState
@@ -102,6 +102,13 @@ namespace Alkkagi.Core
         private Dictionary<int, CornerCount> _cornerTurns = new Dictionary<int, CornerCount>();
         private readonly List<AugmentTrigger> _triggers = new List<AugmentTrigger>();
         private readonly List<AugmentTrigger> _roundDecidedBy = new List<AugmentTrigger>();
+        // Round placings: 0 = still playing. Eliminations fill from the bottom, corner wins from the top.
+        private readonly int[] _ranks;
+        private readonly int[] _roundPoints;
+        private int _topRank;
+        private int _bottomRank;
+        // Players who have taken a turn in the current rotation (corner counting: a rotation = everyone still in shot once).
+        private readonly HashSet<int> _rotation = new HashSet<int>();
         // Augments that can be drawn this match: the full catalog minus whatever the room switched off.
         private AugmentCatalog _pool;
 
@@ -111,8 +118,12 @@ namespace Alkkagi.Core
         /// <summary>1-based turn number within the current round.</summary>
         public int Turn { get; private set; }
         public int CurrentPlayer { get; private set; } = NoPlayer;
-        /// <summary>Winner of the last finished round, or NoPlayer for a draw.</summary>
+        /// <summary>Sole 1st place of the last finished round, or NoPlayer for a draw (or a shared 1st).</summary>
         public int RoundWinner { get; private set; } = NoPlayer;
+        /// <summary>Placing per player in the current/last round: 1 = first, 0 = still playing (or a draw).</summary>
+        public IReadOnlyList<int> RoundRanks => _ranks;
+        /// <summary>Points each player got for the last finished round (all 0 after a draw).</summary>
+        public IReadOnlyList<int> RoundPoints => _roundPoints;
         public int MatchWinner { get; private set; } = NoPlayer;
         public IReadOnlyList<int> Scores => _scores;
         public IEnumerable<StoneData> Stones => _stones.Values;
@@ -132,6 +143,8 @@ namespace Alkkagi.Core
             _settings = settings;
             _augments = augments;
             _scores = new int[settings.PlayerCount];
+            _ranks = new int[settings.PlayerCount];
+            _roundPoints = new int[settings.PlayerCount];
             _loadouts = new AugmentLoadout[settings.PlayerCount];
             _offers = new AugmentOffer[settings.PlayerCount];
             for (int i = 0; i < settings.PlayerCount; i++)
@@ -198,13 +211,10 @@ namespace Alkkagi.Core
             if (Phase != MatchPhase.RoundEnd)
                 throw new InvalidOperationException($"Cannot start the next round during {Phase}.");
 
-            // Draw replays with the same opener and no comeback bonus; otherwise the loser opens and gets the bonus.
-            if (RoundWinner == NoPlayer) PrepareRound(_roundFirstPlayer, NoPlayer);
-            else
-            {
-                int loser = OpponentOf(RoundWinner);
-                PrepareRound(loser, loser);
-            }
+            // A draw replays with the same opener and no comeback bonus; otherwise last place opens and gets the bonus.
+            int last = LastPlace();
+            if (last == NoPlayer) PrepareRound(_roundFirstPlayer, NoPlayer);
+            else PrepareRound(last, last);
         }
 
         public CommandResult PickAugment(int player, string augmentId)
@@ -452,12 +462,18 @@ namespace Alkkagi.Core
         {
             var counts = new Dictionary<int, CornerCount>();
             var winners = new List<ChargeUse>();
-            // Turn numbers restart at 1 each round, so every PlayerCount-th turn closes a rotation.
-            bool rotationEnds = Turn % _settings.PlayerCount == 0;
+            _rotation.Add(CurrentPlayer);
+            bool rotationEnds = true;
+            for (int player = 0; player < _settings.PlayerCount; player++)
+            {
+                if (IsStillIn(player) && !_rotation.Contains(player)) rotationEnds = false;
+            }
+            if (rotationEnds) _rotation.Clear();
             float half = _settings.BoardHalfSize;
             foreach (var (player, instance) in RuleHolders(AugmentRule.CornerWin))
             {
                 if (half <= 0f) break;
+                if (!IsStillIn(player)) continue;
                 float inner = half - instance.Def.RuleZone;
                 foreach (var stone in _stones.Values)
                 {
@@ -484,7 +500,9 @@ namespace Alkkagi.Core
                 _triggers.Add(trigger);
                 _roundDecidedBy.Add(trigger);
             }
-            return winners.Count == 1 ? WinRound(winners[0].Player) : DrawRound();
+            var finishers = new List<int>();
+            foreach (var winner in winners) finishers.Add(winner.Player);
+            return Finish(finishers);
         }
 
         private readonly struct CornerCount
@@ -534,29 +552,27 @@ namespace Alkkagi.Core
 
         private TurnOutcome ResolveTurn(int forcedNext, AugmentDef knockoutOrLose, bool knockedOutOpponent)
         {
-            int survivor = NoPlayer;
-            int playersWithStones = 0;
+            var eliminated = new List<int>();
             for (int player = 0; player < _settings.PlayerCount; player++)
             {
-                if (AliveCount(player) == 0) continue;
-                playersWithStones++;
-                survivor = player;
+                if (IsStillIn(player) && AliveCount(player) == 0) eliminated.Add(player);
+            }
+            if (knockoutOrLose != null && !knockedOutOpponent)
+            {
+                // 진.보 missed: the shooter is out of this round with whoever else just lost their last stone.
+                var miss = new AugmentTrigger(CurrentPlayer, knockoutOrLose.Id, failed: true);
+                _triggers.Add(miss);
+                _roundDecidedBy.Add(miss);
+                if (!eliminated.Contains(CurrentPlayer)) eliminated.Add(CurrentPlayer);
+            }
+            if (eliminated.Count > 0)
+            {
+                var outcome = Eliminate(eliminated);
+                if (outcome != TurnOutcome.None) return outcome;
             }
 
-            if (playersWithStones == 0) return DrawRound();
-
-            if (playersWithStones == 1) return WinRound(survivor);
-
-            if (knockoutOrLose != null)
+            if (knockoutOrLose != null && IsStillIn(CurrentPlayer))
             {
-                if (!knockedOutOpponent)
-                {
-                    // 진.보 missed: the shooter is out of this round (1v1: the opponent takes it).
-                    var miss = new AugmentTrigger(CurrentPlayer, knockoutOrLose.Id, failed: true);
-                    _triggers.Add(miss);
-                    _roundDecidedBy.Add(miss);
-                    return WinRound(OpponentOf(CurrentPlayer));
-                }
                 _triggers.Add(new AugmentTrigger(CurrentPlayer, knockoutOrLose.Id));
                 _placer = CurrentPlayer;
                 _afterPlacement = forcedNext;
@@ -577,27 +593,128 @@ namespace Alkkagi.Core
             return AdvanceTurn(forcedNext);
         }
 
-        private TurnOutcome DrawRound()
+        private bool IsStillIn(int player) => _ranks[player] == 0;
+
+        private int StillInCount()
         {
-            _cornerTurns.Clear();
-            RoundWinner = NoPlayer;
-            Phase = MatchPhase.RoundEnd;
-            return TurnOutcome.RoundDraw;
+            int count = 0;
+            for (int player = 0; player < _settings.PlayerCount; player++)
+            {
+                if (IsStillIn(player)) count++;
+            }
+            return count;
         }
 
-        private TurnOutcome WinRound(int player)
+        /// <summary>
+        /// These players lost their last stone together: they share the worst open placing. If that was everyone
+        /// still playing, nobody placed above anybody and the round is a draw (docs/GDD.md §3.1).
+        /// </summary>
+        private TurnOutcome Eliminate(List<int> players)
+        {
+            if (players.Count >= StillInCount()) return DrawRound();
+            int rank = _bottomRank - players.Count + 1;
+            foreach (int player in players) LeaveRound(player, rank);
+            _bottomRank -= players.Count;
+            return EndRoundIfDecided();
+        }
+
+        /// <summary>These players won their way out (corner win) together: they share the best open placing.</summary>
+        private TurnOutcome Finish(List<int> players)
+        {
+            if (players.Count >= StillInCount()) return DrawRound();
+            foreach (int player in players) LeaveRound(player, _topRank);
+            _topRank += players.Count;
+            return EndRoundIfDecided();
+        }
+
+        /// <summary>Placed players are done for the round; whatever stones they still had leave the board.</summary>
+        private void LeaveRound(int player, int rank)
+        {
+            _ranks[player] = rank;
+            var ids = new List<int>();
+            foreach (var stone in _stones.Values)
+            {
+                if (stone.Owner == player) ids.Add(stone.Id);
+            }
+            foreach (int id in ids) _stones.Remove(id);
+        }
+
+        private TurnOutcome EndRoundIfDecided()
+        {
+            if (StillInCount() > 1) return TurnOutcome.None;
+            for (int player = 0; player < _settings.PlayerCount; player++)
+            {
+                if (IsStillIn(player)) _ranks[player] = _topRank;
+            }
+            return EndRound();
+        }
+
+        /// <summary>Everyone has a placing: hand out rank points and see whether the match is over.</summary>
+        private TurnOutcome EndRound()
         {
             _cornerTurns.Clear();
-            RoundWinner = player;
-            _scores[player]++;
-            if (_scores[player] >= _settings.RoundsToWin)
+            int firsts = 0;
+            RoundWinner = NoPlayer;
+            for (int player = 0; player < _settings.PlayerCount; player++)
             {
-                MatchWinner = player;
+                _roundPoints[player] = _settings.PlayerCount - _ranks[player];
+                _scores[player] += _roundPoints[player];
+                if (_ranks[player] == 1)
+                {
+                    firsts++;
+                    RoundWinner = player;
+                }
+            }
+            if (firsts != 1) RoundWinner = NoPlayer;
+
+            // The top score at or past the target wins; a tie for it plays another round.
+            int best = NoPlayer;
+            bool tied = false;
+            for (int player = 0; player < _settings.PlayerCount; player++)
+            {
+                if (best == NoPlayer || _scores[player] > _scores[best]) { best = player; tied = false; }
+                else if (_scores[player] == _scores[best]) tied = true;
+            }
+            if (!tied && _scores[best] >= _settings.PointsToWin)
+            {
+                MatchWinner = best;
                 Phase = MatchPhase.MatchEnd;
                 return TurnOutcome.MatchWon;
             }
             Phase = MatchPhase.RoundEnd;
             return TurnOutcome.RoundWon;
+        }
+
+        private TurnOutcome DrawRound()
+        {
+            _cornerTurns.Clear();
+            Array.Clear(_ranks, 0, _ranks.Length);
+            Array.Clear(_roundPoints, 0, _roundPoints.Length);
+            RoundWinner = NoPlayer;
+            Phase = MatchPhase.RoundEnd;
+            return TurnOutcome.RoundDraw;
+        }
+
+        /// <summary>Worst placing of the last round (first such seat), or NoPlayer after a draw.</summary>
+        private int LastPlace()
+        {
+            int last = NoPlayer;
+            for (int player = 0; player < _settings.PlayerCount; player++)
+            {
+                if (_ranks[player] > 0 && (last == NoPlayer || _ranks[player] > _ranks[last])) last = player;
+            }
+            return last;
+        }
+
+        /// <summary>The next seat after this one that is still in the round.</summary>
+        private int NextPlayer(int after)
+        {
+            for (int step = 1; step <= _settings.PlayerCount; step++)
+            {
+                int player = (after + step) % _settings.PlayerCount;
+                if (IsStillIn(player)) return player;
+            }
+            return after;
         }
 
         /// <summary>The turn timer ran out before a shot (docs/GDD.md §2.2): the turn passes, nothing moves.</summary>
@@ -616,7 +733,7 @@ namespace Alkkagi.Core
 
         private TurnOutcome AdvanceTurn(int forcedNext)
         {
-            StepTurn(forcedNext == NoPlayer ? OpponentOf(CurrentPlayer) : forcedNext);
+            StepTurn(forcedNext != NoPlayer && IsStillIn(forcedNext) ? forcedNext : NextPlayer(CurrentPlayer));
             return PassBlockedTurns();
         }
 
@@ -642,7 +759,7 @@ namespace Alkkagi.Core
                 // A passed turn is still a turn end for corner counting.
                 var corner = CountCornerTurnEnd();
                 if (corner != TurnOutcome.None) return corner;
-                StepTurn(OpponentOf(CurrentPlayer));
+                StepTurn(NextPlayer(CurrentPlayer));
             }
             return TurnOutcome.NextTurn;
         }
@@ -695,6 +812,11 @@ namespace Alkkagi.Core
             _afterPlacement = NoPlayer;
             _cornerTurns.Clear();
             _roundDecidedBy.Clear();
+            Array.Clear(_ranks, 0, _ranks.Length);
+            Array.Clear(_roundPoints, 0, _roundPoints.Length);
+            _topRank = 1;
+            _bottomRank = _settings.PlayerCount;
+            _rotation.Clear();
             foreach (var loadout in _loadouts) loadout.RechargeAll();
 
             Phase = MatchPhase.Aim;
@@ -751,6 +873,5 @@ namespace Alkkagi.Core
             return false;
         }
 
-        private static int OpponentOf(int player) => 1 - player;
     }
 }

@@ -111,7 +111,7 @@ namespace Alkkagi.Gameplay
         public bool IsLocalReady => _roomPlayers.Exists(p => p.ready && _net != null && Contains(_net.LocalPlayerIds, p.playerId));
         /// <summary>The room is full and everyone but the host is ready, so the host may start.</summary>
         public bool CanHostStart =>
-            _roomPlayers.Count >= MatchSettings.SupportedPlayerCount && _roomPlayers.TrueForAll(p => p.playerId == HostId || p.ready);
+            _roomPlayers.Count >= MatchSettings.MinPlayerCount && _roomPlayers.TrueForAll(p => p.playerId == HostId || p.ready);
 
         /// <summary>Seconds left to shoot this turn, or -1 when the turn has no time limit.</summary>
         public float TurnSecondsLeft => _turnDeadlineAt < 0f ? -1f : Mathf.Max(0f, _turnDeadlineAt - Time.time);
@@ -186,7 +186,7 @@ namespace Alkkagi.Gameplay
             _net = net;
             if (augmentLibrary != null)
             {
-                _augments = new AugmentRuntime(augmentLibrary, _board, MatchSettings.SupportedPlayerCount);
+                _augments = new AugmentRuntime(augmentLibrary, _board, MatchSettings.MaxPlayerCount);
                 _board.StatsProvider = (owner, baseline) => _augments.StatsFor(owner, baseline);
                 _board.AuraProvider = _augments.AuraFor;
                 _board.OutRescue = _augments.TryRescue;
