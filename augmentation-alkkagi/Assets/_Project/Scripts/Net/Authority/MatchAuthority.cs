@@ -182,7 +182,7 @@ namespace Alkkagi.Net.Authority
                 return;
             }
 
-            var settings = new RoomSettings(msg.turnSeconds, msg.pickSeconds, msg.disabledAugments);
+            var settings = new RoomSettings(msg.turnSeconds, msg.pickSeconds, msg.disabledAugments, msg.hideAugments);
             if (!_roomRules.IsValid(settings, _catalog, out string reason))
             {
                 SendError(playerId, ErrorCodes.InvalidSettings, reason);
@@ -546,6 +546,7 @@ namespace Alkkagi.Net.Authority
             msg.settings.turnSeconds = Room.TurnSeconds;
             msg.settings.pickSeconds = Room.PickSeconds;
             msg.settings.disabledAugments.AddRange(Room.DisabledAugments);
+            msg.settings.hideAugments = Room.HideAugments;
             Broadcast(msg);
         }
 

@@ -83,6 +83,9 @@ namespace Alkkagi.Gameplay
         public int Placer { get; private set; } = MatchState.NoPlayer;
         public bool IsLocalPlacing => View == MatchView.Placing && IsLocalPlayer(Placer);
 
+        /// <summary>Hidden-augment rooms: this seat's augments are not shown on this device.</summary>
+        public bool HidesAugmentsOf(int seat) => RoomSettings.HideAugments && !IsLocalPlayer(seat);
+
         /// <summary>An augment that decided the last round, for the result card.</summary>
         public readonly struct RoundReason
         {
@@ -225,7 +228,7 @@ namespace Alkkagi.Gameplay
         /// <summary>Waiting room, host only. Sends the whole settings set.</summary>
         public void ChangeRoomSettings(RoomSettings settings)
         {
-            var msg = new RoomSettingsMsg { turnSeconds = settings.TurnSeconds, pickSeconds = settings.PickSeconds };
+            var msg = new RoomSettingsMsg { turnSeconds = settings.TurnSeconds, pickSeconds = settings.PickSeconds, hideAugments = settings.HideAugments };
             msg.disabledAugments.AddRange(settings.DisabledAugments);
             _net.SendRoomSettings(msg);
         }
@@ -454,7 +457,7 @@ namespace Alkkagi.Gameplay
             }
             HostId = msg.hostId;
             if (msg.settings != null)
-                RoomSettings = new RoomSettings(msg.settings.turnSeconds, msg.settings.pickSeconds, msg.settings.disabledAugments);
+                RoomSettings = new RoomSettings(msg.settings.turnSeconds, msg.settings.pickSeconds, msg.settings.disabledAugments, msg.settings.hideAugments);
             if (View == MatchView.Connecting) SetView(MatchView.Lobby);
             // After the match, or after an end vote passed mid-match.
             else if (msg.inLobby && View != MatchView.Lobby && View != MatchView.ConnectionLost) ReturnToLobby();

@@ -107,6 +107,8 @@ namespace Alkkagi.Net
         public int turnSeconds;
         public int pickSeconds;
         public List<string> disabledAugments = new List<string>();
+        /// <summary>Hide each other's augments in the player panels.</summary>
+        public bool hideAugments;
     }
 
     /// <summary>A stone-on-stone hit the shooter simulated, so watchers can play the same impact feedback.</summary>
@@ -173,6 +175,7 @@ namespace Alkkagi.Net
         public int turnSeconds;
         public int pickSeconds;
         public List<string> disabledAugments = new List<string>();
+        public bool hideAugments;
 
         public RoomSettingsMsg() : base(MessageTypes.RoomSettings) { }
     }

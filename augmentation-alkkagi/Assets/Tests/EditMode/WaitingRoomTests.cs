@@ -114,6 +114,21 @@ namespace Alkkagi.Tests.EditMode
         }
 
         [Test]
+        public void HideAugments_IsBroadcast_AndKeptByLaterEdits()
+        {
+            Create(RoomSettings.NoLimits, withAugments: true);
+            _authority.UpdateRoomSettings("p1", new RoomSettingsMsg { turnSeconds = 15, hideAugments = true });
+            Assert.IsTrue(Last<RoomStateMsg>().settings.hideAugments);
+
+            _authority.UpdateRoomSettings("p1", new RoomSettingsMsg { turnSeconds = 30, hideAugments = true });
+            Assert.IsTrue(Last<RoomStateMsg>().settings.hideAugments);
+            Assert.AreEqual(30, Last<RoomStateMsg>().settings.turnSeconds);
+
+            _authority.UpdateRoomSettings("p1", new RoomSettingsMsg { turnSeconds = 30 });
+            Assert.IsFalse(Last<RoomStateMsg>().settings.hideAugments);
+        }
+
+        [Test]
         public void InvalidSettings_AreRefused_AndChangeNothing()
         {
             Create(RoomSettings.NoLimits, withAugments: true);

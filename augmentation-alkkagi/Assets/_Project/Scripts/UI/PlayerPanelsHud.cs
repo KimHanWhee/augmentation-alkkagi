@@ -36,6 +36,8 @@ namespace Alkkagi.UI
         [SerializeField] private GameObject _tileTemplate;
         [SerializeField] private Color _passiveTileColor = new Color(0.78f, 0.92f, 0.9f);
         [SerializeField] private Color _activeTileColor = new Color(1f, 0.86f, 0.38f);
+        [Tooltip("Opponent tiles in a hidden-augment room.")]
+        [SerializeField] private Color _hiddenTileColor = new Color(0.82f, 0.84f, 0.88f);
 
         private sealed class Tile
         {
@@ -104,6 +106,14 @@ namespace Alkkagi.UI
                 if (!visible) continue;
 
                 tile.Augment = owned[i];
+                if (_match.HidesAugmentsOf(seat))
+                {
+                    // Only how many they picked shows; kind and charges would give the augment away.
+                    tile.Label.text = "?";
+                    tile.Background.color = _hiddenTileColor;
+                    tile.Charges.transform.parent.gameObject.SetActive(false);
+                    continue;
+                }
                 tile.Label.text = tile.Augment.DisplayName;
                 tile.Background.color = tile.Augment is ActiveAugment ? _activeTileColor : _passiveTileColor;
                 int left = _match.Augments.ChargesLeft(seat, tile.Augment.Id);
@@ -127,6 +137,7 @@ namespace Alkkagi.UI
             };
             // Read live state on hover so the charge count is never stale.
             tile.Tooltip.Content = () => tile.Augment == null ? null
+                : _match.HidesAugmentsOf(tile.Seat) ? "<b>비공개 증강</b>\n이 방은 서로의 증강을 볼 수 없어요."
                 : AugmentTooltip.Describe(tile.Augment, _match.Augments.ChargesLeft(tile.Seat, tile.Augment.Id));
             return tile;
         }
