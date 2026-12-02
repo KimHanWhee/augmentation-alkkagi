@@ -11,7 +11,7 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Project/Scenes/Match.unity
     guid: 6375b443124e93649b4d7d61ec909346
-  - enabled: 1
+  - enabled: 0
     path: Assets/_Project/Scenes/Sandbox.unity
     guid: 5f841fe9623432548a73f03d36d53dfc
   m_configObjects:
