@@ -19,6 +19,7 @@ namespace Alkkagi.UI
         [SerializeField] private Button[] _cards;
         [SerializeField] private TMP_Text[] _cardNames;
         [SerializeField] private TMP_Text[] _cardDescriptions;
+        [SerializeField] private Image[] _cardIcons;
         [SerializeField] private Button _rerollButton;
 
         private readonly List<string> _shownOptions = new List<string>();
@@ -69,6 +70,9 @@ namespace Alkkagi.UI
                 var augment = _match.Augments.Library.Find(_shownOptions[i]);
                 _cardNames[i].text = augment != null ? augment.DisplayName : _shownOptions[i];
                 _cardDescriptions[i].text = augment != null ? augment.Description : string.Empty;
+                var icon = augment != null ? augment.Icon : null;
+                _cardIcons[i].sprite = icon;
+                _cardIcons[i].enabled = icon != null;
             }
             _rerollButton.gameObject.SetActive(!botPicking && offer != null && offer.canReroll);
         }

@@ -152,6 +152,18 @@ namespace Alkkagi.Gameplay.Augments
             return stats;
         }
 
+        /// <summary>The first aura any of the player's augments wants right now, or null.</summary>
+        public Material AuraFor(int player)
+        {
+            var context = new StatsContext(AliveStones(player));
+            foreach (var augment in _owned[player])
+            {
+                var aura = augment.AuraFor(context);
+                if (aura != null) return aura;
+            }
+            return null;
+        }
+
         private int AliveStones(int player)
         {
             int count = 0;
@@ -178,6 +190,8 @@ namespace Alkkagi.Gameplay.Augments
         internal bool HitThisShot(Stone stone) => _hitThisShot.Contains(stone);
 
         internal bool UsedThisTurn(int owner, Augment augment) => _usedThisTurn.Contains((owner, augment.Id));
+
+        public void HandleRuleTriggered(Augment augment, int owner, bool failed) => augment.OnRuleTriggered(_context, owner, failed);
 
         /// <summary>A hit this screen saw (simulated or replayed): visual-only hooks.</summary>
         public void HandleHitSeen(in CollisionInfo hit)

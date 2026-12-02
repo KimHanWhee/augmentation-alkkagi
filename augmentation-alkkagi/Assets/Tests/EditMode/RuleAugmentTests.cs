@@ -27,6 +27,7 @@ namespace Alkkagi.Tests.EditMode
             new AugmentDef("power_up", AugmentKind.Passive),
             new AugmentDef("corner_world", AugmentKind.Passive, rule: AugmentRule.CornerWin, ruleZone: 1.2f, ruleTurns: 3),
             new AugmentDef("mirror", AugmentKind.Passive, chargesPerRound: 1, rule: AugmentRule.RewindOnLoss),
+            new AugmentDef("jinbo", AugmentKind.Active, AugmentWindow.Aim, 1, turnEffect: AugmentTurnEffect.KnockoutOrLose),
         });
 
         private static AugmentSetup Setup(int seed) => new AugmentSetup(Catalog(), TestAugments.Rules, new Random(seed));
@@ -88,6 +89,7 @@ namespace Alkkagi.Tests.EditMode
             Assert.AreEqual(TurnOutcome.RoundWon, Commit(state, NoOuts)); // turn 8: third full rotation
             Assert.AreEqual(0, state.RoundWinner);
             Assert.AreEqual("corner_world", state.LastTriggers.Single().AugmentId);
+            Assert.AreEqual("corner_world", state.RoundDecidedBy.Single().AugmentId, "the result card names it");
         }
 
         [Test]
@@ -138,6 +140,7 @@ namespace Alkkagi.Tests.EditMode
             Assert.AreEqual(MatchPhase.RoundEnd, state.Phase);
             Assert.AreEqual(MatchState.NoPlayer, state.RoundWinner);
             Assert.AreEqual(2, state.LastTriggers.Count);
+            Assert.AreEqual(2, state.RoundDecidedBy.Count);
             CollectionAssert.AreEqual(new[] { 0, 0 }, state.Scores);
         }
 
@@ -160,6 +163,7 @@ namespace Alkkagi.Tests.EditMode
             Commit(state, NoOuts);
             Commit(state, new[] { 0, 1 });  // P0 knocks out its own stones: P1 wins the round by wipe-out
             Assert.AreEqual(0, state.CornerTurns(0));
+            Assert.IsEmpty(state.RoundDecidedBy, "a plain wipe-out has no augment reason");
         }
 
         // ---- 깨져라, 경화수월 ----
@@ -232,7 +236,31 @@ namespace Alkkagi.Tests.EditMode
         }
 
         [Test]
-        public void Authority_BroadcastsTrigger_AfterTurnResult()
+        public void Rewind_CountersJinbo_TheKnockoutDoesNotCount()
+        {
+            var state = StartedWith("jinbo", "mirror");
+            Assert.AreEqual(CommandResult.Ok, state.UseAugment(0, "jinbo", null));
+            var outcome = Commit(state, new[] { 2 });
+
+            Assert.AreEqual(TurnOutcome.RoundWon, outcome, "no knockout left, so 진.보 missed");
+            Assert.AreEqual(1, state.RoundWinner);
+            Assert.AreNotEqual(MatchPhase.Placing, state.Phase);
+            CollectionAssert.AreEquivalent(new[] { "mirror", "jinbo" }, state.LastTriggers.Select(t => t.AugmentId));
+            Assert.IsTrue(state.RoundDecidedBy.Single().Failed);
+        }
+
+        [Test]
+        public void Rewind_Spent_JinboKnockoutCounts()
+        {
+            var state = StartedWith("jinbo", "mirror");
+            Commit(state, new[] { 2 });                       // P0 (no jinbo): P1's rewind is used up
+            Commit(state, NoOuts);                            // P1
+            state.UseAugment(0, "jinbo", null);
+            Assert.AreEqual(TurnOutcome.AwaitingPlacement, Commit(state, new[] { 3 }));
+        }
+
+        [Test]
+        public void Authority_BroadcastsTrigger_BeforeTurnResult()
         {
             for (int seed = 0; seed < 1000; seed++)
             {
@@ -255,12 +283,13 @@ namespace Alkkagi.Tests.EditMode
                 sent.Clear();
                 authority.TurnCommit("p1", commit);
 
-                CollectionAssert.AreEqual(new[] { MessageTypes.TurnResult, MessageTypes.AugmentTriggered, MessageTypes.TurnStart },
+                // The trigger comes first so clients can play the effect over the board as it was.
+                CollectionAssert.AreEqual(new[] { MessageTypes.AugmentTriggered, MessageTypes.TurnResult, MessageTypes.TurnStart },
                     sent.Select(m => m.type).ToArray());
-                var trigger = (AugmentTriggeredMsg)sent[1];
+                var trigger = (AugmentTriggeredMsg)sent[0];
                 Assert.AreEqual("p2", trigger.playerId);
                 Assert.AreEqual("mirror", trigger.augmentId);
-                Assert.AreEqual(2, ((TurnResultMsg)sent[0]).stones.Count(s => s.owner == "p2"));
+                Assert.AreEqual(2, ((TurnResultMsg)sent[1]).stones.Count(s => s.owner == "p2"));
                 return;
             }
             Assert.Fail("No seed offered mirror to p2 with p1 first");

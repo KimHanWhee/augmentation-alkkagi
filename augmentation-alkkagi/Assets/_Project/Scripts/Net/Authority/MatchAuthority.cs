@@ -182,7 +182,7 @@ namespace Alkkagi.Net.Authority
                 return;
             }
 
-            var settings = new RoomSettings(msg.turnSeconds, msg.pickSeconds, msg.disabledAugments);
+            var settings = new RoomSettings(msg.turnSeconds, msg.pickSeconds, msg.disabledAugments, msg.hideAugments);
             if (!_roomRules.IsValid(settings, _catalog, out string reason))
             {
                 SendError(playerId, ErrorCodes.InvalidSettings, reason);
@@ -306,8 +306,8 @@ namespace Alkkagi.Net.Authority
                 SendRejection(playerId, result);
                 return;
             }
-            BroadcastBoard();
             BroadcastTriggers();
+            BroadcastBoard();
             BroadcastOutcome(outcome);
         }
 
@@ -476,8 +476,9 @@ namespace Alkkagi.Net.Authority
             turnResult.stones.AddRange(_state.Stones.Select(ToDto));
             turnResult.outStoneIds.AddRange(msg.outStoneIds);
             FillCharges(turnResult.charges);
-            Broadcast(turnResult);
+            // Triggers first: effects (the rewind's breaking screen) need the board as it was before this result.
             BroadcastTriggers();
+            Broadcast(turnResult);
             BroadcastOutcome(outcome);
         }
 
@@ -546,6 +547,7 @@ namespace Alkkagi.Net.Authority
             msg.settings.turnSeconds = Room.TurnSeconds;
             msg.settings.pickSeconds = Room.PickSeconds;
             msg.settings.disabledAugments.AddRange(Room.DisabledAugments);
+            msg.settings.hideAugments = Room.HideAugments;
             Broadcast(msg);
         }
 
@@ -578,6 +580,8 @@ namespace Alkkagi.Net.Authority
                 winnerId = _state.RoundWinner == MatchState.NoPlayer ? null : _players[_state.RoundWinner].Id,
             };
             FillScore(msg.score);
+            foreach (var reason in _state.RoundDecidedBy)
+                msg.decidedBy.Add(new AugmentReasonDto { playerId = _players[reason.Player].Id, augmentId = reason.AugmentId, failed = reason.Failed });
             Broadcast(msg);
         }
 

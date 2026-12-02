@@ -107,9 +107,20 @@ namespace Alkkagi.Net
         public int turnSeconds;
         public int pickSeconds;
         public List<string> disabledAugments = new List<string>();
+        /// <summary>Hide each other's augments in the player panels.</summary>
+        public bool hideAugments;
     }
 
     /// <summary>A stone-on-stone hit the shooter simulated, so watchers can play the same impact feedback.</summary>
+    /// <summary>An augment that decided a round. Failed: it backfired on its owner (진.보 missed).</summary>
+    [Serializable]
+    public sealed class AugmentReasonDto
+    {
+        public string playerId;
+        public string augmentId;
+        public bool failed;
+    }
+
     /// <summary>Two stones touched during the shot (TURN_COMMIT.contacts), in the order it happened.</summary>
     [Serializable]
     public sealed class ContactDto
@@ -164,6 +175,7 @@ namespace Alkkagi.Net
         public int turnSeconds;
         public int pickSeconds;
         public List<string> disabledAugments = new List<string>();
+        public bool hideAugments;
 
         public RoomSettingsMsg() : base(MessageTypes.RoomSettings) { }
     }
@@ -411,6 +423,8 @@ namespace Alkkagi.Net
         /// <summary>Null when the round was a draw (simultaneous wipe).</summary>
         public string winnerId;
         public Dictionary<string, int> score = new Dictionary<string, int>();
+        /// <summary>Augments that decided the round (corner win, 진.보 miss). Empty for a plain wipe-out.</summary>
+        public List<AugmentReasonDto> decidedBy = new List<AugmentReasonDto>();
 
         public RoundEndMsg() : base(MessageTypes.RoundEnd) { }
     }

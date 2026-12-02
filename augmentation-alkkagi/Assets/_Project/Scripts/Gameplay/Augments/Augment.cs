@@ -14,12 +14,15 @@ namespace Alkkagi.Gameplay.Augments
         [SerializeField] private string _id;
         [SerializeField] private string _displayName;
         [SerializeField, TextArea] private string _description;
+        [Tooltip("Shown on tiles, skill slots and pick cards; without one the name is shown instead.")]
+        [SerializeField] private Sprite _icon;
         [Tooltip("Uses per round. 0 = unlimited.")]
         [SerializeField, Min(0)] private int _chargesPerRound;
 
         public string Id => _id;
         public string DisplayName => _displayName;
         public string Description => _description;
+        public Sprite Icon => _icon;
         public int ChargesPerRound => _chargesPerRound;
 
         public virtual AugmentDef ToDef() => new AugmentDef(_id, AugmentKind.Passive, chargesPerRound: _chargesPerRound);
@@ -29,6 +32,12 @@ namespace Alkkagi.Gameplay.Augments
 
         /// <summary>Adjust the owner's stone stats. Re-applied at every turn start, so it may depend on the board.</summary>
         public virtual void ModifyStats(ref StoneStats stats, in StatsContext context) { }
+
+        /// <summary>
+        /// Particle material for an aura around the owner's stones while this augment is in effect (e.g. flames), or null.
+        /// Asked whenever stats are re-applied, with the same context.
+        /// </summary>
+        public virtual Material AuraFor(in StatsContext context) => null;
 
         /// <summary>When several augments could keep a stone in play, higher priority is asked first.</summary>
         public virtual int EdgeRescuePriority => 0;
@@ -41,6 +50,12 @@ namespace Alkkagi.Gameplay.Augments
         /// including hits replayed to watchers, so it must never change physics or rules.
         /// </summary>
         public virtual void OnHitSeen(AugmentContext context, Stone own, Stone other) { }
+
+        /// <summary>
+        /// Visual only: the authority applied this augment by rule (AUGMENT_TRIGGERED), on every screen. Arrives just
+        /// before the board it changed, so an effect can still see the board as it was.
+        /// </summary>
+        public virtual void OnRuleTriggered(AugmentContext context, int owner, bool failed) { }
 
         /// <summary>One of the owner's stones just crossed the edge. Return true to keep it in play.</summary>
         public virtual bool TryRescueFromEdge(AugmentContext context, Stone own) => false;

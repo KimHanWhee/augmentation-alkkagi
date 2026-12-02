@@ -15,6 +15,7 @@ MonoBehaviour:
   _id: power_up
   _displayName: "\uAC15\uD0C0"
   _description: "\uBC1C\uC0AC \uC138\uAE30\uAC00 20% \uAC15\uD574\uC9D1\uB2C8\uB2E4."
+  _icon: {fileID: -717307463002633302, guid: 24709f3b71bd8364fbe5c9a94069bc96, type: 3}
   _chargesPerRound: 0
   _massMultiplier: 1
   _dampingMultiplier: 1

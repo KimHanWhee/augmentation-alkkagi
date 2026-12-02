@@ -17,11 +17,17 @@ namespace Alkkagi.Core
         public int PickSeconds { get; }
         /// <summary>Augment ids left out of this room's pool, sorted and distinct.</summary>
         public IReadOnlyList<string> DisabledAugments { get; }
+        /// <summary>
+        /// Players can't see each other's augments in their panels (activation popups still show). Display only:
+        /// the shooter still needs everyone's augments to simulate, so the data keeps flowing.
+        /// </summary>
+        public bool HideAugments { get; }
 
-        public RoomSettings(int turnSeconds, int pickSeconds, IEnumerable<string> disabledAugments)
+        public RoomSettings(int turnSeconds, int pickSeconds, IEnumerable<string> disabledAugments, bool hideAugments = false)
         {
             TurnSeconds = turnSeconds;
             PickSeconds = pickSeconds;
+            HideAugments = hideAugments;
             DisabledAugments = (disabledAugments ?? None).Distinct().OrderBy(id => id, StringComparer.Ordinal).ToArray();
         }
 

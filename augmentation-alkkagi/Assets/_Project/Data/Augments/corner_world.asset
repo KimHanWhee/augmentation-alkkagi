@@ -20,6 +20,7 @@ MonoBehaviour:
     \uC3D8\uB294 \uAC83. \uB4E4\uC5B4\uAC04 \uD134\uC740 \uBE7C\uACE0, \uBC00\uB824\uB098\uBA74
     \uCC98\uC74C\uBD80\uD130)\n\uBAA8\uC11C\uB9AC \uAD6C\uC5ED\uC740 \uB098\uC5D0\uAC8C\uB9CC
     \uBCF4\uC5EC\uC694."
+  _icon: {fileID: 1970912422813148281, guid: bc16ff0cac768344abe1c5a192eb2950, type: 3}
   _chargesPerRound: 0
   _zoneSize: 1.2
   _turnsToWin: 3

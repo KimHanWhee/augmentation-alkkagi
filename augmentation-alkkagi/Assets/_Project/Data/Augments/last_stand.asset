@@ -16,9 +16,12 @@ MonoBehaviour:
   _displayName: "\uC544~\uC544 \uC774\uB7F0 \uB370\uC11C \uC4F0\uACE0 \uC2F6\uC9C4
     \uC54A\uC558\uB294\uB370!"
   _description: "\uB0B4 \uB3CC\uC774 1\uAC1C \uB0A8\uC73C\uBA74 \uADF8 \uB3CC\uC774
-    \uAC15\uD574\uC9D1\uB2C8\uB2E4.\n(\uC9C8\uB7C9 2\uBC30, \uBC1C\uC0AC \uC138\uAE30
-    +30%)\n\uB3CC\uC774 \uB2E4\uC2DC 2\uAC1C \uC774\uC0C1\uC774 \uB418\uBA74 \uC0AC\uB77C\uC9D1\uB2C8\uB2E4."
+    \uAC15\uD574\uC9D1\uB2C8\uB2E4.\n(\uBB34\uAC8C 2\uBC30, \uB0A0\uC544\uAC00\uB294
+    \uC18D\uB3C4 +30%)\n\uB3CC\uC774 \uB2E4\uC2DC 2\uAC1C \uC774\uC0C1\uC774 \uB418\uBA74
+    \uC0AC\uB77C\uC9D1\uB2C8\uB2E4."
+  _icon: {fileID: 3130097814884677103, guid: 8b37d8c7aa813434b9d6de68ebe635dc, type: 3}
   _chargesPerRound: 0
   _maxStones: 1
   _massMultiplier: 2
-  _impulseMultiplier: 1.3
+  _impulseMultiplier: 2.6
+  _auraMaterial: {fileID: 2100000, guid: 32b21b7d94d5f224db218cab53fbf30a, type: 2}

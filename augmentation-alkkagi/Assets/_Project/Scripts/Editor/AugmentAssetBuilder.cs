@@ -50,9 +50,11 @@ namespace Alkkagi.Editor
             };
 
             augments.Add(Make<LastStandAugment>("last_stand", "아~아 이런 데서 쓰고 싶진 않았는데!",
-                "내 돌이 1개 남으면 그 돌이 강해집니다.\n(질량 2배, 발사 세기 +30%)\n돌이 다시 2개 이상이 되면 사라집니다.", null));
+                "내 돌이 1개 남으면 그 돌이 강해집니다.\n(무게 2배, 날아가는 속도 +30%)\n돌이 다시 2개 이상이 되면 사라집니다.", null));
+            // Visual references are wired on every build (not tuning numbers).
+            SetObject(augments[augments.Count - 1], "_auraMaterial", FlameMaterial());
             augments.Add(Make<RopeAugment>("rope", "로프 반동",
-                "내가 쏜 돌이 다른 돌에 닿기 전에는 판 밖으로 나가지 않고 튕겨 돌아옵니다.\n튕길 때마다 30% 빨라집니다. (최대 3번)", null));
+                "내가 쏜 돌이 다른 돌에 닿기 전에는 판 밖으로 나가지 않고 튕겨 돌아옵니다.\n튕길 때마다 30% 빨라지고(최대 3번), 처음 튕긴 뒤로는 돌에 부딪힐 때까지 속도가 줄지 않아요.", null));
 
             augments.Add(Make<StealAugment>("steal", "알을 가져가",
                 "조준 중 사용 · 라운드 1회\n이번 턴에 내 돌로 맞춘 상대 돌이 턴이 끝날 때 내 돌이 됩니다.", so => ConfigureTurnEffect(so, AugmentTurnEffect.ConvertHitStones)));
@@ -66,6 +68,14 @@ namespace Alkkagi.Editor
             augments.Add(Make<RewindAugment>("mirror", "깨져라, 경화수월",
                 "라운드마다 한 번, 내 돌이 판 밖으로 나가면 자동 발동.\n내 돌을 모두 그 턴 전 자리로 되돌리고(상대 돌은 그대로), 다음 턴을 내가 가져옵니다.",
                 so => SetInt(so, "_chargesPerRound", 1)));
+
+            SetObject(augments.Find(a => a.Id == "mirror"), "_crack", UiFactory.LoadSprite(CrackSpritePath));
+            // Icons come from tools/art/slice_icons.py: Art/Icons/icon_<id>.png. A missing one falls back to the name.
+            foreach (var augment in augments)
+            {
+                string iconPath = $"{IconFolder}/icon_{augment.Id}.png";
+                if (AssetImporter.GetAtPath(iconPath) != null) SetObject(augment, "_icon", UiFactory.LoadSprite(iconPath));
+            }
 
             var library = AssetDatabase.LoadAssetAtPath<AugmentLibrary>(LibraryPath);
             if (library == null)
@@ -117,6 +127,33 @@ namespace Alkkagi.Editor
             so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
             so.FindProperty("_target").enumValueIndex = (int)AugmentTarget.None;
             so.FindProperty("_turnEffect").enumValueIndex = (int)effect;
+        }
+
+        public const string FlameMaterialPath = "Assets/_Project/Art/Effects/FlameParticle.mat";
+        private const string FlameTexturePath = "Assets/_Project/Art/Effects/effect_flame.png";
+        private const string CrackSpritePath = "Assets/_Project/Art/Effects/effect_crack.png";
+        private const string IconFolder = "Assets/_Project/Art/Icons";
+        // URP 2D unlit sprite shader: referenced by an asset, so it ships in builds (Shader.Find at runtime would not).
+        private const string ParticleShader = "Universal Render Pipeline/2D/Sprite-Unlit-Default";
+
+        private static Material FlameMaterial()
+        {
+            var material = AssetDatabase.LoadAssetAtPath<Material>(FlameMaterialPath);
+            if (material == null)
+            {
+                material = new Material(Shader.Find(ParticleShader));
+                AssetDatabase.CreateAsset(material, FlameMaterialPath);
+            }
+            material.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(FlameTexturePath);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        private static void SetObject(Augment augment, string field, Object value)
+        {
+            var so = new SerializedObject(augment);
+            so.FindProperty(field).objectReferenceValue = value;
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static void SetFloat(SerializedObject so, string name, float value) => so.FindProperty(name).floatValue = value;

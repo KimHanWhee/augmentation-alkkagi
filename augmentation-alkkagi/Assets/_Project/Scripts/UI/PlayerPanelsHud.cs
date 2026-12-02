@@ -36,6 +36,8 @@ namespace Alkkagi.UI
         [SerializeField] private GameObject _tileTemplate;
         [SerializeField] private Color _passiveTileColor = new Color(0.78f, 0.92f, 0.9f);
         [SerializeField] private Color _activeTileColor = new Color(1f, 0.86f, 0.38f);
+        [Tooltip("Opponent tiles in a hidden-augment room.")]
+        [SerializeField] private Color _hiddenTileColor = new Color(0.82f, 0.84f, 0.88f);
 
         private sealed class Tile
         {
@@ -44,6 +46,7 @@ namespace Alkkagi.UI
             public TMP_Text Label;
             public TMP_Text Charges;
             public TooltipTrigger Tooltip;
+            public Image Icon;
             public Augment Augment;
             public int Seat;
         }
@@ -104,7 +107,20 @@ namespace Alkkagi.UI
                 if (!visible) continue;
 
                 tile.Augment = owned[i];
-                tile.Label.text = tile.Augment.DisplayName;
+                if (_match.HidesAugmentsOf(seat))
+                {
+                    // Only how many they picked shows; kind and charges would give the augment away.
+                    tile.Label.text = "?";
+                    tile.Icon.enabled = false;
+                    tile.Background.color = _hiddenTileColor;
+                    tile.Charges.transform.parent.gameObject.SetActive(false);
+                    continue;
+                }
+                // The icon says it at a glance; the name stays in the tooltip.
+                var icon = tile.Augment.Icon;
+                tile.Icon.sprite = icon;
+                tile.Icon.enabled = icon != null;
+                tile.Label.text = icon != null ? string.Empty : tile.Augment.DisplayName;
                 tile.Background.color = tile.Augment is ActiveAugment ? _activeTileColor : _passiveTileColor;
                 int left = _match.Augments.ChargesLeft(seat, tile.Augment.Id);
                 tile.Charges.transform.parent.gameObject.SetActive(left != AugmentRuntime.Untracked);
@@ -124,9 +140,11 @@ namespace Alkkagi.UI
                 Label = go.transform.Find("Label").GetComponent<TMP_Text>(),
                 Charges = go.transform.Find("ChargeBadge/Count").GetComponent<TMP_Text>(),
                 Tooltip = go.AddComponent<TooltipTrigger>(),
+                Icon = go.transform.Find("Icon").GetComponent<Image>(),
             };
             // Read live state on hover so the charge count is never stale.
             tile.Tooltip.Content = () => tile.Augment == null ? null
+                : _match.HidesAugmentsOf(tile.Seat) ? "<b>비공개 증강</b>\n이 방은 서로의 증강을 볼 수 없어요."
                 : AugmentTooltip.Describe(tile.Augment, _match.Augments.ChargesLeft(tile.Seat, tile.Augment.Id));
             return tile;
         }

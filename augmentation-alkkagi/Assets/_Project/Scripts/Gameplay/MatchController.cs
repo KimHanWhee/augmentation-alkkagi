@@ -82,6 +82,27 @@ namespace Alkkagi.Gameplay
         /// <summary>Who is placing a bonus stone (MatchView.Placing), else MatchState.NoPlayer.</summary>
         public int Placer { get; private set; } = MatchState.NoPlayer;
         public bool IsLocalPlacing => View == MatchView.Placing && IsLocalPlayer(Placer);
+
+        /// <summary>Hidden-augment rooms: this seat's augments are not shown on this device.</summary>
+        public bool HidesAugmentsOf(int seat) => RoomSettings.HideAugments && !IsLocalPlayer(seat);
+
+        /// <summary>An augment that decided the last round, for the result card.</summary>
+        public readonly struct RoundReason
+        {
+            public int Player { get; }
+            public Augment Augment { get; }
+            public bool Failed { get; }
+
+            public RoundReason(int player, Augment augment, bool failed)
+            {
+                Player = player;
+                Augment = augment;
+                Failed = failed;
+            }
+        }
+
+        private readonly List<RoundReason> _roundReasons = new List<RoundReason>();
+        public IReadOnlyList<RoundReason> RoundReasons => _roundReasons;
         /// <summary>Waiting room: everyone in the room with their ready flags, in seat order.</summary>
         public IReadOnlyList<PlayerDto> RoomPlayers => _roomPlayers;
         public string HostId { get; private set; }
@@ -167,6 +188,7 @@ namespace Alkkagi.Gameplay
             {
                 _augments = new AugmentRuntime(augmentLibrary, _board, MatchSettings.SupportedPlayerCount);
                 _board.StatsProvider = (owner, baseline) => _augments.StatsFor(owner, baseline);
+                _board.AuraProvider = _augments.AuraFor;
                 _board.OutRescue = _augments.TryRescue;
             }
 
@@ -207,7 +229,7 @@ namespace Alkkagi.Gameplay
         /// <summary>Waiting room, host only. Sends the whole settings set.</summary>
         public void ChangeRoomSettings(RoomSettings settings)
         {
-            var msg = new RoomSettingsMsg { turnSeconds = settings.TurnSeconds, pickSeconds = settings.PickSeconds };
+            var msg = new RoomSettingsMsg { turnSeconds = settings.TurnSeconds, pickSeconds = settings.PickSeconds, hideAugments = settings.HideAugments };
             msg.disabledAugments.AddRange(settings.DisabledAugments);
             _net.SendRoomSettings(msg);
         }
@@ -436,7 +458,7 @@ namespace Alkkagi.Gameplay
             }
             HostId = msg.hostId;
             if (msg.settings != null)
-                RoomSettings = new RoomSettings(msg.settings.turnSeconds, msg.settings.pickSeconds, msg.settings.disabledAugments);
+                RoomSettings = new RoomSettings(msg.settings.turnSeconds, msg.settings.pickSeconds, msg.settings.disabledAugments, msg.settings.hideAugments);
             if (View == MatchView.Connecting) SetView(MatchView.Lobby);
             // After the match, or after an end vote passed mid-match.
             else if (msg.inLobby && View != MatchView.Lobby && View != MatchView.ConnectionLost) ReturnToLobby();
@@ -566,6 +588,7 @@ namespace Alkkagi.Gameplay
             int owner = _playerIds.IndexOf(msg.playerId);
             if (msg.failed) Notice?.Invoke($"{GetPlayerLabel(owner)}: {augment.DisplayName} 실패! 라운드를 잃었어요");
             else GameEvents.RaiseAugmentTriggered(augment, owner, null);
+            _augments.HandleRuleTriggered(augment, owner, msg.failed);
         }
 
         private void HandlePlacementStart(PlacementStartMsg msg)
@@ -614,6 +637,12 @@ namespace Alkkagi.Gameplay
             if (!Accept(msg)) return;
             RoundWinner = msg.winnerId == null ? MatchState.NoPlayer : _playerIds.IndexOf(msg.winnerId);
             Score = msg.score;
+            _roundReasons.Clear();
+            foreach (var reason in msg.decidedBy)
+            {
+                var augment = _augments?.Library.Find(reason.augmentId);
+                if (augment != null) _roundReasons.Add(new RoundReason(_playerIds.IndexOf(reason.playerId), augment, reason.failed));
+            }
             EndPlacement();
             SetView(MatchView.RoundOver);
         }

@@ -33,6 +33,7 @@ namespace Alkkagi.UI
         [SerializeField] private TMP_Text _pickValueText;
         [SerializeField] private Button _pickPrevButton;
         [SerializeField] private Button _pickNextButton;
+        [SerializeField] private Toggle _hideAugmentsToggle;
         [Tooltip("Copied once per augment in the library; left inactive itself.")]
         [SerializeField] private Toggle _augmentToggleTemplate;
 
@@ -63,6 +64,7 @@ namespace Alkkagi.UI
             _startButton.onClick.AddListener(_match.StartMatch);
             _leaveButton.onClick.AddListener(Leave);
             _copyCodeButton.onClick.AddListener(CopyCode);
+            _hideAugmentsToggle.onValueChanged.AddListener(ChangeHideAugments);
             Refresh();
         }
 
@@ -78,6 +80,7 @@ namespace Alkkagi.UI
             _startButton.onClick.RemoveListener(_match.StartMatch);
             _leaveButton.onClick.RemoveListener(Leave);
             _copyCodeButton.onClick.RemoveListener(CopyCode);
+            _hideAugmentsToggle.onValueChanged.RemoveListener(ChangeHideAugments);
         }
 
         private void HandleStateChanged()
@@ -121,6 +124,8 @@ namespace Alkkagi.UI
             _turnNextButton.gameObject.SetActive(host);
             _pickPrevButton.gameObject.SetActive(host);
             _pickNextButton.gameObject.SetActive(host);
+            _hideAugmentsToggle.SetIsOnWithoutNotify(settings.HideAugments);
+            _hideAugmentsToggle.interactable = host;
 
             foreach (var pair in _augmentToggles)
             {
@@ -180,13 +185,19 @@ namespace Alkkagi.UI
         private void ChangeTurnLimit(int step)
         {
             var s = _match.RoomSettings;
-            _match.ChangeRoomSettings(new RoomSettings(Cycle(_gameConfig.TurnSecondOptions, s.TurnSeconds, step), s.PickSeconds, s.DisabledAugments));
+            _match.ChangeRoomSettings(new RoomSettings(Cycle(_gameConfig.TurnSecondOptions, s.TurnSeconds, step), s.PickSeconds, s.DisabledAugments, s.HideAugments));
         }
 
         private void ChangePickLimit(int step)
         {
             var s = _match.RoomSettings;
-            _match.ChangeRoomSettings(new RoomSettings(s.TurnSeconds, Cycle(_gameConfig.PickSecondOptions, s.PickSeconds, step), s.DisabledAugments));
+            _match.ChangeRoomSettings(new RoomSettings(s.TurnSeconds, Cycle(_gameConfig.PickSecondOptions, s.PickSeconds, step), s.DisabledAugments, s.HideAugments));
+        }
+
+        private void ChangeHideAugments(bool on)
+        {
+            var s = _match.RoomSettings;
+            _match.ChangeRoomSettings(new RoomSettings(s.TurnSeconds, s.PickSeconds, s.DisabledAugments, on));
         }
 
         private static int Cycle(IReadOnlyList<int> options, int current, int step)
@@ -215,7 +226,7 @@ namespace Alkkagi.UI
                 Refresh();
                 return;
             }
-            _match.ChangeRoomSettings(new RoomSettings(s.TurnSeconds, s.PickSeconds, disabled));
+            _match.ChangeRoomSettings(new RoomSettings(s.TurnSeconds, s.PickSeconds, disabled, s.HideAugments));
         }
 
         private void EnsureAugmentToggles()
