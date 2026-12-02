@@ -28,6 +28,10 @@ namespace Alkkagi.UI
         [SerializeField, Min(0.1f)] private float _noticeSeconds = 2.5f;
         [Tooltip("Shown on the banner after the match ends.")]
         [SerializeField] private Button _menuButton;
+        [Tooltip("Box on the result card naming the augment that decided the round. Hidden for plain wins.")]
+        [SerializeField] private GameObject _reasonBox;
+        [SerializeField] private TMP_Text _reasonTitle;
+        [SerializeField] private TMP_Text _reasonDescription;
 
         // Online: this side pressed ready and waits for the other one. Cleared when the view moves on.
         private bool _waitingForOpponent;
@@ -37,6 +41,10 @@ namespace Alkkagi.UI
         // Built side by side; a lone button moves to the middle.
         private Vector2 _bannerButtonPos;
         private Vector2 _menuButtonPos;
+        // The card grows by the reason box's height when one is shown; everything else keeps its built layout.
+        private Vector2 _bannerSize;
+        private Vector2 _bannerTextPos;
+        private float _reasonHeight;
 
         private static bool IsOnline => MatchLaunch.Mode == MatchMode.Online;
 
@@ -44,6 +52,9 @@ namespace Alkkagi.UI
         {
             _bannerButtonPos = ((RectTransform)_bannerButton.transform).anchoredPosition;
             _menuButtonPos = ((RectTransform)_menuButton.transform).anchoredPosition;
+            _bannerSize = ((RectTransform)_banner.transform).sizeDelta;
+            _bannerTextPos = _bannerText.rectTransform.anchoredPosition;
+            _reasonHeight = ((RectTransform)_reasonBox.transform).sizeDelta.y;
         }
 
         private void OnEnable()
@@ -158,10 +169,13 @@ namespace Alkkagi.UI
                     ShowReadyBanner(_match.RoundWinner == MatchState.NoPlayer
                         ? "무승부!\n라운드를 다시 합니다"
                         : $"{_match.GetPlayerLabel(_match.RoundWinner)} 라운드 승리!", "다음 라운드", showMenu: false);
+                    ShowReason();
                     break;
                 case MatchView.MatchOver:
                     // Online rematches go through the waiting room (docs/GDD.md §2.2).
                     ShowReadyBanner($"{_match.GetPlayerLabel(_match.MatchWinner)} 최종 승리!", IsOnline ? "대기방으로" : "다시 하기", showMenu: true);
+                    // The final round may have been decided by an augment too.
+                    ShowReason();
                     break;
                 case MatchView.ConnectionLost:
                     ShowBanner(_match.ConnectionLostReason, null, showMenu: true);
@@ -178,6 +192,38 @@ namespace Alkkagi.UI
             else ShowBanner(message, buttonLabel, showMenu);
         }
 
+        /// <summary>Name and description of the augment(s) that decided the round, on the result card.</summary>
+        private void ShowReason()
+        {
+            var reasons = _match.RoundReasons;
+            if (reasons.Count == 0) return;
+
+            var first = reasons[0];
+            string title;
+            if (first.Failed) title = $"{_match.GetPlayerLabel(first.Player)}의 {first.Augment.DisplayName} 실패";
+            else if (reasons.Count > 1) title = $"둘 다 {first.Augment.DisplayName}";
+            else title = $"{first.Augment.DisplayName}(으)로 승리";
+            SetReason(title, first.Augment.Description);
+        }
+
+        private void SetReason(string title, string description)
+        {
+            bool show = title != null;
+            _reasonBox.SetActive(show);
+            if (show)
+            {
+                _reasonTitle.text = title;
+                _reasonDescription.text = description;
+            }
+            // Grow the card downward around the box: message stays on top, buttons move below it.
+            float extra = show ? _reasonHeight : 0f;
+            ((RectTransform)_banner.transform).sizeDelta = _bannerSize + new Vector2(0f, extra);
+            _bannerText.rectTransform.anchoredPosition = _bannerTextPos + new Vector2(0f, extra * 0.5f);
+            var down = new Vector2(0f, -extra * 0.5f);
+            ((RectTransform)_bannerButton.transform).anchoredPosition += down;
+            ((RectTransform)_menuButton.transform).anchoredPosition += down;
+        }
+
         /// <summary>A null button label hides the main button.</summary>
         private void ShowBanner(string message, string buttonLabel, bool showMenu)
         {
@@ -190,6 +236,8 @@ namespace Alkkagi.UI
             bool both = buttonLabel != null && showMenu;
             ((RectTransform)_bannerButton.transform).anchoredPosition = both ? _bannerButtonPos : new Vector2(0f, _bannerButtonPos.y);
             ((RectTransform)_menuButton.transform).anchoredPosition = both ? _menuButtonPos : new Vector2(0f, _menuButtonPos.y);
+            // Every banner starts without a reason; RoundOver/MatchOver add it right after.
+            SetReason(null, null);
         }
     }
 }

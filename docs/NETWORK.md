@@ -51,7 +51,7 @@
 | `AUGMENT_TRIGGERED` | 권한 주체가 직접 판정한 증강이 발동 (경화수월 되돌리기, 내가 만든 내 세상이야 승리, 진.보 성공·실패). `TURN_RESULT` 바로 뒤, `TURN_START`/`ROUND_END`/`PLACEMENT_START` 앞. 클라는 이름 팝업을 띄우고, `failed`면 실패 안내를 띄운다 | `playerId`, `augmentId`, `failed` |
 | `PLACEMENT_START` | 진.보 성공: 그 사람이 보너스 돌을 놓을 차례 (턴은 아직 안 끝남) | `playerId`, `deadlineMs` (턴 시간제한과 같은 길이, 0이면 제한 없음) |
 | `TURN_RESULT` | 턴 확정 (정답 상태) | `stones[]`, `outStoneIds[]`, `charges{}`. 증강 때문에 `owner`가 바뀐 돌이나 새 `id`의 돌(복사)이 있을 수 있다. 클라는 주인을 바꾸고 새 돌을 만든다 |
-| `ROUND_END` | 라운드 종료 | `winnerId` (무승부면 `null`), `score{}` |
+| `ROUND_END` | 라운드 종료 | `winnerId` (무승부면 `null`), `score{}`, `decidedBy[]` (라운드를 결정한 증강 `{playerId, augmentId, failed}`: 모서리 승리, 진.보 실패. 보통 전멸 승리면 빈 배열. 결과 카드에 이름·설명 표시) |
 | `MATCH_END` | 매치 종료 | `winnerId`, `score{}` |
 | `ERROR` | 잘못된 요청 | `code`, `message` |
 | `END_VOTE_STATE` | 종료 투표가 열림·바뀜·닫힘 | `proposerId`, `agreed[]`, `outcome` (`PENDING` / `PASSED` / `REJECTED` / `EXPIRED`), `deadlineMs` (PENDING일 때 남은 ms) |

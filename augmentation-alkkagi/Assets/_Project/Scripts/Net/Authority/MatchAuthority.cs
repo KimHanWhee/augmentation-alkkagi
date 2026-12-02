@@ -578,6 +578,8 @@ namespace Alkkagi.Net.Authority
                 winnerId = _state.RoundWinner == MatchState.NoPlayer ? null : _players[_state.RoundWinner].Id,
             };
             FillScore(msg.score);
+            foreach (var reason in _state.RoundDecidedBy)
+                msg.decidedBy.Add(new AugmentReasonDto { playerId = _players[reason.Player].Id, augmentId = reason.AugmentId, failed = reason.Failed });
             Broadcast(msg);
         }
 

@@ -82,6 +82,24 @@ namespace Alkkagi.Gameplay
         /// <summary>Who is placing a bonus stone (MatchView.Placing), else MatchState.NoPlayer.</summary>
         public int Placer { get; private set; } = MatchState.NoPlayer;
         public bool IsLocalPlacing => View == MatchView.Placing && IsLocalPlayer(Placer);
+
+        /// <summary>An augment that decided the last round, for the result card.</summary>
+        public readonly struct RoundReason
+        {
+            public int Player { get; }
+            public Augment Augment { get; }
+            public bool Failed { get; }
+
+            public RoundReason(int player, Augment augment, bool failed)
+            {
+                Player = player;
+                Augment = augment;
+                Failed = failed;
+            }
+        }
+
+        private readonly List<RoundReason> _roundReasons = new List<RoundReason>();
+        public IReadOnlyList<RoundReason> RoundReasons => _roundReasons;
         /// <summary>Waiting room: everyone in the room with their ready flags, in seat order.</summary>
         public IReadOnlyList<PlayerDto> RoomPlayers => _roomPlayers;
         public string HostId { get; private set; }
@@ -614,6 +632,12 @@ namespace Alkkagi.Gameplay
             if (!Accept(msg)) return;
             RoundWinner = msg.winnerId == null ? MatchState.NoPlayer : _playerIds.IndexOf(msg.winnerId);
             Score = msg.score;
+            _roundReasons.Clear();
+            foreach (var reason in msg.decidedBy)
+            {
+                var augment = _augments?.Library.Find(reason.augmentId);
+                if (augment != null) _roundReasons.Add(new RoundReason(_playerIds.IndexOf(reason.playerId), augment, reason.failed));
+            }
             EndPlacement();
             SetView(MatchView.RoundOver);
         }

@@ -256,6 +256,8 @@ namespace Alkkagi.Tests.EditMode
             Assert.AreEqual(TurnOutcome.RoundWon, outcome);
             Assert.AreEqual(1, state.RoundWinner);
             Assert.IsTrue(state.LastTriggers.Single().Failed);
+            Assert.IsTrue(state.RoundDecidedBy.Single().Failed);
+            Assert.AreEqual(0, state.RoundDecidedBy.Single().Player);
         }
 
         [Test]

@@ -88,6 +88,7 @@ namespace Alkkagi.Tests.EditMode
             Assert.AreEqual(TurnOutcome.RoundWon, Commit(state, NoOuts)); // turn 8: third full rotation
             Assert.AreEqual(0, state.RoundWinner);
             Assert.AreEqual("corner_world", state.LastTriggers.Single().AugmentId);
+            Assert.AreEqual("corner_world", state.RoundDecidedBy.Single().AugmentId, "the result card names it");
         }
 
         [Test]
@@ -138,6 +139,7 @@ namespace Alkkagi.Tests.EditMode
             Assert.AreEqual(MatchPhase.RoundEnd, state.Phase);
             Assert.AreEqual(MatchState.NoPlayer, state.RoundWinner);
             Assert.AreEqual(2, state.LastTriggers.Count);
+            Assert.AreEqual(2, state.RoundDecidedBy.Count);
             CollectionAssert.AreEqual(new[] { 0, 0 }, state.Scores);
         }
 
@@ -160,6 +162,7 @@ namespace Alkkagi.Tests.EditMode
             Commit(state, NoOuts);
             Commit(state, new[] { 0, 1 });  // P0 knocks out its own stones: P1 wins the round by wipe-out
             Assert.AreEqual(0, state.CornerTurns(0));
+            Assert.IsEmpty(state.RoundDecidedBy, "a plain wipe-out has no augment reason");
         }
 
         // ---- 깨져라, 경화수월 ----

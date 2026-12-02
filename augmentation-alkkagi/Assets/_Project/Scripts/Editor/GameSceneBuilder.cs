@@ -436,6 +436,23 @@ namespace Alkkagi.Editor
             var menu = UiFactory.CreateButton(banner.transform, "MenuButton", "메인으로", BannerButtonSize, ButtonFontSize);
             UiFactory.Anchor((RectTransform)menu.transform, new Vector2(0.5f, 0.5f), new Vector2(200f, -130f), BannerButtonSize);
 
+            // Which augment decided the round. MatchHud grows the card by this box's height when it shows.
+            var reasonSize = new Vector2(880f, 210f);
+            var reasonBox = UiFactory.CreateRoundedImage(banner.transform, "Reason", UiFactory.TrackColor);
+            UiFactory.Anchor(reasonBox.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, -10f), reasonSize);
+            reasonBox.raycastTarget = false;
+            var reasonTitle = UiFactory.CreateText(reasonBox.transform, "Title", string.Empty, LabelFontSize, TextAlignmentOptions.Center, new Vector2(840f, 60f), bold: true, color: UiFactory.InkColor);
+            UiFactory.Anchor(reasonTitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(840f, 60f));
+            reasonTitle.enableAutoSizing = true;
+            reasonTitle.fontSizeMin = LabelFontSize * 0.6f;
+            reasonTitle.fontSizeMax = LabelFontSize;
+            var reasonDescription = UiFactory.CreateText(reasonBox.transform, "Description", string.Empty, LabelFontSize * 0.7f, TextAlignmentOptions.Top, new Vector2(840f, 110f), color: UiFactory.InkColor);
+            UiFactory.Anchor(reasonDescription.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -92f), new Vector2(840f, 110f));
+            reasonDescription.enableAutoSizing = true;
+            reasonDescription.fontSizeMin = LabelFontSize * 0.45f;
+            reasonDescription.fontSizeMax = LabelFontSize * 0.7f;
+            reasonBox.gameObject.SetActive(false);
+
             var hud = canvas.gameObject.AddComponent<MatchHud>();
             var so = new SerializedObject(hud);
             so.FindProperty("_match").objectReferenceValue = match;
@@ -450,6 +467,9 @@ namespace Alkkagi.Editor
             so.FindProperty("_bannerButton").objectReferenceValue = next;
             so.FindProperty("_bannerButtonText").objectReferenceValue = nextLabel;
             so.FindProperty("_menuButton").objectReferenceValue = menu;
+            so.FindProperty("_reasonBox").objectReferenceValue = reasonBox.gameObject;
+            so.FindProperty("_reasonTitle").objectReferenceValue = reasonTitle;
+            so.FindProperty("_reasonDescription").objectReferenceValue = reasonDescription;
             so.ApplyModifiedPropertiesWithoutUndo();
             return canvas;
         }

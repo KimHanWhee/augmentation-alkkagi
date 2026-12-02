@@ -101,6 +101,7 @@ namespace Alkkagi.Core
         // CornerWin: per stone, whose stone it was and how many full rotations it has spent in a corner.
         private Dictionary<int, CornerCount> _cornerTurns = new Dictionary<int, CornerCount>();
         private readonly List<AugmentTrigger> _triggers = new List<AugmentTrigger>();
+        private readonly List<AugmentTrigger> _roundDecidedBy = new List<AugmentTrigger>();
         // Augments that can be drawn this match: the full catalog minus whatever the room switched off.
         private AugmentCatalog _pool;
 
@@ -120,6 +121,8 @@ namespace Alkkagi.Core
         public IReadOnlyList<int> SkippedPlayers => _skippedPlayers;
         /// <summary>Rule-side passives that fired during the last commit or skipped turn (for AUGMENT_TRIGGERED).</summary>
         public IReadOnlyList<AugmentTrigger> LastTriggers => _triggers;
+        /// <summary>Augments that ended the current round (corner win, 진.보 miss); empty for a plain wipe-out.</summary>
+        public IReadOnlyList<AugmentTrigger> RoundDecidedBy => _roundDecidedBy;
         /// <summary>The player placing a stone during MatchPhase.Placing, else NoPlayer.</summary>
         public int Placer => _placer;
         public bool HasAugments => _augments != null;
@@ -474,7 +477,12 @@ namespace Alkkagi.Core
             }
             _cornerTurns = counts;
             if (winners.Count == 0) return TurnOutcome.None;
-            foreach (var winner in winners) _triggers.Add(new AugmentTrigger(winner.Player, winner.AugmentId));
+            foreach (var winner in winners)
+            {
+                var trigger = new AugmentTrigger(winner.Player, winner.AugmentId);
+                _triggers.Add(trigger);
+                _roundDecidedBy.Add(trigger);
+            }
             return winners.Count == 1 ? WinRound(winners[0].Player) : DrawRound();
         }
 
@@ -543,7 +551,9 @@ namespace Alkkagi.Core
                 if (!knockedOutOpponent)
                 {
                     // 진.보 missed: the shooter is out of this round (1v1: the opponent takes it).
-                    _triggers.Add(new AugmentTrigger(CurrentPlayer, knockoutOrLose.Id, failed: true));
+                    var miss = new AugmentTrigger(CurrentPlayer, knockoutOrLose.Id, failed: true);
+                    _triggers.Add(miss);
+                    _roundDecidedBy.Add(miss);
                     return WinRound(OpponentOf(CurrentPlayer));
                 }
                 _triggers.Add(new AugmentTrigger(CurrentPlayer, knockoutOrLose.Id));
@@ -683,6 +693,7 @@ namespace Alkkagi.Core
             _placer = NoPlayer;
             _afterPlacement = NoPlayer;
             _cornerTurns.Clear();
+            _roundDecidedBy.Clear();
             foreach (var loadout in _loadouts) loadout.RechargeAll();
 
             Phase = MatchPhase.Aim;
