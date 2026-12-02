@@ -51,6 +51,8 @@ namespace Alkkagi.Gameplay
         }
 
         public IReadOnlyList<Stone> Stones => _stones;
+        /// <summary>Aura material per owner (augments), re-asked with the stats. Null provider or result: no aura.</summary>
+        public Func<int, Material> AuraProvider { get; set; }
         // Above stones (0) so the preview reads even when hovering over one.
         private const int GhostSortingOrder = 5;
         private SpriteRenderer _placementGhost;
@@ -112,6 +114,7 @@ namespace Alkkagi.Gameplay
                 var stats = StoneStats.FromConfig(_physicsConfig);
                 if (StatsProvider != null) stats = StatsProvider(stone.Owner, stats);
                 stone.ApplyStats(stats, MaterialFor(stats.Bounciness));
+                stone.SetAura(AuraProvider?.Invoke(stone.Owner));
             }
         }
 

@@ -152,6 +152,18 @@ namespace Alkkagi.Gameplay.Augments
             return stats;
         }
 
+        /// <summary>The first aura any of the player's augments wants right now, or null.</summary>
+        public Material AuraFor(int player)
+        {
+            var context = new StatsContext(AliveStones(player));
+            foreach (var augment in _owned[player])
+            {
+                var aura = augment.AuraFor(context);
+                if (aura != null) return aura;
+            }
+            return null;
+        }
+
         private int AliveStones(int player)
         {
             int count = 0;

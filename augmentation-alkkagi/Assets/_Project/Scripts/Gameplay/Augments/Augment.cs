@@ -30,6 +30,12 @@ namespace Alkkagi.Gameplay.Augments
         /// <summary>Adjust the owner's stone stats. Re-applied at every turn start, so it may depend on the board.</summary>
         public virtual void ModifyStats(ref StoneStats stats, in StatsContext context) { }
 
+        /// <summary>
+        /// Particle material for an aura around the owner's stones while this augment is in effect (e.g. flames), or null.
+        /// Asked whenever stats are re-applied, with the same context.
+        /// </summary>
+        public virtual Material AuraFor(in StatsContext context) => null;
+
         /// <summary>When several augments could keep a stone in play, higher priority is asked first.</summary>
         public virtual int EdgeRescuePriority => 0;
 

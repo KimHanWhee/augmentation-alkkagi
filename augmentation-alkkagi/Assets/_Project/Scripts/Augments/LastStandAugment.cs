@@ -14,6 +14,10 @@ namespace Alkkagi.Augments
         [SerializeField, Min(1)] private int _maxStones = 1;
         [SerializeField, Min(0.01f)] private float _massMultiplier = 2f;
         [SerializeField, Min(0.01f)] private float _impulseMultiplier = 1.3f;
+        [Tooltip("Flames around the boosted stone, so both players see the last stand is on.")]
+        [SerializeField] private Material _auraMaterial;
+
+        public override Material AuraFor(in StatsContext context) => context.AliveStones <= _maxStones ? _auraMaterial : null;
 
         public override void ModifyStats(ref StoneStats stats, in StatsContext context)
         {

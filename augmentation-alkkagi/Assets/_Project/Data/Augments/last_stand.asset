@@ -22,3 +22,4 @@ MonoBehaviour:
   _maxStones: 1
   _massMultiplier: 2
   _impulseMultiplier: 1.3
+  _auraMaterial: {fileID: 2100000, guid: 32b21b7d94d5f224db218cab53fbf30a, type: 2}

@@ -51,6 +51,8 @@ namespace Alkkagi.Editor
 
             augments.Add(Make<LastStandAugment>("last_stand", "아~아 이런 데서 쓰고 싶진 않았는데!",
                 "내 돌이 1개 남으면 그 돌이 강해집니다.\n(질량 2배, 발사 세기 +30%)\n돌이 다시 2개 이상이 되면 사라집니다.", null));
+            // Visual references are wired on every build (not tuning numbers).
+            SetObject(augments[augments.Count - 1], "_auraMaterial", FlameMaterial());
             augments.Add(Make<RopeAugment>("rope", "로프 반동",
                 "내가 쏜 돌이 다른 돌에 닿기 전에는 판 밖으로 나가지 않고 튕겨 돌아옵니다.\n튕길 때마다 30% 빨라집니다. (최대 3번)", null));
 
@@ -117,6 +119,31 @@ namespace Alkkagi.Editor
             so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
             so.FindProperty("_target").enumValueIndex = (int)AugmentTarget.None;
             so.FindProperty("_turnEffect").enumValueIndex = (int)effect;
+        }
+
+        public const string FlameMaterialPath = "Assets/_Project/Art/Effects/FlameParticle.mat";
+        private const string FlameTexturePath = "Assets/_Project/Art/Effects/effect_flame.png";
+        // URP 2D unlit sprite shader: referenced by an asset, so it ships in builds (Shader.Find at runtime would not).
+        private const string ParticleShader = "Universal Render Pipeline/2D/Sprite-Unlit-Default";
+
+        private static Material FlameMaterial()
+        {
+            var material = AssetDatabase.LoadAssetAtPath<Material>(FlameMaterialPath);
+            if (material == null)
+            {
+                material = new Material(Shader.Find(ParticleShader));
+                AssetDatabase.CreateAsset(material, FlameMaterialPath);
+            }
+            material.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(FlameTexturePath);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        private static void SetObject(Augment augment, string field, Object value)
+        {
+            var so = new SerializedObject(augment);
+            so.FindProperty(field).objectReferenceValue = value;
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static void SetFloat(SerializedObject so, string name, float value) => so.FindProperty(name).floatValue = value;

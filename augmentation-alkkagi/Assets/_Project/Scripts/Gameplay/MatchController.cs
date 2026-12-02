@@ -188,6 +188,7 @@ namespace Alkkagi.Gameplay
             {
                 _augments = new AugmentRuntime(augmentLibrary, _board, MatchSettings.SupportedPlayerCount);
                 _board.StatsProvider = (owner, baseline) => _augments.StatsFor(owner, baseline);
+                _board.AuraProvider = _augments.AuraFor;
                 _board.OutRescue = _augments.TryRescue;
             }
 

@@ -21,6 +21,17 @@ namespace Alkkagi.Gameplay
         // Pop-in when a rule creates or takes over a stone: start size and duration (unscaled seconds).
         private const float PopStartScale = 0.3f;
         private const float PopDuration = 0.3f;
+        // Aura particles (world units): a ring of flames rising behind the stone, trailing when it moves.
+        private const float AuraEmissionRate = 45f;
+        private const float AuraRadius = 0.26f;
+        private const float AuraMinLife = 0.5f;
+        private const float AuraMaxLife = 0.8f;
+        private const float AuraMinSize = 0.45f;
+        private const float AuraMaxSize = 0.75f;
+        private const float AuraRiseMin = 0.8f;
+        private const float AuraRiseMax = 1.3f;
+        private const float AuraDrift = 0.15f;
+        private const float AuraSpin = 15f;
 
         private Rigidbody2D _body;
         private CircleCollider2D _collider;
@@ -30,6 +41,8 @@ namespace Alkkagi.Gameplay
         private SpriteRenderer _highlight;
         private SpriteRenderer _effectOverlay;
         private Color _highlightColor;
+        private ParticleSystem _aura;
+        private Material _auraMaterial;
 
         public int Id { get; private set; }
         public int Owner { get; private set; }
@@ -223,8 +236,77 @@ namespace Alkkagi.Gameplay
             transform.localScale = fullScale;
         }
 
+        /// <summary>Flames (or any particle aura) around the stone while an augment is in effect; null stops it.</summary>
+        public void SetAura(Material material)
+        {
+            if (material == _auraMaterial) return;
+            _auraMaterial = material;
+            if (material == null)
+            {
+                // Let the flames already in the air burn out instead of popping off.
+                if (_aura != null) _aura.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                return;
+            }
+            if (_aura == null) _aura = CreateAura();
+            _aura.GetComponent<ParticleSystemRenderer>().sharedMaterial = material;
+            _aura.Play();
+        }
+
+        private ParticleSystem CreateAura()
+        {
+            var go = new GameObject("Aura");
+            go.transform.SetParent(transform, false);
+            // The stone is scaled to its diameter; undo that so the numbers above are world units.
+            go.transform.localScale = Vector3.one / Mathf.Max(transform.localScale.x, 0.0001f);
+            var particles = go.AddComponent<ParticleSystem>();
+            particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            var main = particles.main;
+            main.loop = true;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(AuraMinLife, AuraMaxLife);
+            main.startSpeed = 0f;
+            main.startSize = new ParticleSystem.MinMaxCurve(AuraMinSize, AuraMaxSize);
+            main.startRotation = new ParticleSystem.MinMaxCurve(-AuraSpin * Mathf.Deg2Rad, AuraSpin * Mathf.Deg2Rad);
+            main.gravityModifier = 0f;
+
+            var emission = particles.emission;
+            emission.rateOverTime = AuraEmissionRate;
+
+            var shape = particles.shape;
+            shape.shapeType = ParticleSystemShapeType.Circle;
+            shape.radius = AuraRadius;
+
+            // Rise up the screen; all three axes must share one curve mode.
+            var velocity = particles.velocityOverLifetime;
+            velocity.enabled = true;
+            velocity.space = ParticleSystemSimulationSpace.World;
+            velocity.x = new ParticleSystem.MinMaxCurve(-AuraDrift, AuraDrift);
+            velocity.y = new ParticleSystem.MinMaxCurve(AuraRiseMin, AuraRiseMax);
+            velocity.z = new ParticleSystem.MinMaxCurve(0f, 0f);
+
+            var size = particles.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0.3f));
+
+            var color = particles.colorOverLifetime;
+            color.enabled = true;
+            var fade = new Gradient();
+            fade.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(0f, 1f) });
+            color.color = fade;
+
+            var renderer = particles.GetComponent<ParticleSystemRenderer>();
+            // Behind the stone: the flames lick out around it rather than covering it.
+            renderer.sortingOrder = _renderer.sortingOrder - 1;
+            return particles;
+        }
+
         public void Fall(float duration)
         {
+            SetAura(null);
             if (_highlight != null) _highlight.enabled = false;
             if (_effectOverlay != null) _effectOverlay.enabled = false;
             IsOut = true;
