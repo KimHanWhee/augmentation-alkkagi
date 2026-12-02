@@ -306,8 +306,8 @@ namespace Alkkagi.Net.Authority
                 SendRejection(playerId, result);
                 return;
             }
-            BroadcastBoard();
             BroadcastTriggers();
+            BroadcastBoard();
             BroadcastOutcome(outcome);
         }
 
@@ -476,8 +476,9 @@ namespace Alkkagi.Net.Authority
             turnResult.stones.AddRange(_state.Stones.Select(ToDto));
             turnResult.outStoneIds.AddRange(msg.outStoneIds);
             FillCharges(turnResult.charges);
-            Broadcast(turnResult);
+            // Triggers first: effects (the rewind's breaking screen) need the board as it was before this result.
             BroadcastTriggers();
+            Broadcast(turnResult);
             BroadcastOutcome(outcome);
         }
 

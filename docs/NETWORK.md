@@ -48,7 +48,7 @@
 | `SNAPSHOT_RELAY` | 슈터 스냅샷 중계 (슈터를 뺀 나머지에게) | `tick`, `stones[]`, `hits[]` |
 | `AUGMENT_USED` | 액티브 사용 승인 | `playerId`, `augmentId`, `targetStoneId?`, `chargesLeft` |
 | `AUGMENT_REJECTED` | 액티브 사용 거절 | `augmentId`, `reason` |
-| `AUGMENT_TRIGGERED` | 권한 주체가 직접 판정한 증강이 발동 (경화수월 되돌리기, 내가 만든 내 세상이야 승리, 진.보 성공·실패). `TURN_RESULT` 바로 뒤, `TURN_START`/`ROUND_END`/`PLACEMENT_START` 앞. 클라는 이름 팝업을 띄우고, `failed`면 실패 안내를 띄운다 | `playerId`, `augmentId`, `failed` |
+| `AUGMENT_TRIGGERED` | 권한 주체가 직접 판정한 증강이 발동 (경화수월 되돌리기, 내가 만든 내 세상이야 승리, 진.보 성공·실패). `TURN_RESULT` 바로 **앞** (클라가 바뀌기 전 판 위에서 연출을 시작할 수 있게. 예: 경화수월은 돌이 사라진 판을 깨뜨린 뒤 되돌아온 돌을 보여준다), 돌 놓기 결과도 마찬가지로 그 `TURN_RESULT` 앞. 클라는 이름 팝업을 띄우고, `failed`면 실패 안내를 띄운다 | `playerId`, `augmentId`, `failed` |
 | `PLACEMENT_START` | 진.보 성공: 그 사람이 보너스 돌을 놓을 차례 (턴은 아직 안 끝남) | `playerId`, `deadlineMs` (턴 시간제한과 같은 길이, 0이면 제한 없음) |
 | `TURN_RESULT` | 턴 확정 (정답 상태) | `stones[]`, `outStoneIds[]`, `charges{}`. 증강 때문에 `owner`가 바뀐 돌이나 새 `id`의 돌(복사)이 있을 수 있다. 클라는 주인을 바꾸고 새 돌을 만든다 |
 | `ROUND_END` | 라운드 종료 | `winnerId` (무승부면 `null`), `score{}`, `decidedBy[]` (라운드를 결정한 증강 `{playerId, augmentId, failed}`: 모서리 승리, 진.보 실패. 보통 전멸 승리면 빈 배열. 결과 카드에 이름·설명 표시) |

@@ -235,7 +235,7 @@ namespace Alkkagi.Tests.EditMode
         }
 
         [Test]
-        public void Authority_BroadcastsTrigger_AfterTurnResult()
+        public void Authority_BroadcastsTrigger_BeforeTurnResult()
         {
             for (int seed = 0; seed < 1000; seed++)
             {
@@ -258,12 +258,13 @@ namespace Alkkagi.Tests.EditMode
                 sent.Clear();
                 authority.TurnCommit("p1", commit);
 
-                CollectionAssert.AreEqual(new[] { MessageTypes.TurnResult, MessageTypes.AugmentTriggered, MessageTypes.TurnStart },
+                // The trigger comes first so clients can play the effect over the board as it was.
+                CollectionAssert.AreEqual(new[] { MessageTypes.AugmentTriggered, MessageTypes.TurnResult, MessageTypes.TurnStart },
                     sent.Select(m => m.type).ToArray());
-                var trigger = (AugmentTriggeredMsg)sent[1];
+                var trigger = (AugmentTriggeredMsg)sent[0];
                 Assert.AreEqual("p2", trigger.playerId);
                 Assert.AreEqual("mirror", trigger.augmentId);
-                Assert.AreEqual(2, ((TurnResultMsg)sent[0]).stones.Count(s => s.owner == "p2"));
+                Assert.AreEqual(2, ((TurnResultMsg)sent[1]).stones.Count(s => s.owner == "p2"));
                 return;
             }
             Assert.Fail("No seed offered mirror to p2 with p1 first");

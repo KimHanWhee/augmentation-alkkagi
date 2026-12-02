@@ -48,6 +48,12 @@ namespace Alkkagi.Gameplay.Augments
         /// </summary>
         public virtual void OnHitSeen(AugmentContext context, Stone own, Stone other) { }
 
+        /// <summary>
+        /// Visual only: the authority applied this augment by rule (AUGMENT_TRIGGERED), on every screen. Arrives just
+        /// before the board it changed, so an effect can still see the board as it was.
+        /// </summary>
+        public virtual void OnRuleTriggered(AugmentContext context, int owner, bool failed) { }
+
         /// <summary>One of the owner's stones just crossed the edge. Return true to keep it in play.</summary>
         public virtual bool TryRescueFromEdge(AugmentContext context, Stone own) => false;
     }

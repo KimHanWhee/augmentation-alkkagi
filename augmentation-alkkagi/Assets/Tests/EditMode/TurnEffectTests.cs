@@ -332,7 +332,7 @@ namespace Alkkagi.Tests.EditMode
                 commit.outStoneIds.Add(2);
                 sent.Clear();
                 authority.TurnCommit("p1", commit);
-                CollectionAssert.AreEqual(new[] { MessageTypes.TurnResult, MessageTypes.AugmentTriggered, MessageTypes.PlacementStart },
+                CollectionAssert.AreEqual(new[] { MessageTypes.AugmentTriggered, MessageTypes.TurnResult, MessageTypes.PlacementStart },
                     sent.Select(m => m.type).ToArray());
                 Assert.AreEqual("p1", ((PlacementStartMsg)sent[2]).playerId);
 

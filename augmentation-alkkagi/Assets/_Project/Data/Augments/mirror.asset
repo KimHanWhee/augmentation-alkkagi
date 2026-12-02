@@ -19,3 +19,4 @@ MonoBehaviour:
     \uB3CC\uC744 \uBAA8\uB450 \uADF8 \uD134 \uC804 \uC790\uB9AC\uB85C \uB418\uB3CC\uB9AC\uACE0(\uC0C1\uB300
     \uB3CC\uC740 \uADF8\uB300\uB85C), \uB2E4\uC74C \uD134\uC744 \uB0B4\uAC00 \uAC00\uC838\uC635\uB2C8\uB2E4."
   _chargesPerRound: 1
+  _crack: {fileID: -7471598911011780646, guid: 5224d1ab4a4b68849b03499363f89adc, type: 3}

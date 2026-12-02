@@ -69,6 +69,8 @@ namespace Alkkagi.Editor
                 "라운드마다 한 번, 내 돌이 판 밖으로 나가면 자동 발동.\n내 돌을 모두 그 턴 전 자리로 되돌리고(상대 돌은 그대로), 다음 턴을 내가 가져옵니다.",
                 so => SetInt(so, "_chargesPerRound", 1)));
 
+            SetObject(augments.Find(a => a.Id == "mirror"), "_crack", UiFactory.LoadSprite(CrackSpritePath));
+
             var library = AssetDatabase.LoadAssetAtPath<AugmentLibrary>(LibraryPath);
             if (library == null)
             {
@@ -123,6 +125,7 @@ namespace Alkkagi.Editor
 
         public const string FlameMaterialPath = "Assets/_Project/Art/Effects/FlameParticle.mat";
         private const string FlameTexturePath = "Assets/_Project/Art/Effects/effect_flame.png";
+        private const string CrackSpritePath = "Assets/_Project/Art/Effects/effect_crack.png";
         // URP 2D unlit sprite shader: referenced by an asset, so it ships in builds (Shader.Find at runtime would not).
         private const string ParticleShader = "Universal Render Pipeline/2D/Sprite-Unlit-Default";
 

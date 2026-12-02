@@ -191,6 +191,8 @@ namespace Alkkagi.Gameplay.Augments
 
         internal bool UsedThisTurn(int owner, Augment augment) => _usedThisTurn.Contains((owner, augment.Id));
 
+        public void HandleRuleTriggered(Augment augment, int owner, bool failed) => augment.OnRuleTriggered(_context, owner, failed);
+
         /// <summary>A hit this screen saw (simulated or replayed): visual-only hooks.</summary>
         public void HandleHitSeen(in CollisionInfo hit)
         {

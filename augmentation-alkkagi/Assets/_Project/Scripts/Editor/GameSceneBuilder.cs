@@ -463,6 +463,8 @@ namespace Alkkagi.Editor
             reasonDescription.fontSizeMax = LabelFontSize * 0.7f;
             reasonBox.gameObject.SetActive(false);
 
+            CreateScreenShatter(root);
+
             var hud = canvas.gameObject.AddComponent<MatchHud>();
             var so = new SerializedObject(hud);
             so.FindProperty("_match").objectReferenceValue = match;
@@ -482,6 +484,27 @@ namespace Alkkagi.Editor
             so.FindProperty("_reasonDescription").objectReferenceValue = reasonDescription;
             so.ApplyModifiedPropertiesWithoutUndo();
             return canvas;
+        }
+
+        /// <summary>Full-screen layer for the rewind's breaking screen; first child so every HUD element draws over it.</summary>
+        private static void CreateScreenShatter(Transform canvas)
+        {
+            var layer = UiFactory.CreateRect(canvas, "ScreenShatter");
+            UiFactory.Stretch(layer);
+            layer.SetAsFirstSibling();
+            layer.gameObject.AddComponent<CanvasRenderer>();
+            var shards = layer.gameObject.AddComponent<ShatterGraphic>();
+            shards.raycastTarget = false;
+            var crack = UiFactory.CreateImage(layer, "Crack", Color.white);
+            UiFactory.Stretch(crack.rectTransform);
+            crack.raycastTarget = false;
+
+            var hud = layer.gameObject.AddComponent<ScreenShatterHud>();
+            var so = new SerializedObject(hud);
+            so.FindProperty("_camera").objectReferenceValue = Camera.main;
+            so.FindProperty("_shards").objectReferenceValue = shards;
+            so.FindProperty("_crack").objectReferenceValue = crack;
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private const int AugmentCardCount = 4;
