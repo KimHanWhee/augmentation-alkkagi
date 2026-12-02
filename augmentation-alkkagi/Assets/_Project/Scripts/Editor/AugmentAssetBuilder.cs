@@ -50,7 +50,7 @@ namespace Alkkagi.Editor
             };
 
             augments.Add(Make<LastStandAugment>("last_stand", "아~아 이런 데서 쓰고 싶진 않았는데!",
-                "내 돌이 1개 남으면 그 돌이 강해집니다.\n(질량 2배, 발사 세기 +30%)\n돌이 다시 2개 이상이 되면 사라집니다.", null));
+                "내 돌이 1개 남으면 그 돌이 강해집니다.\n(무게 2배, 날아가는 속도 +30%)\n돌이 다시 2개 이상이 되면 사라집니다.", null));
             // Visual references are wired on every build (not tuning numbers).
             SetObject(augments[augments.Count - 1], "_auraMaterial", FlameMaterial());
             augments.Add(Make<RopeAugment>("rope", "로프 반동",
