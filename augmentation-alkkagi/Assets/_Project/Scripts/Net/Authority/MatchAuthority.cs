@@ -285,8 +285,10 @@ namespace Alkkagi.Net.Authority
             if (Room.TurnSeconds <= 0) return;
             _turnElapsed += deltaSeconds;
             if (_turnElapsed < Room.TurnSeconds) return;
-            _state.SkipTurn();
-            BroadcastTurnStart();
+            _state.SkipTurn(out var outcome);
+            // A timed-out turn is still a turn end: a corner win can end the round here.
+            BroadcastTriggers();
+            BroadcastOutcome(outcome);
         }
 
         private void TickSelection(float deltaSeconds)
@@ -434,7 +436,18 @@ namespace Alkkagi.Net.Authority
             turnResult.outStoneIds.AddRange(msg.outStoneIds);
             FillCharges(turnResult.charges);
             Broadcast(turnResult);
+            BroadcastTriggers();
+            BroadcastOutcome(outcome);
+        }
 
+        private void BroadcastTriggers()
+        {
+            foreach (var trigger in _state.LastTriggers)
+                Broadcast(new AugmentTriggeredMsg { playerId = _players[trigger.Player].Id, augmentId = trigger.AugmentId });
+        }
+
+        private void BroadcastOutcome(TurnOutcome outcome)
+        {
             switch (outcome)
             {
                 case TurnOutcome.NextTurn:

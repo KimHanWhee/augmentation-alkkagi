@@ -171,6 +171,7 @@ namespace Alkkagi.Gameplay
             _net.OnRoundStart += HandleRoundStart;
             _net.OnTurnStart += HandleTurnStart;
             _net.OnAugmentUsed += HandleAugmentUsed;
+            _net.OnAugmentTriggered += HandleAugmentTriggered;
             _net.OnAugmentRejected += HandleAugmentRejected;
             _net.OnTurnResult += HandleTurnResult;
             _net.OnRoundEnd += HandleRoundEnd;
@@ -267,6 +268,7 @@ namespace Alkkagi.Gameplay
             _net.OnRoundStart -= HandleRoundStart;
             _net.OnTurnStart -= HandleTurnStart;
             _net.OnAugmentUsed -= HandleAugmentUsed;
+            _net.OnAugmentTriggered -= HandleAugmentTriggered;
             _net.OnAugmentRejected -= HandleAugmentRejected;
             _net.OnTurnResult -= HandleTurnResult;
             _net.OnRoundEnd -= HandleRoundEnd;
@@ -450,7 +452,8 @@ namespace Alkkagi.Gameplay
         {
             if (!Accept(msg)) return;
             _offers.Remove(msg.playerId);
-            _augments?.Grant(_playerIds.IndexOf(msg.playerId), msg.augmentId);
+            int picker = _playerIds.IndexOf(msg.playerId);
+            _augments?.Grant(picker, msg.augmentId, IsLocalPlayer(picker));
             StateChanged?.Invoke();
         }
 
@@ -522,6 +525,13 @@ namespace Alkkagi.Gameplay
             ConnectionLostReason = reason;
             SetTargeting(null);
             SetView(MatchView.ConnectionLost);
+        }
+
+        private void HandleAugmentTriggered(AugmentTriggeredMsg msg)
+        {
+            if (!Accept(msg) || _augments == null) return;
+            var augment = _augments.Library.Find(msg.augmentId);
+            if (augment != null) GameEvents.RaiseAugmentTriggered(augment, _playerIds.IndexOf(msg.playerId), null);
         }
 
         private void HandleAugmentUsed(AugmentUsedMsg msg)

@@ -34,6 +34,7 @@ namespace Alkkagi.Net.Codec
             [MessageTypes.SnapshotRelay] = typeof(SnapshotRelayMsg),
             [MessageTypes.AugmentUsed] = typeof(AugmentUsedMsg),
             [MessageTypes.AugmentRejected] = typeof(AugmentRejectedMsg),
+            [MessageTypes.AugmentTriggered] = typeof(AugmentTriggeredMsg),
             [MessageTypes.TurnResult] = typeof(TurnResultMsg),
             [MessageTypes.RoundEnd] = typeof(RoundEndMsg),
             [MessageTypes.MatchEnd] = typeof(MatchEndMsg),

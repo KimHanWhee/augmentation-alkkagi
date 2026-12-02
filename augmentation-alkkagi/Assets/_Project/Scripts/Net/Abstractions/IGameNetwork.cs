@@ -18,6 +18,7 @@ namespace Alkkagi.Net
         event Action<SnapshotRelayMsg> OnSnapshot;
         event Action<AugmentUsedMsg> OnAugmentUsed;
         event Action<AugmentRejectedMsg> OnAugmentRejected;
+        event Action<AugmentTriggeredMsg> OnAugmentTriggered;
         event Action<TurnResultMsg> OnTurnResult;
         event Action<RoundEndMsg> OnRoundEnd;
         event Action<MatchEndMsg> OnMatchEnd;

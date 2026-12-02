@@ -32,6 +32,7 @@ namespace Alkkagi.Net.Local
         public event Action<SnapshotRelayMsg> OnSnapshot { add { } remove { } }
         public event Action<string> OnConnectionLost { add { } remove { } }
         public event Action<AugmentUsedMsg> OnAugmentUsed;
+        public event Action<AugmentTriggeredMsg> OnAugmentTriggered;
         public event Action<AugmentRejectedMsg> OnAugmentRejected;
         public event Action<TurnResultMsg> OnTurnResult;
         public event Action<RoundEndMsg> OnRoundEnd;
@@ -158,6 +159,7 @@ namespace Alkkagi.Net.Local
                     break;
                 case AugmentUsedMsg m: OnAugmentUsed?.Invoke(m); break;
                 case AugmentRejectedMsg m: OnAugmentRejected?.Invoke(m); break;
+                case AugmentTriggeredMsg m: OnAugmentTriggered?.Invoke(m); break;
                 case TurnResultMsg m: OnTurnResult?.Invoke(m); break;
                 case RoundEndMsg m: OnRoundEnd?.Invoke(m); break;
                 case MatchEndMsg m: OnMatchEnd?.Invoke(m); break;

@@ -26,6 +26,7 @@ namespace Alkkagi.Net
         public const string AugmentPicked = "AUGMENT_PICKED";
         public const string AugmentUsed = "AUGMENT_USED";
         public const string AugmentRejected = "AUGMENT_REJECTED";
+        public const string AugmentTriggered = "AUGMENT_TRIGGERED";
         public const string RoundStart = "ROUND_START";
         public const string TurnStart = "TURN_START";
         public const string TurnResult = "TURN_RESULT";
@@ -284,6 +285,16 @@ namespace Alkkagi.Net
         public int chargesLeft;
 
         public AugmentUsedMsg() : base(MessageTypes.AugmentUsed) { }
+    }
+
+    /// <summary>A passive the authority applies itself fired (e.g. 경화수월 rewound, 내가 만든 내 세상이야 won).</summary>
+    [Serializable]
+    public sealed class AugmentTriggeredMsg : AuthorityMessage
+    {
+        public string playerId;
+        public string augmentId;
+
+        public AugmentTriggeredMsg() : base(MessageTypes.AugmentTriggered) { }
     }
 
     /// <summary>Sent only to the player whose USE_AUGMENT was refused.</summary>

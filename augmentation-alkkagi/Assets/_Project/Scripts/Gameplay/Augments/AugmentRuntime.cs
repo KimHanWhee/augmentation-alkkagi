@@ -83,12 +83,15 @@ namespace Alkkagi.Gameplay.Augments
             foreach (var list in _owned) list.Clear();
             foreach (var charges in _charges) charges.Clear();
             _pendingUses.Clear();
+            _context.Board.ClearAugmentMarks();
         }
 
-        public void Grant(int player, string augmentId)
+        public void Grant(int player, string augmentId, bool localOwner = false)
         {
             var augment = _library.Find(augmentId);
-            if (augment != null && !_owned[player].Contains(augment)) _owned[player].Add(augment);
+            if (augment == null || _owned[player].Contains(augment)) return;
+            _owned[player].Add(augment);
+            augment.OnGranted(_context, player, localOwner);
         }
 
         /// <summary>Overwrite local charges with the authority's numbers.</summary>

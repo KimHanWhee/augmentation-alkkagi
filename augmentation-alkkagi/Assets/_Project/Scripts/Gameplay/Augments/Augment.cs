@@ -24,6 +24,9 @@ namespace Alkkagi.Gameplay.Augments
 
         public virtual AugmentDef ToDef() => new AugmentDef(_id, AugmentKind.Passive, chargesPerRound: _chargesPerRound);
 
+        /// <summary>The augment was picked. <paramref name="localOwner"/>: the owner plays on this device (owner-only visuals).</summary>
+        public virtual void OnGranted(AugmentContext context, int owner, bool localOwner) { }
+
         /// <summary>Adjust the owner's stone stats. Re-applied at every turn start, so it may depend on the board.</summary>
         public virtual void ModifyStats(ref StoneStats stats, in StatsContext context) { }
 

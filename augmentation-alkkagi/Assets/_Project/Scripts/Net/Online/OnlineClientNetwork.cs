@@ -24,6 +24,7 @@ namespace Alkkagi.Net.Online
         public event Action<TurnStartMsg> OnTurnStart;
         public event Action<SnapshotRelayMsg> OnSnapshot;
         public event Action<AugmentUsedMsg> OnAugmentUsed;
+        public event Action<AugmentTriggeredMsg> OnAugmentTriggered;
         public event Action<AugmentRejectedMsg> OnAugmentRejected;
         public event Action<TurnResultMsg> OnTurnResult;
         public event Action<RoundEndMsg> OnRoundEnd;
@@ -106,6 +107,7 @@ namespace Alkkagi.Net.Online
                 case SnapshotRelayMsg m: OnSnapshot?.Invoke(m); break;
                 case AugmentUsedMsg m: OnAugmentUsed?.Invoke(m); break;
                 case AugmentRejectedMsg m: OnAugmentRejected?.Invoke(m); break;
+                case AugmentTriggeredMsg m: OnAugmentTriggered?.Invoke(m); break;
                 case TurnResultMsg m: OnTurnResult?.Invoke(m); break;
                 case RoundEndMsg m: OnRoundEnd?.Invoke(m); break;
                 case MatchEndMsg m: OnMatchEnd?.Invoke(m); break;

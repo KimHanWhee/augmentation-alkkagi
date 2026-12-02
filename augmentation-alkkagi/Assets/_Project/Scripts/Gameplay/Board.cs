@@ -48,6 +48,8 @@ namespace Alkkagi.Gameplay
         }
 
         public IReadOnlyList<Stone> Stones => _stones;
+        // Board decorations owned by augments (corner zones); cleared when a match resets.
+        private readonly List<GameObject> _augmentMarks = new List<GameObject>();
         public SettleState SettleState => _settle?.State ?? SettleState.Idle;
         public bool IsSimulating => SettleState == SettleState.Moving;
         public float MaxSpeed { get; private set; }
@@ -171,9 +173,10 @@ namespace Alkkagi.Gameplay
                 }
                 stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint, _frozenOverlay);
             }
-            // Whatever is left is new to this board.
+            // Whatever is left is new to this board, or came back after falling (a rewind).
             foreach (var data in byId.Values)
             {
+                RemoveFallen(data.Id);
                 CreateStone(data).PopIn();
                 changed = true;
             }
@@ -227,6 +230,48 @@ namespace Alkkagi.Gameplay
         }
 
         /// <summary>Freeze a stone right away (e.g. on AUGMENT_USED), before the next confirmed state arrives.</summary>
+        private void RemoveFallen(int id)
+        {
+            for (int i = _stones.Count - 1; i >= 0; i--)
+            {
+                if (_stones[i].Id != id || !_stones[i].IsOut) continue;
+                Destroy(_stones[i].gameObject);
+                _stones.RemoveAt(i);
+            }
+        }
+
+        /// <summary>Tint the four corner squares of the given size (내가 만든 내 세상이야, owner only).</summary>
+        public void ShowCornerZones(float size, Color color)
+        {
+            ClearAugmentMarks();
+            float center = _gameConfig.BoardHalfSize - size * 0.5f;
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                for (int sy = -1; sy <= 1; sy += 2)
+                {
+                    var go = new GameObject("CornerZone");
+                    go.transform.SetParent(transform, false);
+                    go.transform.localPosition = new Vector3(sx * center, sy * center, 0f);
+                    go.transform.localScale = Vector3.one * size;
+                    var zone = go.AddComponent<SpriteRenderer>();
+                    zone.sprite = PlaceholderSprites.Square;
+                    zone.color = color;
+                    // Over the board art, under the stones.
+                    zone.sortingOrder = _surface.sortingOrder + 1;
+                    _augmentMarks.Add(go);
+                }
+            }
+        }
+
+        public void ClearAugmentMarks()
+        {
+            foreach (var mark in _augmentMarks)
+            {
+                if (mark != null) Destroy(mark);
+            }
+            _augmentMarks.Clear();
+        }
+
         /// <summary>Show a stone as another player's right away; the confirmed state settles it at turn end.</summary>
         public void PreviewOwner(Stone stone, int owner)
         {

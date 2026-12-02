@@ -10,9 +10,6 @@ namespace Alkkagi.Core.Augments
     /// </summary>
     internal sealed class TurnEffectResolver
     {
-        // Candidate spots around a stone for a copy: enough angles to find a gap in a crowded corner.
-        private const int PlacementAngles = 12;
-
         private readonly MatchSettings _settings;
         private readonly IDictionary<int, StoneData> _stones;
         private readonly IReadOnlyDictionary<int, int> _ownerBefore;
@@ -90,37 +87,10 @@ namespace Alkkagi.Core.Augments
         {
             // Halfway between touching and the spawn row spacing: clearly separate, still "right next to it".
             float distance = Math.Max(source.Radius * 2f, (_settings.SpawnSpacing + source.Radius * 2f) * 0.5f);
-            float baseAngle = source.Position.LengthSquared() > 1e-6f
-                ? MathF.Atan2(-source.Position.Y, -source.Position.X)
-                : 0f;
+            if (!StonePlacement.TryFindSpot(_settings, _stones.Values, source.Position, source.Radius, false, distance, out var spot)) return;
 
-            for (int i = 0; i < PlacementAngles; i++)
-            {
-                // Alternate around the center-facing direction: 0, +30°, -30°, +60°, ...
-                int step = (i + 1) / 2 * (i % 2 == 0 ? -1 : 1);
-                float angle = baseAngle + step * (2f * MathF.PI / PlacementAngles);
-                var spot = source.Position + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * distance;
-                if (!IsFree(spot, source.Radius)) continue;
-
-                int id = nextStoneId++;
-                _stones[id] = new StoneData(id, source.Owner, spot, Vector2.Zero, source.Radius);
-                return;
-            }
-        }
-
-        private bool IsFree(Vector2 spot, float radius)
-        {
-            if (_settings.BoardHalfSize > 0f)
-            {
-                float limit = _settings.BoardHalfSize - radius;
-                if (MathF.Abs(spot.X) > limit || MathF.Abs(spot.Y) > limit) return false;
-            }
-            foreach (var other in _stones.Values)
-            {
-                float minDistance = radius + other.Radius;
-                if (Vector2.DistanceSquared(spot, other.Position) < minDistance * minDistance) return false;
-            }
-            return true;
+            int id = nextStoneId++;
+            _stones[id] = new StoneData(id, source.Owner, spot, Vector2.Zero, source.Radius);
         }
     }
 }

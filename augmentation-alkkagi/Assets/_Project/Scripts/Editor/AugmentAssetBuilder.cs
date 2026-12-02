@@ -59,6 +59,12 @@ namespace Alkkagi.Editor
             augments.Add(Make<TurnEffectAugment>("copy", "돌이 복사가 된다고",
                 "조준 중 사용 · 라운드 1회\n이번 턴에 내 돌이 상대 돌과 처음 부딪히면 내 돌이 하나 복사됩니다.\n상대 돌을 못 내보내면 상대 돌도 복사돼요.", so => ConfigureTurnEffect(so, AugmentTurnEffect.CopyOnFirstHit)));
 
+            augments.Add(Make<CornerWinAugment>("corner_world", "내가 만든 내 세상이야",
+                "내 돌이 판 모서리 구역에서 3턴 연속 머물면 그 라운드를 바로 이깁니다.\n모서리 구역은 나에게만 보여요.\n(내 턴·상대 턴 모두 세고, 밀려나면 처음부터)", null));
+            augments.Add(Make<RewindAugment>("mirror", "깨져라, 경화수월",
+                "라운드마다 한 번, 내 돌이 판 밖으로 나가면 자동 발동.\n내 돌을 모두 그 턴 전 자리로 되돌리고(상대 돌은 그대로), 다음 턴을 내가 가져옵니다.",
+                so => SetInt(so, "_chargesPerRound", 1)));
+
             var library = AssetDatabase.LoadAssetAtPath<AugmentLibrary>(LibraryPath);
             if (library == null)
             {
