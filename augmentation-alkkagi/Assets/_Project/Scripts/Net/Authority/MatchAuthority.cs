@@ -594,6 +594,11 @@ namespace Alkkagi.Net.Authority
                 winnerId = _state.RoundWinner == MatchState.NoPlayer ? null : _players[_state.RoundWinner].Id,
             };
             FillScore(msg.score);
+            for (int i = 0; i < _players.Count; i++)
+            {
+                if (_state.RoundRanks[i] > 0) msg.ranks[_players[i].Id] = _state.RoundRanks[i];
+                msg.points[_players[i].Id] = _state.RoundPoints[i];
+            }
             foreach (var reason in _state.RoundDecidedBy)
                 msg.decidedBy.Add(new AugmentReasonDto { playerId = _players[reason.Player].Id, augmentId = reason.AugmentId, failed = reason.Failed });
             Broadcast(msg);

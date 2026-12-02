@@ -69,7 +69,8 @@ namespace Alkkagi.Net.Ugs
     /// <summary>Create or join a private 1v1 Relay session (WSS so WebGL can connect).</summary>
     public static class UgsSessions
     {
-        private const int PlayersPerMatch = 2;
+        // Free-for-all rooms take up to 4 (MatchSettings.MaxPlayerCount).
+        private const int PlayersPerMatch = 4;
 
         public static async Task<UgsSession> HostAsync()
         {

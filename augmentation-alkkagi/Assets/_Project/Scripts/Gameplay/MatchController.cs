@@ -74,8 +74,11 @@ namespace Alkkagi.Gameplay
         /// <summary>Last round winner index, or NoPlayer for a draw.</summary>
         public int RoundWinner { get; private set; } = MatchState.NoPlayer;
         public int MatchWinner { get; private set; } = MatchState.NoPlayer;
-        public IReadOnlyList<string> PlayerIds => _playerIds;
         public IReadOnlyDictionary<string, int> Score { get; private set; } = new Dictionary<string, int>();
+        /// <summary>Last round's placing (1 = first) and rank points per player id; empty after a draw.</summary>
+        public IReadOnlyDictionary<string, int> RoundRanks { get; private set; } = new Dictionary<string, int>();
+        public IReadOnlyDictionary<string, int> RoundPoints { get; private set; } = new Dictionary<string, int>();
+        public IReadOnlyList<string> PlayerIds => _playerIds;
         public AugmentRuntime Augments => _augments;
         /// <summary>Active augment waiting for the player to click a target stone, or null.</summary>
         public ActiveAugment Targeting { get; private set; }
@@ -638,6 +641,8 @@ namespace Alkkagi.Gameplay
             if (!Accept(msg)) return;
             RoundWinner = msg.winnerId == null ? MatchState.NoPlayer : _playerIds.IndexOf(msg.winnerId);
             Score = msg.score;
+            RoundRanks = msg.ranks;
+            RoundPoints = msg.points;
             _roundReasons.Clear();
             foreach (var reason in msg.decidedBy)
             {

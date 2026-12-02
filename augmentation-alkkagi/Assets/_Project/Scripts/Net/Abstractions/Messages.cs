@@ -428,6 +428,10 @@ namespace Alkkagi.Net
         /// <summary>Null when the round was a draw (simultaneous wipe).</summary>
         public string winnerId;
         public Dictionary<string, int> score = new Dictionary<string, int>();
+        /// <summary>Placing per player id for this round: 1 = first. Empty after a draw.</summary>
+        public Dictionary<string, int> ranks = new Dictionary<string, int>();
+        /// <summary>Rank points each player got this round (players-1 for 1st ... 0 for last); score is the running total.</summary>
+        public Dictionary<string, int> points = new Dictionary<string, int>();
         /// <summary>Augments that decided the round (corner win, 진.보 miss). Empty for a plain wipe-out.</summary>
         public List<AugmentReasonDto> decidedBy = new List<AugmentReasonDto>();
 

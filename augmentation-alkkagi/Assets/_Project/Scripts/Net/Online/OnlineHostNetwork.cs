@@ -16,6 +16,8 @@ namespace Alkkagi.Net.Online
     {
         public const string HostPlayerId = "p1";
         public const string GuestPlayerId = "p2";
+        // Free-for-all rooms: the host plus up to three guests.
+        private const int MaxSeats = 4;
 
         private readonly MatchAuthority _authority;
         private readonly IMessageTransport _transport;
@@ -106,8 +108,7 @@ namespace Alkkagi.Net.Online
             {
                 if (!_playerByConnection.TryGetValue(connection, out var id))
                 {
-                    // The session caps players at 2, but if a third gets through it gets ROOM_FULL via a placeholder id.
-                    id = _playerByConnection.ContainsValue(GuestPlayerId) ? $"c{connection}" : GuestPlayerId;
+                    id = FreeGuestId(connection);
                     _playerByConnection[connection] = id;
                 }
                 _authority.Join(id, join.nickname);
@@ -131,6 +132,20 @@ namespace Alkkagi.Net.Online
                 case SnapshotMsg m: _authority.RelaySnapshot(player, m); break;
             }
             Pump();
+        }
+
+        /// <summary>
+        /// Lowest free seat id after the host (p2, p3, p4). Past the room's size the id is a placeholder so the
+        /// authority can still answer ROOM_FULL to that connection.
+        /// </summary>
+        private string FreeGuestId(int connection)
+        {
+            for (int seat = 2; seat <= MaxSeats; seat++)
+            {
+                string id = $"p{seat}";
+                if (!_playerByConnection.ContainsValue(id)) return id;
+            }
+            return $"c{connection}";
         }
 
         /// <summary>
