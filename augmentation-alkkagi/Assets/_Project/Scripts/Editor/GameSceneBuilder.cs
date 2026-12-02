@@ -31,7 +31,12 @@ namespace Alkkagi.Editor
         private const string BoardArtPattern = "Assets/_Project/Art/Match/board_{0}.png";
         private const string BackdropArtPath = "Assets/_Project/Art/Match/backdrop.png";
         private const string FrozenArtPath = "Assets/_Project/Art/Match/effect_frozen.png";
-        private static readonly string[] StoneArtPaths = { "Assets/_Project/Art/Match/stone_white.png", "Assets/_Project/Art/Match/stone_black.png" };
+        // Per seat, matching GameConfig player colors.
+        private static readonly string[] StoneArtPaths =
+        {
+            "Assets/_Project/Art/Match/stone_white.png", "Assets/_Project/Art/Match/stone_black.png",
+            "Assets/_Project/Art/Match/stone_red.png", "Assets/_Project/Art/Match/stone_blue.png",
+        };
         private const string MenuBackgroundPath = "Assets/_Project/Art/UI/menu_background.png";
         private const int BackdropSortingOrder = -20;
         private static readonly Vector3 BoardShadowOffset = new Vector3(0.008f, -0.014f, 0f);
@@ -339,6 +344,10 @@ namespace Alkkagi.Editor
             UiFactory.Anchor((RectTransform)ready.transform, new Vector2(0.5f, 0f), new Vector2(0f, 40f), RoomActionSize);
             var start = UiFactory.CreateButton(root, "StartButton", "시작", RoomActionSize, ButtonFontSize);
             UiFactory.Anchor((RectTransform)start.transform, new Vector2(0.5f, 0f), new Vector2(0f, 40f), RoomActionSize);
+            // Left column, under the players: board size.
+            RoomCard(root, "BoardCard", new Vector2(LeftColumnX, -200f), new Vector2(RoomColumnSize.x + 60f, 130f), top: false);
+            var board = SettingRow(root, "Board", "판 크기", -200f, out var boardPrev, out var boardNext, LeftColumnX);
+
             var leave = UiFactory.CreateButton(root, "LeaveButton", "나가기", ExitButtonSize, ButtonFontSize);
             UiFactory.Anchor((RectTransform)leave.transform, new Vector2(0f, 1f), new Vector2(24f, -24f), ExitButtonSize);
 
@@ -358,6 +367,9 @@ namespace Alkkagi.Editor
             so.FindProperty("_pickNextButton").objectReferenceValue = pickNext;
             so.FindProperty("_augmentToggleTemplate").objectReferenceValue = template;
             so.FindProperty("_hideAugmentsToggle").objectReferenceValue = hideAugments;
+            so.FindProperty("_boardValueText").objectReferenceValue = board;
+            so.FindProperty("_boardPrevButton").objectReferenceValue = boardPrev;
+            so.FindProperty("_boardNextButton").objectReferenceValue = boardNext;
             so.FindProperty("_readyButton").objectReferenceValue = ready;
             so.FindProperty("_readyLabel").objectReferenceValue = readyLabel;
             so.FindProperty("_startButton").objectReferenceValue = start;
@@ -387,11 +399,11 @@ namespace Alkkagi.Editor
 
         /// <summary>"label   [<] value [>]" in the right column; returns the value text.</summary>
         private static TextMeshProUGUI SettingRow(Transform parent, string name, string label, float y,
-            out Button prev, out Button next)
+            out Button prev, out Button next, float columnX = RightColumnX)
         {
             const float labelWidth = 320f;
             const float valueWidth = 220f;
-            float left = RightColumnX - RoomColumnSize.x / 2f;
+            float left = columnX - RoomColumnSize.x / 2f;
 
             var labelText = RoomText(parent, name + "Label", label, RoomTextSize, new Vector2(left + labelWidth / 2f, y), new Vector2(labelWidth, ArrowSize.y), bold: false);
             labelText.alignment = TextAlignmentOptions.MidlineLeft;
@@ -597,7 +609,7 @@ namespace Alkkagi.Editor
 
         // ---- Player panels ----
 
-        private const int PanelSeats = 2;
+        private const int PanelSeats = 4;
         private static readonly Vector2 PlayerPanelSize = new Vector2(440f, 600f);
         private const float PanelMargin = 40f;
         private const float PanelPadding = 22f;
@@ -626,7 +638,8 @@ namespace Alkkagi.Editor
             panels.arraySize = PanelSeats;
             for (int seat = 0; seat < PanelSeats; seat++)
             {
-                bool left = seat == 0;
+                // PlayerPanelsHud re-lays these out for the real player count; this is the 2-player layout.
+                bool left = seat == 0 || seat == 2;
                 var card = UiFactory.CreateRoundedImage(root, $"Player{seat + 1}", UiFactory.CardColor);
                 var anchor = new Vector2(left ? 0f : 1f, 0.5f);
                 UiFactory.Anchor(card.rectTransform, anchor, new Vector2(left ? PanelMargin : -PanelMargin, 0f), PlayerPanelSize);
@@ -662,8 +675,12 @@ namespace Alkkagi.Editor
 
                 var grid = UiFactory.CreateRect(card.transform, "Augments");
                 float gridTop = PanelPadding * 4f + PanelStoneSize.y + winsSize.y + labelSize.y;
-                var gridSize = new Vector2(PlayerPanelSize.x - PanelPadding * 2f, PlayerPanelSize.y - gridTop - PanelPadding);
-                UiFactory.Anchor(grid, new Vector2(0f, 1f), new Vector2(PanelPadding, -gridTop), gridSize);
+                // Stretches with the panel: 3-4 player rooms use shorter panels.
+                grid.anchorMin = Vector2.zero;
+                grid.anchorMax = Vector2.one;
+                grid.pivot = new Vector2(0f, 1f);
+                grid.offsetMin = new Vector2(PanelPadding, PanelPadding);
+                grid.offsetMax = new Vector2(-PanelPadding, -gridTop);
                 var layout = grid.gameObject.AddComponent<GridLayoutGroup>();
                 layout.cellSize = AugmentTileSize;
                 layout.spacing = new Vector2(AugmentTileSpacing, AugmentTileSpacing);

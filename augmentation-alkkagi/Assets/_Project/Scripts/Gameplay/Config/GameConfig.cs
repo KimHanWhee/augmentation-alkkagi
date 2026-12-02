@@ -28,8 +28,12 @@ namespace Alkkagi.Gameplay.Config
         [SerializeField, Min(0f)] private float _spawnRowOffset = 2.4f;
         [Tooltip("Horizontal distance between stones in a row.")]
         [SerializeField, Min(0f)] private float _spawnSpacing = 1.2f;
-        [Tooltip("One color per player, in player order.")]
-        [SerializeField] private Color[] _playerColors = { new Color(0.95f, 0.95f, 0.92f), new Color(0.15f, 0.15f, 0.18f) };
+        [Tooltip("Per seat: white, black, red, blue (matches the stone art). Turn badge and placeholder stones use these.")]
+        [SerializeField] private Color[] _playerColors =
+        {
+            new Color(0.95f, 0.95f, 0.92f), new Color(0.15f, 0.15f, 0.18f),
+            new Color(0.93f, 0.27f, 0.2f), new Color(0.2f, 0.56f, 0.95f),
+        };
 
         [Header("View")]
         [Tooltip("Extra space around the board in the camera view, in Unity units.")]
@@ -89,7 +93,7 @@ namespace Alkkagi.Gameplay.Config
         public int TurnWarningSeconds => _turnWarningSeconds;
         public int RoundsToWin => _roundsToWin;
 
-        public Color GetPlayerColor(int player) => _playerColors[player];
+        public Color GetPlayerColor(int player) => _playerColors[Mathf.Clamp(player, 0, _playerColors.Length - 1)];
 
         public BoardRules CreateBoardRules() => new BoardRules(_boardHalfSize);
 

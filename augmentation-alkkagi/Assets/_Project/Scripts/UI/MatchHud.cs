@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Alkkagi.Core;
 using Alkkagi.Gameplay;
 using Alkkagi.Gameplay.Config;
@@ -166,9 +167,7 @@ namespace Alkkagi.UI
                     ShowBanner("상대가 증강을 고르는 중…", null, showMenu: false);
                     break;
                 case MatchView.RoundOver:
-                    ShowReadyBanner(_match.RoundWinner == MatchState.NoPlayer
-                        ? "무승부!\n라운드를 다시 합니다"
-                        : $"{_match.GetPlayerLabel(_match.RoundWinner)} 라운드 승리!", "다음 라운드", showMenu: false);
+                    ShowReadyBanner(DescribeRound(), "다음 라운드", showMenu: false);
                     ShowReason();
                     break;
                 case MatchView.MatchOver:
@@ -185,6 +184,33 @@ namespace Alkkagi.UI
                     break;
             }
         }
+
+        /// <summary>Winner line; with 3+ players also every placing with the points it earned and the running total.</summary>
+        private string DescribeRound()
+        {
+            if (_match.RoundRanks.Count == 0 && _match.RoundWinner == MatchState.NoPlayer) return "무승부!\n라운드를 다시 합니다";
+            string title = _match.RoundWinner != MatchState.NoPlayer
+                ? $"{_match.GetPlayerLabel(_match.RoundWinner)} 라운드 승리!"
+                : "공동 1등!";
+            if (_match.PlayerIds.Count <= 2) return title;
+
+            var seats = new List<int>();
+            for (int seat = 0; seat < _match.PlayerIds.Count; seat++) seats.Add(seat);
+            seats.Sort((a, b) => RankOf(a).CompareTo(RankOf(b)));
+            var text = new System.Text.StringBuilder(title);
+            text.Append("\n<size=46%>");
+            foreach (int seat in seats)
+            {
+                string id = _match.PlayerIds[seat];
+                _match.RoundPoints.TryGetValue(id, out int points);
+                _match.Score.TryGetValue(id, out int total);
+                text.Append($"\n{RankOf(seat)}등  {_match.GetPlayerLabel(seat)}  +{points}점  (총 {total}점)");
+            }
+            text.Append("</size>");
+            return text.ToString();
+        }
+
+        private int RankOf(int seat) => _match.RoundRanks.TryGetValue(_match.PlayerIds[seat], out int rank) ? rank : 0;
 
         private void ShowReadyBanner(string message, string buttonLabel, bool showMenu)
         {

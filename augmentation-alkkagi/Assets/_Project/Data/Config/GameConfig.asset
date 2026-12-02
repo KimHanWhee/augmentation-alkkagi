@@ -24,6 +24,8 @@ MonoBehaviour:
   _playerColors:
   - {r: 0.95, g: 0.95, b: 0.92, a: 1}
   - {r: 0.15, g: 0.15, b: 0.18, a: 1}
+  - {r: 0.93, g: 0.27, b: 0.2, a: 1}
+  - {r: 0.2, g: 0.56, b: 0.95, a: 1}
   _cameraPadding: 1.25
   _snapshotRate: 20
   _remoteSmoothing: 15
@@ -35,6 +37,16 @@ MonoBehaviour:
   _turnWarningSeconds: 5
   _endVoteSeconds: 20
   _minEnabledAugments: 5
+  _boardSizes:
+  - 4
+  - 5
+  - 6
+  - 7
+  _autoBoardSizeTwo: 2
+  _autoBoardSizeMore: 3
+  _spawnRowRatio: 0.6
+  _gridSpacing: 0.6
+  _crowdedMinRowOffset: 3
   _feel:
     _impactMinImpulse: 0.3
     _impactMaxImpulse: 6

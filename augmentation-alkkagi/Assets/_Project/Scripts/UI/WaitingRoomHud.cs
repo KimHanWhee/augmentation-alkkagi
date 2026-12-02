@@ -34,6 +34,9 @@ namespace Alkkagi.UI
         [SerializeField] private Button _pickPrevButton;
         [SerializeField] private Button _pickNextButton;
         [SerializeField] private Toggle _hideAugmentsToggle;
+        [SerializeField] private TMP_Text _boardValueText;
+        [SerializeField] private Button _boardPrevButton;
+        [SerializeField] private Button _boardNextButton;
         [Tooltip("Copied once per augment in the library; left inactive itself.")]
         [SerializeField] private Toggle _augmentToggleTemplate;
 
@@ -65,6 +68,8 @@ namespace Alkkagi.UI
             _leaveButton.onClick.AddListener(Leave);
             _copyCodeButton.onClick.AddListener(CopyCode);
             _hideAugmentsToggle.onValueChanged.AddListener(ChangeHideAugments);
+            _boardPrevButton.onClick.AddListener(PreviousBoardSize);
+            _boardNextButton.onClick.AddListener(NextBoardSize);
             Refresh();
         }
 
@@ -81,6 +86,8 @@ namespace Alkkagi.UI
             _leaveButton.onClick.RemoveListener(Leave);
             _copyCodeButton.onClick.RemoveListener(CopyCode);
             _hideAugmentsToggle.onValueChanged.RemoveListener(ChangeHideAugments);
+            _boardPrevButton.onClick.RemoveListener(PreviousBoardSize);
+            _boardNextButton.onClick.RemoveListener(NextBoardSize);
         }
 
         private void HandleStateChanged()
@@ -126,6 +133,9 @@ namespace Alkkagi.UI
             _pickNextButton.gameObject.SetActive(host);
             _hideAugmentsToggle.SetIsOnWithoutNotify(settings.HideAugments);
             _hideAugmentsToggle.interactable = host;
+            _boardValueText.text = DescribeBoard(settings.BoardSize);
+            _boardPrevButton.gameObject.SetActive(host);
+            _boardNextButton.gameObject.SetActive(host);
 
             foreach (var pair in _augmentToggles)
             {
@@ -153,6 +163,8 @@ namespace Alkkagi.UI
                 _builder.Append('\n');
             }
             if (_match.RoomPlayers.Count < MatchSettings.MinPlayerCount) _builder.Append("<color=#8A8F9C>상대를 기다리는 중…</color>");
+            else if (_match.RoomPlayers.Count < MatchSettings.MaxPlayerCount)
+                _builder.Append($"<color=#8A8F9C>최대 {MatchSettings.MaxPlayerCount}명까지 들어올 수 있어요</color>");
             return _builder.ToString();
         }
 
@@ -185,19 +197,43 @@ namespace Alkkagi.UI
         private void ChangeTurnLimit(int step)
         {
             var s = _match.RoomSettings;
-            _match.ChangeRoomSettings(new RoomSettings(Cycle(_gameConfig.TurnSecondOptions, s.TurnSeconds, step), s.PickSeconds, s.DisabledAugments, s.HideAugments));
+            _match.ChangeRoomSettings(new RoomSettings(Cycle(_gameConfig.TurnSecondOptions, s.TurnSeconds, step), s.PickSeconds, s.DisabledAugments, s.HideAugments, s.BoardSize));
         }
 
         private void ChangePickLimit(int step)
         {
             var s = _match.RoomSettings;
-            _match.ChangeRoomSettings(new RoomSettings(s.TurnSeconds, Cycle(_gameConfig.PickSecondOptions, s.PickSeconds, step), s.DisabledAugments, s.HideAugments));
+            _match.ChangeRoomSettings(new RoomSettings(s.TurnSeconds, Cycle(_gameConfig.PickSecondOptions, s.PickSeconds, step), s.DisabledAugments, s.HideAugments, s.BoardSize));
         }
 
         private void ChangeHideAugments(bool on)
         {
             var s = _match.RoomSettings;
-            _match.ChangeRoomSettings(new RoomSettings(s.TurnSeconds, s.PickSeconds, s.DisabledAugments, on));
+            _match.ChangeRoomSettings(new RoomSettings(s.TurnSeconds, s.PickSeconds, s.DisabledAugments, on, s.BoardSize));
+        }
+
+        private static readonly string[] BoardSizeNames = { "작게", "보통", "크게", "아주 크게" };
+
+        /// <summary>"자동 (2명 보통, 3~4명 크게)" or e.g. "크게 12×12".</summary>
+        private string DescribeBoard(int boardSize)
+        {
+            var sizes = _gameConfig.BoardSizes;
+            if (boardSize == RoomSettings.AutoBoardSize) return "자동";
+            int index = Mathf.Clamp(boardSize - 1, 0, sizes.Count - 1);
+            string name = index < BoardSizeNames.Length ? BoardSizeNames[index] : $"{index + 1}";
+            int cells = Mathf.RoundToInt(sizes[index] * 2f);
+            return $"{name} {cells}×{cells}";
+        }
+
+        private void PreviousBoardSize() => ChangeBoardSize(-1);
+        private void NextBoardSize() => ChangeBoardSize(1);
+
+        private void ChangeBoardSize(int step)
+        {
+            var s = _match.RoomSettings;
+            int options = _gameConfig.BoardSizes.Count + 1;
+            int next = ((s.BoardSize + step) % options + options) % options;
+            _match.ChangeRoomSettings(new RoomSettings(s.TurnSeconds, s.PickSeconds, s.DisabledAugments, s.HideAugments, next));
         }
 
         private static int Cycle(IReadOnlyList<int> options, int current, int step)
@@ -226,7 +262,7 @@ namespace Alkkagi.UI
                 Refresh();
                 return;
             }
-            _match.ChangeRoomSettings(new RoomSettings(s.TurnSeconds, s.PickSeconds, disabled, s.HideAugments));
+            _match.ChangeRoomSettings(new RoomSettings(s.TurnSeconds, s.PickSeconds, disabled, s.HideAugments, s.BoardSize));
         }
 
         private void EnsureAugmentToggles()

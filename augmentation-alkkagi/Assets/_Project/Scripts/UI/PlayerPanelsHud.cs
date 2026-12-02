@@ -36,6 +36,9 @@ namespace Alkkagi.UI
         [SerializeField] private GameObject _tileTemplate;
         [SerializeField] private Color _passiveTileColor = new Color(0.78f, 0.92f, 0.9f);
         [SerializeField] private Color _activeTileColor = new Color(1f, 0.86f, 0.38f);
+        [Tooltip("3-4 players: two shorter panels per side, this tall, this far apart.")]
+        [SerializeField, Min(100f)] private float _compactHeight = 400f;
+        [SerializeField, Min(0f)] private float _compactGap = 24f;
         [Tooltip("Opponent tiles in a hidden-augment room.")]
         [SerializeField] private Color _hiddenTileColor = new Color(0.82f, 0.84f, 0.88f);
 
@@ -56,10 +59,47 @@ namespace Alkkagi.UI
 
         private static bool IsOnline => MatchLaunch.Mode == MatchMode.Online;
 
+        private Vector2 _fullSize;
+        private float _sideMargin;
+        private int _laidOutFor = -1;
+
+        private void Awake()
+        {
+            var first = (RectTransform)_panels[0].Root.transform;
+            _fullSize = first.sizeDelta;
+            _sideMargin = Mathf.Abs(first.anchoredPosition.x);
+        }
+
         private void OnEnable()
         {
             _match.StateChanged += Refresh;
             Refresh();
+        }
+
+        /// <summary>
+        /// 2 players: one tall panel per side. 3-4: two shorter ones per side, seats placed like the board
+        /// (bottom seat lower left, left seat upper left, top seat upper right, right seat lower right).
+        /// </summary>
+        private void Layout(int players)
+        {
+            if (players == _laidOutFor) return;
+            _laidOutFor = players;
+            float up = (_compactHeight + _compactGap) * 0.5f;
+            for (int seat = 0; seat < _panels.Length; seat++)
+            {
+                bool left;
+                float y;
+                bool compact = players > 2;
+                if (!compact) { left = seat == 0; y = 0f; }
+                else if (players == 3) { left = seat < 2; y = seat == 0 ? -up : seat == 1 ? up : 0f; compact = seat < 2; }
+                else { left = seat < 2; y = seat == 0 || seat == 3 ? -up : up; }
+
+                var rect = (RectTransform)_panels[seat].Root.transform;
+                var anchor = new Vector2(left ? 0f : 1f, 0.5f);
+                rect.anchorMin = rect.anchorMax = rect.pivot = anchor;
+                rect.anchoredPosition = new Vector2(left ? _sideMargin : -_sideMargin, y);
+                rect.sizeDelta = new Vector2(_fullSize.x, compact ? _compactHeight : _fullSize.y);
+            }
         }
 
         private void OnDisable() => _match.StateChanged -= Refresh;
@@ -67,6 +107,7 @@ namespace Alkkagi.UI
         private void Refresh()
         {
             bool inMatch = _match.View != MatchView.Lobby && _match.View != MatchView.Connecting;
+            if (inMatch) Layout(_match.PlayerIds.Count);
             for (int seat = 0; seat < _panels.Length; seat++)
             {
                 var panel = _panels[seat];
@@ -83,11 +124,11 @@ namespace Alkkagi.UI
             }
         }
 
-        /// <summary>Filled and empty pips, one per round needed to win.</summary>
+        /// <summary>Filled and empty pips, one per point needed to win (rank points: players-1 for a first place).</summary>
         private string DescribeWins(int seat)
         {
             _match.Score.TryGetValue(_match.PlayerIds[seat], out int wins);
-            int needed = _gameConfig.RoundsToWin;
+            int needed = _gameConfig.RoundsToWin * Mathf.Max(1, _match.PlayerIds.Count - 1);
             _builder.Clear();
             for (int i = 0; i < needed; i++) _builder.Append(i < wins ? "<color=#F2992E>●</color>" : "<color=#C9CED8>●</color>");
             return _builder.ToString();
