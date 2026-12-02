@@ -17,6 +17,7 @@ MonoBehaviour:
   _description: "\uC870\uC900 \uC911 \uC0AC\uC6A9 \xB7 \uB77C\uC6B4\uB4DC 1\uD68C\n\uC774\uBC88
     \uD134\uC5D0 \uB0B4 \uB3CC\uB85C \uB9DE\uCD98 \uC0C1\uB300 \uB3CC\uC774 \uD134\uC774
     \uB05D\uB0A0 \uB54C \uB0B4 \uB3CC\uC774 \uB429\uB2C8\uB2E4."
+  _icon: {fileID: 8682838757512557920, guid: 80d8fe1607c022b478b11311d6f25c2c, type: 3}
   _chargesPerRound: 1
   _window: 1
   _target: 0

@@ -18,6 +18,7 @@ MonoBehaviour:
     \uC804\uC5D0\uB294 \uD310 \uBC16\uC73C\uB85C \uB098\uAC00\uC9C0 \uC54A\uACE0
     \uD295\uACA8 \uB3CC\uC544\uC635\uB2C8\uB2E4.\n\uD295\uAE38 \uB54C\uB9C8\uB2E4
     30% \uBE68\uB77C\uC9D1\uB2C8\uB2E4. (\uCD5C\uB300 3\uBC88)"
+  _icon: {fileID: -5189805357067377601, guid: e1db03b0d5c25e14194d56e45cc8f8d2, type: 3}
   _chargesPerRound: 0
   _boostPerBounce: 0.3
   _maxStacks: 3

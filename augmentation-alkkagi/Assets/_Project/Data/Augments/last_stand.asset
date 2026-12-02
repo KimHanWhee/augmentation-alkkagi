@@ -18,6 +18,7 @@ MonoBehaviour:
   _description: "\uB0B4 \uB3CC\uC774 1\uAC1C \uB0A8\uC73C\uBA74 \uADF8 \uB3CC\uC774
     \uAC15\uD574\uC9D1\uB2C8\uB2E4.\n(\uC9C8\uB7C9 2\uBC30, \uBC1C\uC0AC \uC138\uAE30
     +30%)\n\uB3CC\uC774 \uB2E4\uC2DC 2\uAC1C \uC774\uC0C1\uC774 \uB418\uBA74 \uC0AC\uB77C\uC9D1\uB2C8\uB2E4."
+  _icon: {fileID: 3130097814884677103, guid: 8b37d8c7aa813434b9d6de68ebe635dc, type: 3}
   _chargesPerRound: 0
   _maxStones: 1
   _massMultiplier: 2

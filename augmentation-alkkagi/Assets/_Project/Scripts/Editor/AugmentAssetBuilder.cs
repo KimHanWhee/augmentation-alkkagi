@@ -70,6 +70,12 @@ namespace Alkkagi.Editor
                 so => SetInt(so, "_chargesPerRound", 1)));
 
             SetObject(augments.Find(a => a.Id == "mirror"), "_crack", UiFactory.LoadSprite(CrackSpritePath));
+            // Icons come from tools/art/slice_icons.py: Art/Icons/icon_<id>.png. A missing one falls back to the name.
+            foreach (var augment in augments)
+            {
+                string iconPath = $"{IconFolder}/icon_{augment.Id}.png";
+                if (AssetImporter.GetAtPath(iconPath) != null) SetObject(augment, "_icon", UiFactory.LoadSprite(iconPath));
+            }
 
             var library = AssetDatabase.LoadAssetAtPath<AugmentLibrary>(LibraryPath);
             if (library == null)
@@ -126,6 +132,7 @@ namespace Alkkagi.Editor
         public const string FlameMaterialPath = "Assets/_Project/Art/Effects/FlameParticle.mat";
         private const string FlameTexturePath = "Assets/_Project/Art/Effects/effect_flame.png";
         private const string CrackSpritePath = "Assets/_Project/Art/Effects/effect_crack.png";
+        private const string IconFolder = "Assets/_Project/Art/Icons";
         // URP 2D unlit sprite shader: referenced by an asset, so it ships in builds (Shader.Find at runtime would not).
         private const string ParticleShader = "Universal Render Pipeline/2D/Sprite-Unlit-Default";
 

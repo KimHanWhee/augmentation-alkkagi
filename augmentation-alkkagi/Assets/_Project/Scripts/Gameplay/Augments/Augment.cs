@@ -14,12 +14,15 @@ namespace Alkkagi.Gameplay.Augments
         [SerializeField] private string _id;
         [SerializeField] private string _displayName;
         [SerializeField, TextArea] private string _description;
+        [Tooltip("Shown on tiles, skill slots and pick cards; without one the name is shown instead.")]
+        [SerializeField] private Sprite _icon;
         [Tooltip("Uses per round. 0 = unlimited.")]
         [SerializeField, Min(0)] private int _chargesPerRound;
 
         public string Id => _id;
         public string DisplayName => _displayName;
         public string Description => _description;
+        public Sprite Icon => _icon;
         public int ChargesPerRound => _chargesPerRound;
 
         public virtual AugmentDef ToDef() => new AugmentDef(_id, AugmentKind.Passive, chargesPerRound: _chargesPerRound);

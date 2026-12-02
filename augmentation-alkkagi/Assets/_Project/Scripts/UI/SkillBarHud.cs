@@ -24,6 +24,7 @@ namespace Alkkagi.UI
         [Tooltip("In key order Q W E R T.")]
         [SerializeField] private Button[] _slots = new Button[0];
         [SerializeField] private TMP_Text[] _slotNames = new TMP_Text[0];
+        [SerializeField] private Image[] _slotIcons = new Image[0];
         [Tooltip("Count text inside each slot's charge badge; the badge is its parent.")]
         [SerializeField] private TMP_Text[] _slotCharges = new TMP_Text[0];
         [SerializeField] private Button _cancelTargetButton;
@@ -106,7 +107,10 @@ namespace Alkkagi.UI
             for (int i = 0; i < _slots.Length; i++)
             {
                 bool filled = i < _actives.Count;
-                _slotNames[i].text = filled ? _actives[i].DisplayName : string.Empty;
+                var icon = filled ? _actives[i].Icon : null;
+                _slotIcons[i].sprite = icon;
+                _slotIcons[i].enabled = icon != null;
+                _slotNames[i].text = filled && icon == null ? _actives[i].DisplayName : string.Empty;
                 int left = filled ? _match.Augments.ChargesLeft(_seat, _actives[i].Id) : AugmentRuntime.Untracked;
                 _slotCharges[i].transform.parent.gameObject.SetActive(filled && left != AugmentRuntime.Untracked);
                 _slotCharges[i].text = left.ToString();

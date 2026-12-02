@@ -512,6 +512,7 @@ namespace Alkkagi.Editor
         private const float CardSpacing = 32f;
         private const float CardNameSize = 52f;
         private const float CardDescriptionSize = 32f;
+        private static readonly Vector2 CardIconSize = new Vector2(124f, 124f);
 
         private static void FitText(TMP_Text text, float min, float max)
         {
@@ -542,18 +543,25 @@ namespace Alkkagi.Editor
             layout.childForceExpandHeight = false;
 
             var cards = new Button[AugmentCardCount];
+            var icons = new Image[AugmentCardCount];
             var names = new TextMeshProUGUI[AugmentCardCount];
             var descriptions = new TextMeshProUGUI[AugmentCardCount];
             for (int i = 0; i < AugmentCardCount; i++)
             {
                 cards[i] = UiFactory.CreateButton(row, $"Card{i}", string.Empty, CardSize, CardNameSize, out names[i]);
-                UiFactory.Anchor(names[i].rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(CardSize.x - 40f, 110f));
+                // Icon on top, then the name, then the description.
+                icons[i] = UiFactory.CreateImage(cards[i].transform, "Icon", Color.white);
+                UiFactory.Anchor(icons[i].rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -18f), CardIconSize);
+                icons[i].preserveAspect = true;
+                icons[i].raycastTarget = false;
+                icons[i].enabled = false;
+                UiFactory.Anchor(names[i].rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -152f), new Vector2(CardSize.x - 40f, 76f));
                 // Some augment names and descriptions are long; shrink to fit the card instead of spilling over.
                 FitText(names[i], CardNameSize * 0.55f, CardNameSize);
                 descriptions[i] = UiFactory.CreateText(cards[i].transform, "Description", string.Empty, CardDescriptionSize,
                     TextAlignmentOptions.Top, new Vector2(CardSize.x - 48f, 280f));
                 descriptions[i].color = UiFactory.ButtonTextColor;
-                UiFactory.Anchor(descriptions[i].rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -146f), new Vector2(CardSize.x - 48f, 276f));
+                UiFactory.Anchor(descriptions[i].rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -232f), new Vector2(CardSize.x - 48f, 194f));
                 FitText(descriptions[i], CardDescriptionSize * 0.7f, CardDescriptionSize);
             }
 
@@ -568,6 +576,7 @@ namespace Alkkagi.Editor
             SetArray(so, "_cards", cards);
             SetArray(so, "_cardNames", names);
             SetArray(so, "_cardDescriptions", descriptions);
+            SetArray(so, "_cardIcons", icons);
             so.FindProperty("_rerollButton").objectReferenceValue = reroll;
             so.ApplyModifiedPropertiesWithoutUndo();
         }
@@ -675,10 +684,26 @@ namespace Alkkagi.Editor
             label.fontSizeMin = AugmentTileLabelMinSize;
             label.fontSizeMax = AugmentTileLabelSize;
 
+            CreateIcon(tile.transform, IconInset);
             CreateChargeBadge(tile.transform, AugmentTileLabelSize);
 
             tile.gameObject.SetActive(false);
             return tile.gameObject;
+        }
+
+        private const float IconInset = 6f;
+
+        /// <summary>Augment icon filling its parent minus an inset; under the badges, hidden until a sprite is set.</summary>
+        private static Image CreateIcon(Transform parent, float inset, float topInset = -1f)
+        {
+            var icon = UiFactory.CreateImage(parent, "Icon", Color.white);
+            UiFactory.Stretch(icon.rectTransform);
+            icon.rectTransform.offsetMin = new Vector2(inset, inset);
+            icon.rectTransform.offsetMax = new Vector2(-inset, -(topInset < 0f ? inset : topInset));
+            icon.preserveAspect = true;
+            icon.raycastTarget = false;
+            icon.enabled = false;
+            return icon;
         }
 
         /// <summary>Navy dot in the top-right corner holding a white count. Toggle the count's parent to show or hide it.</summary>
@@ -711,6 +736,7 @@ namespace Alkkagi.Editor
             UiFactory.Anchor(bar, new Vector2(0.5f, 0f), new Vector2(0f, SkillBarBottom), new Vector2(width, SkillSlotSize.y));
 
             var slots = new Button[SkillSlotCount];
+            var icons = new Image[SkillSlotCount];
             var names = new TextMeshProUGUI[SkillSlotCount];
             var charges = new TextMeshProUGUI[SkillSlotCount];
             for (int i = 0; i < SkillSlotCount; i++)
@@ -728,6 +754,8 @@ namespace Alkkagi.Editor
                 colors.disabledColor = EmptySlotTint;
                 slots[i].colors = colors;
 
+                // Below the key letter and badge; leaves room at the top for the key.
+                icons[i] = CreateIcon(slots[i].transform, 8f, 22f);
                 var key = UiFactory.CreateText(slots[i].transform, "Key", SkillKeys[i], SkillKeySize, TextAlignmentOptions.TopLeft, new Vector2(40f, 34f), bold: true, color: UiFactory.InkColor);
                 UiFactory.Anchor(key.rectTransform, new Vector2(0f, 1f), new Vector2(8f, -4f), new Vector2(40f, 34f));
 
@@ -746,6 +774,7 @@ namespace Alkkagi.Editor
             so.FindProperty("_match").objectReferenceValue = match;
             so.FindProperty("_bar").objectReferenceValue = bar.gameObject;
             SetArray(so, "_slots", slots);
+            SetArray(so, "_slotIcons", icons);
             SetArray(so, "_slotNames", names);
             SetArray(so, "_slotCharges", charges);
             so.FindProperty("_cancelTargetButton").objectReferenceValue = cancel;

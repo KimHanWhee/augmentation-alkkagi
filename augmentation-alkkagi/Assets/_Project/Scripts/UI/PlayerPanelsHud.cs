@@ -46,6 +46,7 @@ namespace Alkkagi.UI
             public TMP_Text Label;
             public TMP_Text Charges;
             public TooltipTrigger Tooltip;
+            public Image Icon;
             public Augment Augment;
             public int Seat;
         }
@@ -110,11 +111,16 @@ namespace Alkkagi.UI
                 {
                     // Only how many they picked shows; kind and charges would give the augment away.
                     tile.Label.text = "?";
+                    tile.Icon.enabled = false;
                     tile.Background.color = _hiddenTileColor;
                     tile.Charges.transform.parent.gameObject.SetActive(false);
                     continue;
                 }
-                tile.Label.text = tile.Augment.DisplayName;
+                // The icon says it at a glance; the name stays in the tooltip.
+                var icon = tile.Augment.Icon;
+                tile.Icon.sprite = icon;
+                tile.Icon.enabled = icon != null;
+                tile.Label.text = icon != null ? string.Empty : tile.Augment.DisplayName;
                 tile.Background.color = tile.Augment is ActiveAugment ? _activeTileColor : _passiveTileColor;
                 int left = _match.Augments.ChargesLeft(seat, tile.Augment.Id);
                 tile.Charges.transform.parent.gameObject.SetActive(left != AugmentRuntime.Untracked);
@@ -134,6 +140,7 @@ namespace Alkkagi.UI
                 Label = go.transform.Find("Label").GetComponent<TMP_Text>(),
                 Charges = go.transform.Find("ChargeBadge/Count").GetComponent<TMP_Text>(),
                 Tooltip = go.AddComponent<TooltipTrigger>(),
+                Icon = go.transform.Find("Icon").GetComponent<Image>(),
             };
             // Read live state on hover so the charge count is never stale.
             tile.Tooltip.Content = () => tile.Augment == null ? null

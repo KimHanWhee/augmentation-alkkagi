@@ -17,6 +17,7 @@ MonoBehaviour:
   _description: "\uB0B4 \uB3CC\uC758 \uC9C8\uB7C9\uC774 1.5\uBC30\uAC00 \uB429\uB2C8\uB2E4.\n\uC798
     \uBC00\uB9AC\uC9C0 \uC54A\uACE0, \uBD80\uB52A\uD78C \uB3CC\uC744 \uB354 \uC138\uAC8C
     \uBC00\uC5B4\uB0C5\uB2C8\uB2E4."
+  _icon: {fileID: 8019931464201872884, guid: c93888980df5ce2469b184a3bfb646d9, type: 3}
   _chargesPerRound: 0
   _massMultiplier: 1.5
   _dampingMultiplier: 1
