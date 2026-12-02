@@ -30,11 +30,14 @@ namespace Alkkagi.Gameplay
         public static event Action<CollisionInfo> OnCollision;
         public static event Action<Stone> OnStoneOut;
         public static event Action<SettleState> OnSettled;
+        /// <summary>An augment visibly did something: (augment, owner seat, world position or null if nowhere in particular).</summary>
+        public static event Action<Augments.Augment, int, Vector2?> OnAugmentTriggered;
 
         public static void RaiseShoot(Stone stone, Shot shot) => OnShoot?.Invoke(stone, shot);
         public static void RaiseCollision(CollisionInfo info) => OnCollision?.Invoke(info);
         public static void RaiseStoneOut(Stone stone) => OnStoneOut?.Invoke(stone);
         public static void RaiseSettled(SettleState state) => OnSettled?.Invoke(state);
+        public static void RaiseAugmentTriggered(Augments.Augment augment, int owner, Vector2? at) => OnAugmentTriggered?.Invoke(augment, owner, at);
 
         // Static events survive play sessions when domain reload is disabled; clear stale subscribers.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

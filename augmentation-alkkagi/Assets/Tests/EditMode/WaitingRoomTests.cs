@@ -414,6 +414,39 @@ namespace Alkkagi.Tests.EditMode
             Assert.AreEqual(EndVoteOutcomes.Rejected, Votes().Last().outcome, "an open vote closes");
         }
 
+        // ---- Nothing to shoot ----
+
+        [Test]
+        public void TurnStart_NamesPlayersPassedOverForHavingNothingToShoot()
+        {
+            var catalog = new Alkkagi.Core.Augments.AugmentCatalog(new[]
+            {
+                new Alkkagi.Core.Augments.AugmentDef("freeze", Alkkagi.Core.Augments.AugmentKind.Active,
+                    Alkkagi.Core.Augments.AugmentWindow.Aim, 1, Alkkagi.Core.Augments.AugmentTarget.OpponentStone, StoneEffects.Frozen, 2),
+            });
+            var setup = new Alkkagi.Core.Augments.AugmentSetup(catalog, new Alkkagi.Core.Augments.AugmentRules(1, 1, 0, 5), new System.Random(1));
+            _authority = new MatchAuthority(new MatchSettings(1, 2, 2.4f, 1.2f, 0.3f), setup);
+            _sent = new List<(string, AuthorityMessage)>();
+            _authority.MessageSent += (to, msg) => _sent.Add((to, msg));
+            _authority.Join("p1", "A");
+            _authority.Join("p2", "B");
+            _authority.Ready("p1");
+            _authority.Ready("p2");
+            _authority.PickAugment("p1", new PickAugmentMsg { augmentId = "freeze" });
+            _authority.PickAugment("p2", new PickAugmentMsg { augmentId = "freeze" });
+
+            var stones = Last<RoundStartMsg>().stones;
+            int p1Stone = stones.First(s => s.owner == "p1").id;
+            int p2Stone = stones.First(s => s.owner == "p2").id;
+            _authority.UseAugment("p1", new UseAugmentMsg { augmentId = "freeze", targetStoneId = p2Stone });
+            _authority.Shoot("p1", new ShootMsg { stoneId = p1Stone, dirY = 1f, power = 1f });
+            _authority.TurnCommit("p1", new TurnCommitMsg());
+
+            var turn = Last<TurnStartMsg>();
+            Assert.AreEqual("p1", turn.playerId);
+            CollectionAssert.AreEqual(new[] { "p2" }, turn.skippedPlayerIds);
+        }
+
         // ---- Nicknames ----
 
         [Test]

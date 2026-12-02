@@ -9,11 +9,24 @@ namespace Alkkagi.Gameplay
     [RequireComponent(typeof(Rigidbody2D), typeof(CircleCollider2D), typeof(SpriteRenderer))]
     public sealed class Stone : MonoBehaviour
     {
+        // Purely visual: ring size relative to the stone, pulse rate (rad/s), and faintest alpha.
+        private const float HighlightScale = 1.35f;
+        private const float HighlightPulseSpeed = 6f;
+        private const float HighlightMinAlpha = 0.35f;
+        // The ice art has shards past the stone's edge, so it is drawn a bit larger than the stone.
+        private const float EffectOverlayScale = 1.3f;
+        // How much of the effect tint mixes into the stone color when an overlay already shows the effect.
+        private const float TintWithOverlay = 0.3f;
+        private const float TintWithoutOverlay = 0.6f;
+
         private Rigidbody2D _body;
         private CircleCollider2D _collider;
         private SpriteRenderer _renderer;
         private Color _baseColor;
         private float _impulseMultiplier = 1f;
+        private SpriteRenderer _highlight;
+        private SpriteRenderer _effectOverlay;
+        private Color _highlightColor;
 
         public int Id { get; private set; }
         public int Owner { get; private set; }
@@ -93,14 +106,33 @@ namespace Alkkagi.Gameplay
             _body.linearVelocity = velocity;
         }
 
-        /// <summary>Frozen stones are immovable obstacles (kinematic) until the effect ends.</summary>
-        public void SetFrozen(bool frozen, Color tint)
+        /// <summary>
+        /// Frozen stones are immovable obstacles (kinematic) until the effect ends. The overlay (ice art) is
+        /// drawn over the stone while frozen; without one the stone is only tinted.
+        /// </summary>
+        public void SetFrozen(bool frozen, Color tint, Sprite overlay = null)
         {
             if (IsFrozen == frozen || IsOut) return;
             IsFrozen = frozen;
             Stop();
             UpdateBodyType();
-            _renderer.color = frozen ? Color.Lerp(_baseColor, tint, 0.6f) : _baseColor;
+            _renderer.color = frozen ? Color.Lerp(_baseColor, tint, overlay != null ? TintWithOverlay : TintWithoutOverlay) : _baseColor;
+            ShowEffectOverlay(frozen ? overlay : null);
+        }
+
+        private void ShowEffectOverlay(Sprite sprite)
+        {
+            if (sprite != null && _effectOverlay == null)
+            {
+                var go = new GameObject("EffectOverlay");
+                go.transform.SetParent(transform, false);
+                go.transform.localScale = Vector3.one * EffectOverlayScale;
+                _effectOverlay = go.AddComponent<SpriteRenderer>();
+                _effectOverlay.sortingOrder = _renderer.sortingOrder + 1;
+            }
+            if (_effectOverlay == null) return;
+            _effectOverlay.sprite = sprite;
+            _effectOverlay.enabled = sprite != null;
         }
 
         /// <summary>Remote stones are kinematic and only move where snapshots put them.</summary>
@@ -118,8 +150,35 @@ namespace Alkkagi.Gameplay
         private void UpdateBodyType() =>
             _body.bodyType = IsFrozen || IsRemote ? RigidbodyType2D.Kinematic : RigidbodyType2D.Dynamic;
 
+        /// <summary>Pulsing ring behind the stone, e.g. while it can be picked as an augment target.</summary>
+        public void SetHighlight(bool on, Color color)
+        {
+            if (on && _highlight == null)
+            {
+                var go = new GameObject("Highlight");
+                go.transform.SetParent(transform, false);
+                go.transform.localScale = Vector3.one * HighlightScale;
+                _highlight = go.AddComponent<SpriteRenderer>();
+                _highlight.sprite = PlaceholderSprites.Ring;
+                // Just behind the stone, above the board surface.
+                _highlight.sortingOrder = _renderer.sortingOrder - 1;
+            }
+            if (_highlight == null) return;
+            _highlightColor = color;
+            _highlight.enabled = on && !IsOut;
+        }
+
+        private void Update()
+        {
+            if (_highlight == null || !_highlight.enabled) return;
+            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * HighlightPulseSpeed);
+            _highlight.color = new Color(_highlightColor.r, _highlightColor.g, _highlightColor.b, Mathf.Lerp(HighlightMinAlpha, 1f, pulse));
+        }
+
         public void Fall(float duration)
         {
+            if (_highlight != null) _highlight.enabled = false;
+            if (_effectOverlay != null) _effectOverlay.enabled = false;
             IsOut = true;
             // Keep sliding outward while falling, but stop hitting stones still on the board.
             _collider.enabled = false;

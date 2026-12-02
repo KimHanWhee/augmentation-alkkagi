@@ -1,0 +1,70 @@
+using System.Collections;
+using System.Collections.Generic;
+using Alkkagi.Gameplay;
+using Alkkagi.Gameplay.Augments;
+using TMPro;
+using UnityEngine;
+
+namespace Alkkagi.UI
+{
+    /// <summary>
+    /// "증강 이름!" pills that float up and fade where an augment acted (docs/GDD.md §7), from
+    /// GameEvents.OnAugmentTriggered. Without a world position the pill appears at the top center.
+    /// </summary>
+    public sealed class AugmentPopupHud : MonoBehaviour
+    {
+        [SerializeField] private Camera _camera;
+        [Tooltip("Pill with a child TMP 'Label'. Kept inactive; copies are pooled.")]
+        [SerializeField] private RectTransform _template;
+        [Tooltip("Where a popup without a world position appears, in canvas units from the center.")]
+        [SerializeField] private Vector2 _fallbackPosition = new Vector2(0f, 300f);
+        [SerializeField, Min(0.1f)] private float _duration = 1.2f;
+        [Tooltip("How far it rises over its life, in canvas units.")]
+        [SerializeField] private float _rise = 90f;
+        [Tooltip("Lift above the stone so the pill doesn't cover it.")]
+        [SerializeField] private float _startOffset = 60f;
+
+        private readonly Stack<RectTransform> _pool = new Stack<RectTransform>();
+        private RectTransform _canvasRect;
+
+        private void Awake() => _canvasRect = (RectTransform)GetComponentInParent<Canvas>().transform;
+
+        private void OnEnable() => GameEvents.OnAugmentTriggered += Show;
+
+        private void OnDisable() => GameEvents.OnAugmentTriggered -= Show;
+
+        private void Show(Augment augment, int owner, Vector2? worldPosition)
+        {
+            Vector2 start = _fallbackPosition;
+            if (worldPosition.HasValue)
+            {
+                Vector2 screen = _camera.WorldToScreenPoint(worldPosition.Value);
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRect, screen, null, out start);
+                start.y += _startOffset;
+            }
+
+            var popup = _pool.Count > 0 ? _pool.Pop() : Instantiate(_template, _template.parent);
+            popup.GetComponentInChildren<TMP_Text>().text = $"{augment.DisplayName}!";
+            popup.gameObject.SetActive(true);
+            popup.SetAsLastSibling();
+            StartCoroutine(Animate(popup, start));
+        }
+
+        private IEnumerator Animate(RectTransform popup, Vector2 start)
+        {
+            var group = popup.GetComponent<CanvasGroup>();
+            // Unscaled: hit-stop freezes time scale and the popup should keep moving.
+            for (float t = 0f; t < _duration; t += Time.unscaledDeltaTime)
+            {
+                float k = t / _duration;
+                popup.anchoredPosition = start + Vector2.up * (_rise * k);
+                // Pop in quickly, hold, then fade over the last half.
+                popup.localScale = Vector3.one * Mathf.Lerp(0.6f, 1f, Mathf.Clamp01(k * 6f));
+                group.alpha = k < 0.5f ? 1f : 1f - (k - 0.5f) * 2f;
+                yield return null;
+            }
+            popup.gameObject.SetActive(false);
+            _pool.Push(popup);
+        }
+    }
+}

@@ -314,6 +314,7 @@ namespace Alkkagi.Net.Authority
                 if (other.Id == playerId) continue;
                 var relay = new SnapshotRelayMsg { tick = msg.tick };
                 relay.stones.AddRange(msg.stones);
+                relay.hits.AddRange(msg.hits);
                 Send(other.Id, relay);
             }
         }
@@ -499,12 +500,14 @@ namespace Alkkagi.Net.Authority
         private void BroadcastTurnStart()
         {
             _turnElapsed = 0f;
-            Broadcast(new TurnStartMsg
+            var msg = new TurnStartMsg
             {
                 playerId = _players[_state.CurrentPlayer].Id,
                 turn = _state.Turn,
                 deadlineMs = Room.TurnSeconds * 1000,
-            });
+            };
+            foreach (int skipped in _state.SkippedPlayers) msg.skippedPlayerIds.Add(_players[skipped].Id);
+            Broadcast(msg);
         }
 
         private void BroadcastRoundEnd()

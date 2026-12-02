@@ -9,9 +9,41 @@ namespace Alkkagi.Gameplay
 
         private static Sprite _circle;
         private static Sprite _square;
+        private static Sprite _ring;
+
+        // Ring stroke as a fraction of the radius.
+        private const float RingThickness = 0.16f;
 
         public static Sprite Circle => _circle != null ? _circle : _circle = CreateCircle();
         public static Sprite Square => _square != null ? _square : _square = CreateSquare();
+        public static Sprite Ring => _ring != null ? _ring : _ring = CreateRing();
+
+        private static Sprite CreateRing()
+        {
+            var texture = new Texture2D(CircleResolution, CircleResolution, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+            };
+            float outer = CircleResolution * 0.5f;
+            float inner = outer * (1f - RingThickness);
+            var pixels = new Color32[CircleResolution * CircleResolution];
+            for (int y = 0; y < CircleResolution; y++)
+            {
+                for (int x = 0; x < CircleResolution; x++)
+                {
+                    float dx = x + 0.5f - outer;
+                    float dy = y + 0.5f - outer;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    // Soft one-pixel edges on both sides of the stroke.
+                    float alpha = Mathf.Clamp01(outer - d) * Mathf.Clamp01(d - inner);
+                    pixels[y * CircleResolution + x] = new Color32(255, 255, 255, (byte)(alpha * 255));
+                }
+            }
+            texture.SetPixels32(pixels);
+            texture.Apply();
+            return Sprite.Create(texture, new Rect(0, 0, CircleResolution, CircleResolution), new Vector2(0.5f, 0.5f), CircleResolution);
+        }
 
         private static Sprite CreateCircle()
         {

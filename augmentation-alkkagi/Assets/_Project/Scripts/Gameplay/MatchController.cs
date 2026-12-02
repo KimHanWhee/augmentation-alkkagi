@@ -48,6 +48,8 @@ namespace Alkkagi.Gameplay
         private int _snapshotTick;
         private int _lastRemoteTick;
         private float _snapshotTimer;
+        // Hits simulated since the last snapshot, sent along so watchers get the same impact feedback.
+        private readonly List<HitDto> _pendingHits = new List<HitDto>();
         // Time.time when the current turn's shot window closes, or a negative value for no limit.
         private float _turnDeadlineAt = -1f;
         // Our SHOOT has gone out but no TURN_RESULT confirmed it yet.
@@ -58,7 +60,7 @@ namespace Alkkagi.Gameplay
         public event Action StateChanged;
         /// <summary>The authority refused a request of ours; the argument is an ErrorCodes value.</summary>
         public event Action<string> RequestRefused;
-        /// <summary>Human-readable notice, e.g. an augment use the authority refused.</summary>
+        /// <summary>Player-facing notice text, e.g. a refused augment use or a turn passed for having nothing to shoot.</summary>
         public event Action<string> Notice;
 
         public MatchView View { get; private set; } = MatchView.Connecting;
@@ -219,7 +221,7 @@ namespace Alkkagi.Gameplay
             if (!CanUseNow(augment)) return;
             if (augment.NeedsTarget)
             {
-                Targeting = augment;
+                SetTargeting(augment);
                 StateChanged?.Invoke();
                 return;
             }
@@ -229,7 +231,7 @@ namespace Alkkagi.Gameplay
         public void CancelTargeting()
         {
             if (Targeting == null) return;
-            Targeting = null;
+            SetTargeting(null);
             StateChanged?.Invoke();
         }
 
@@ -287,6 +289,8 @@ namespace Alkkagi.Gameplay
             _board.CollectTurnState(_liveBuffer, _outBuffer);
             var msg = new SnapshotMsg { tick = ++_snapshotTick };
             foreach (var s in _liveBuffer) msg.stones.Add(ToDto(s));
+            msg.hits.AddRange(_pendingHits);
+            _pendingHits.Clear();
             _net.SendSnapshot(msg);
         }
 
@@ -296,14 +300,24 @@ namespace Alkkagi.Gameplay
         private bool InterceptTargetClick(Stone stone)
         {
             if (Targeting == null) return false;
-            // Only opponent stones are valid targets for the M3 set; anything else just keeps targeting open.
-            if (Targeting.Target == AugmentTarget.OpponentStone && stone.Owner != CurrentPlayer)
+            // A click on a stone that isn't a valid target just keeps targeting open.
+            if (IsValidTarget(stone))
             {
                 _net.SendUseAugment(new UseAugmentMsg { augmentId = Targeting.Id, targetStoneId = stone.Id });
-                Targeting = null;
+                SetTargeting(null);
                 StateChanged?.Invoke();
             }
             return true;
+        }
+
+        /// <summary>The stone can be picked for the augment currently waiting for a target.</summary>
+        public bool IsValidTarget(Stone stone) =>
+            Targeting != null && !stone.IsOut && AugmentTargeting.Allows(Targeting.Target, stone.Owner, CurrentPlayer);
+
+        private void SetTargeting(ActiveAugment augment)
+        {
+            Targeting = augment;
+            _board.HighlightTargets(augment != null ? (Predicate<Stone>)IsValidTarget : null);
         }
 
         // ---- Local events -> requests ----
@@ -327,14 +341,24 @@ namespace Alkkagi.Gameplay
         private void HandleCollision(CollisionInfo hit)
         {
             // Only the shooter's client simulates, and only while the shot is live.
-            if (_augments == null || View != MatchView.Simulating || !IsLocalTurn) return;
-            _augments.HandleCollision(hit);
+            if (View != MatchView.Simulating || !IsLocalTurn) return;
+            if (hit.A != null && hit.B != null)
+            {
+                _pendingHits.Add(new HitDto
+                {
+                    a = hit.A.Id, b = hit.B.Id, x = hit.Point.x, y = hit.Point.y,
+                    impulse = hit.Impulse, speed = hit.RelativeSpeed,
+                });
+            }
+            _augments?.HandleCollision(hit);
         }
 
         private void HandleSettled(SettleState state)
         {
             if (View != MatchView.Simulating) return;
 
+            // Hits from the last moments of the shot would otherwise never reach the watchers.
+            if (_pendingHits.Count > 0) SendSnapshot();
             _board.CollectTurnState(_liveBuffer, _outBuffer);
             var msg = new TurnCommitMsg();
             foreach (var s in _liveBuffer) msg.stones.Add(ToDto(s));
@@ -383,7 +407,7 @@ namespace Alkkagi.Gameplay
         private void ReturnToLobby()
         {
             CurrentPlayer = MatchState.NoPlayer;
-            Targeting = null;
+            SetTargeting(null);
             _turnDeadlineAt = -1f;
             _shotUnconfirmed = false;
             _offers.Clear();
@@ -451,10 +475,13 @@ namespace Alkkagi.Gameplay
             if (_shotUnconfirmed) _board.Spawn(_confirmedStones);
             _shotUnconfirmed = false;
             CurrentPlayer = _playerIds.IndexOf(msg.playerId);
-            Targeting = null;
+            SetTargeting(null);
             _turnDeadlineAt = msg.deadlineMs > 0 ? Time.time + msg.deadlineMs / 1000f : -1f;
+            foreach (var skipped in msg.skippedPlayerIds)
+                Notice?.Invoke($"{GetPlayerLabel(_playerIds.IndexOf(skipped))}: 쏠 수 있는 돌이 없어 턴을 넘겨요");
             _snapshotTick = 0;
             _lastRemoteTick = 0;
+            _pendingHits.Clear();
             _snapshotTimer = 0f;
             _board.SetRemoteControlled(!IsLocalTurn);
             _augments?.EndTurn();
@@ -468,6 +495,9 @@ namespace Alkkagi.Gameplay
             var stones = new List<StoneData>(msg.stones.Count);
             foreach (var dto in msg.stones) stones.Add(FromDto(dto));
             _board.ApplySnapshot(stones);
+            // Watcher stones are kinematic and never collide here; replay the shooter's hits for sound and shake.
+            foreach (var h in msg.hits)
+                GameEvents.RaiseCollision(new CollisionInfo(new Vector2(h.x, h.y), h.impulse, h.speed, FindStone(h.a), FindStone(h.b)));
             // The first snapshot is how a watcher learns the opponent has shot.
             if (View == MatchView.Aiming) SetView(MatchView.Simulating);
         }
@@ -475,7 +505,7 @@ namespace Alkkagi.Gameplay
         private void HandleConnectionLost(string reason)
         {
             ConnectionLostReason = reason;
-            Targeting = null;
+            SetTargeting(null);
             SetView(MatchView.ConnectionLost);
         }
 
@@ -484,7 +514,12 @@ namespace Alkkagi.Gameplay
             if (!Accept(msg) || _augments == null) return;
             int player = _playerIds.IndexOf(msg.playerId);
             _augments.SetCharge(player, msg.augmentId, msg.chargesLeft);
-            _augments.ApplyActive(player, msg.augmentId, msg.targetStoneId.HasValue ? FindStone(msg.targetStoneId.Value) : null);
+            var target = msg.targetStoneId.HasValue ? FindStone(msg.targetStoneId.Value) : null;
+            _augments.ApplyActive(player, msg.augmentId, target);
+            // Pop the name where it acted: the target, else the stone just shot (known only to the shooter).
+            var where = target != null ? target : _augments.Context.ShotStone;
+            var augment = _augments.Library.Find(msg.augmentId);
+            if (augment != null) GameEvents.RaiseAugmentTriggered(augment, player, where != null ? where.Position : (Vector2?)null);
             StateChanged?.Invoke();
         }
 
@@ -492,7 +527,7 @@ namespace Alkkagi.Gameplay
         {
             if (!Accept(msg)) return;
             Debug.LogWarning($"[MatchController] Augment {msg.augmentId} refused: {msg.reason}");
-            Notice?.Invoke(msg.reason);
+            Notice?.Invoke(DescribeRefusal(msg.reason));
         }
 
         private void HandleTurnResult(TurnResultMsg msg)
@@ -527,6 +562,17 @@ namespace Alkkagi.Gameplay
             if (!Accept(msg)) return;
             Debug.LogWarning($"[MatchController] Authority rejected request: {msg.code} {msg.message}");
             RequestRefused?.Invoke(msg.code);
+        }
+
+        private static string DescribeRefusal(string code)
+        {
+            switch (code)
+            {
+                case ErrorCodes.NoCharges: return "이번 라운드에는 더 쓸 수 없어요";
+                case ErrorCodes.InvalidTarget: return "그 돌에는 쓸 수 없어요";
+                case ErrorCodes.WrongPhase: return "지금은 쓸 수 없어요";
+                default: return "증강을 쓸 수 없어요";
+            }
         }
 
         private void ApplyCharges(Dictionary<string, Dictionary<string, int>> charges)

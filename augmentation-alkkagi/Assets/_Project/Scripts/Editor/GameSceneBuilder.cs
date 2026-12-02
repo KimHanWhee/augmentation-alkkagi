@@ -28,6 +28,7 @@ namespace Alkkagi.Editor
 
         private const string BoardArtPath = "Assets/_Project/Art/Match/board.png";
         private const string BackdropArtPath = "Assets/_Project/Art/Match/backdrop.png";
+        private const string FrozenArtPath = "Assets/_Project/Art/Match/effect_frozen.png";
         private static readonly string[] StoneArtPaths = { "Assets/_Project/Art/Match/stone_white.png", "Assets/_Project/Art/Match/stone_black.png" };
         private const string MenuBackgroundPath = "Assets/_Project/Art/UI/menu_background.png";
         private const int BackdropSortingOrder = -20;
@@ -126,6 +127,7 @@ namespace Alkkagi.Editor
             so.FindProperty("_surface").objectReferenceValue = surface;
             so.FindProperty("_spawnSandboxOnStart").boolValue = spawnSandboxOnStart;
             so.FindProperty("_surfaceSprite").objectReferenceValue = UiFactory.LoadWorldSprite(BoardArtPath);
+            so.FindProperty("_frozenOverlay").objectReferenceValue = UiFactory.LoadWorldSprite(FrozenArtPath);
             var stones = so.FindProperty("_stoneSprites");
             stones.arraySize = StoneArtPaths.Length;
             for (int i = 0; i < StoneArtPaths.Length; i++)
@@ -241,6 +243,7 @@ namespace Alkkagi.Editor
             CreatePlayerPanels(canvas.transform, match, gameConfig);
             CreateSkillBar(canvas.transform, match);
             CreateAugmentHud(canvas.transform, match);
+            CreateAugmentPopups(canvas.transform, Camera.main);
             CreateInGameMenu(canvas.transform, match);
             // Covers the HUD while it is open.
             CreateWaitingRoom(canvas.transform, match, gameConfig);
@@ -403,6 +406,20 @@ namespace Alkkagi.Editor
             var turn = UiFactory.CreateText(turnBadge.transform, "Turn", string.Empty, HudFontSize, TextAlignmentOptions.Center, TurnBadgeSize, bold: true);
             UiFactory.Stretch(turn.rectTransform);
 
+            // Brief notices (turn passed, augment refused) on a white pill just under the turn pill,
+            // so they stay readable over the board's grid. MatchHud shows/hides the pill with the text.
+            var noticeSize = new Vector2(900f, 64f);
+            var noticePill = UiFactory.CreateRoundedImage(root, "NoticePill", Color.white);
+            UiFactory.Anchor(noticePill.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, UnderPillY), noticeSize);
+            noticePill.raycastTarget = false;
+            var noticeOutline = noticePill.gameObject.AddComponent<Outline>();
+            noticeOutline.effectColor = UiFactory.ButtonOutlineColor;
+            noticeOutline.effectDistance = new Vector2(3f, 3f);
+            var notice = UiFactory.CreateText(noticePill.transform, "Notice", string.Empty, LabelFontSize * 0.85f, TextAlignmentOptions.Center, noticeSize, bold: true, color: UiFactory.InkColor);
+            UiFactory.Stretch(notice.rectTransform);
+            notice.raycastTarget = false;
+            noticePill.gameObject.SetActive(false);
+
 
             var banner = UiFactory.CreateRoundedImage(root, "Banner", UiFactory.CardColor);
             UiFactory.Anchor(banner.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, BannerSize);
@@ -426,6 +443,7 @@ namespace Alkkagi.Editor
             so.FindProperty("_scoreText").objectReferenceValue = score;
             so.FindProperty("_turnText").objectReferenceValue = turn;
             so.FindProperty("_turnBadge").objectReferenceValue = turnBadge;
+            so.FindProperty("_noticeText").objectReferenceValue = notice;
             so.FindProperty("_darkTextColor").colorValue = UiFactory.InkColor;
             so.FindProperty("_banner").objectReferenceValue = banner.gameObject;
             so.FindProperty("_bannerText").objectReferenceValue = message;
@@ -735,6 +753,40 @@ namespace Alkkagi.Editor
             so.FindProperty("_voteText").objectReferenceValue = voteText;
             so.FindProperty("_agreeButton").objectReferenceValue = agree;
             so.FindProperty("_declineButton").objectReferenceValue = decline;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // ---- Augment popups ----
+
+        private static readonly Vector2 PopupSize = new Vector2(280f, 64f);
+        private const float PopupFontSize = 36f;
+
+        private static void CreateAugmentPopups(Transform canvas, Camera camera)
+        {
+            var root = UiFactory.CreateRect(canvas, "AugmentPopups");
+            UiFactory.Stretch(root);
+
+            var pill = UiFactory.CreateRoundedImage(root, "PopupTemplate", Color.white);
+            pill.raycastTarget = false;
+            var rect = pill.rectTransform;
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = PopupSize;
+            var outline = pill.gameObject.AddComponent<Outline>();
+            outline.effectColor = UiFactory.ButtonOutlineColor;
+            outline.effectDistance = new Vector2(3f, 3f);
+            var shadow = pill.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = UiFactory.ShadowColor;
+            shadow.effectDistance = new Vector2(0f, -5f);
+            pill.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
+            var label = UiFactory.CreateText(pill.transform, "Label", string.Empty, PopupFontSize, TextAlignmentOptions.Center, PopupSize, bold: true, color: UiFactory.ButtonOutlineColor);
+            UiFactory.Stretch(label.rectTransform);
+            label.raycastTarget = false;
+            pill.gameObject.SetActive(false);
+
+            var hud = root.gameObject.AddComponent<AugmentPopupHud>();
+            var so = new SerializedObject(hud);
+            so.FindProperty("_camera").objectReferenceValue = camera;
+            so.FindProperty("_template").objectReferenceValue = rect;
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 

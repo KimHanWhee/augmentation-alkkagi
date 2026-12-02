@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Alkkagi.Core;
+using UnityEngine;
 
 namespace Alkkagi.Gameplay.Augments
 {
@@ -22,6 +23,9 @@ namespace Alkkagi.Gameplay.Augments
 
         /// <summary>Spend one charge of a round-limited passive; it is reported to the authority with the turn.</summary>
         public void SpendCharge(int owner, Augment augment) => _runtime.SpendLocally(owner, augment.Id);
+
+        /// <summary>A passive visibly fired (for the popup). Repeats within one shot are dropped so hits don't spam it.</summary>
+        public void ReportTriggered(Augment augment, int owner, Vector2 at) => _runtime.ReportTriggered(augment, owner, at);
     }
 
     /// <summary>
@@ -36,6 +40,7 @@ namespace Alkkagi.Gameplay.Augments
         private readonly List<Augment>[] _owned;
         private readonly Dictionary<string, int>[] _charges;
         private readonly List<ChargeUse> _pendingUses = new List<ChargeUse>();
+        private readonly HashSet<(int, string)> _reportedThisShot = new HashSet<(int, string)>();
         private readonly AugmentContext _context;
 
         public AugmentLibrary Library => _library;
@@ -93,13 +98,23 @@ namespace Alkkagi.Gameplay.Augments
             _pendingUses.Add(new ChargeUse(player, augmentId));
         }
 
+        internal void ReportTriggered(Augment augment, int owner, Vector2 at)
+        {
+            if (_reportedThisShot.Add((owner, augment.Id))) GameEvents.RaiseAugmentTriggered(augment, owner, at);
+        }
+
         public void BeginShot(Stone shotStone)
         {
             _pendingUses.Clear();
+            _reportedThisShot.Clear();
             _context.ShotStone = shotStone;
         }
 
-        public void EndTurn() => _context.ShotStone = null;
+        public void EndTurn()
+        {
+            _context.ShotStone = null;
+            _reportedThisShot.Clear();
+        }
 
         /// <summary>Round-limited passives that fired since the shot, for TURN_COMMIT.chargeUses.</summary>
         public IReadOnlyList<ChargeUse> PendingUses => _pendingUses;

@@ -32,6 +32,7 @@ namespace Alkkagi.Augments
 
             own.Redirect(position, velocity);
             context.SpendCharge(own.Owner, this);
+            context.ReportTriggered(this, own.Owner, position);
             return true;
         }
     }

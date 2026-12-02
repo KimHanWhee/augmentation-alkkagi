@@ -65,6 +65,9 @@ namespace Alkkagi.Core
         private readonly AugmentLoadout[] _loadouts;
         private readonly AugmentOffer[] _offers;
         private int _roundFirstPlayer;
+        private readonly List<int> _skippedPlayers = new List<int>();
+        // Frozen effects end within a couple of turns, so a handful of passes always reaches someone who can shoot.
+        private const int MaxBlockedPasses = 8;
         private int _pendingFirstPlayer;
         // Augments that can be drawn this match: the full catalog minus whatever the room switched off.
         private AugmentCatalog _pool;
@@ -81,6 +84,8 @@ namespace Alkkagi.Core
         public IReadOnlyList<int> Scores => _scores;
         public IEnumerable<StoneData> Stones => _stones.Values;
         public MatchSettings Settings => _settings;
+        /// <summary>Players passed over at the start of the current turn because none of their stones could be shot.</summary>
+        public IReadOnlyList<int> SkippedPlayers => _skippedPlayers;
         public bool HasAugments => _augments != null;
 
         public MatchState(MatchSettings settings, AugmentSetup augments = null)
@@ -227,7 +232,7 @@ namespace Alkkagi.Core
             {
                 if (targetStoneId == null || !_stones.TryGetValue(targetStoneId.Value, out target))
                     return CommandResult.InvalidTarget;
-                if (instance.Def.Target == AugmentTarget.OpponentStone && target.Owner == player)
+                if (!AugmentTargeting.Allows(instance.Def.Target, target.Owner, player))
                     return CommandResult.InvalidTarget;
             }
 
@@ -348,10 +353,39 @@ namespace Alkkagi.Core
 
         private void AdvanceTurn()
         {
+            StepTurn();
+            PassBlockedTurns();
+        }
+
+        private void StepTurn()
+        {
             CurrentPlayer = OpponentOf(CurrentPlayer);
             Turn++;
             ExpireEffects();
             Phase = MatchPhase.Aim;
+        }
+
+        /// <summary>
+        /// A player whose remaining stones are all frozen has nothing to shoot; their turn passes at once
+        /// instead of waiting out the timer (or forever, with no timer). Each pass also ages the effects.
+        /// </summary>
+        private void PassBlockedTurns()
+        {
+            _skippedPlayers.Clear();
+            for (int i = 0; i < MaxBlockedPasses && !HasShootableStone(CurrentPlayer); i++)
+            {
+                _skippedPlayers.Add(CurrentPlayer);
+                StepTurn();
+            }
+        }
+
+        private bool HasShootableStone(int player)
+        {
+            foreach (var stone in _stones.Values)
+            {
+                if (stone.Owner == player && stone.CanBeShot) return true;
+            }
+            return false;
         }
 
         private void PrepareRound(int firstPlayer, int comebackPlayer)
@@ -390,6 +424,7 @@ namespace Alkkagi.Core
             foreach (var loadout in _loadouts) loadout.RechargeAll();
 
             Phase = MatchPhase.Aim;
+            _skippedPlayers.Clear();
         }
 
         private bool AllOffersDone()

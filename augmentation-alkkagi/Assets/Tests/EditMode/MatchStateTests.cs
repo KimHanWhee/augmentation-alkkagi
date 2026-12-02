@@ -201,6 +201,51 @@ namespace Alkkagi.Tests.EditMode
             CollectionAssert.AreEqual(before.Select(s => s.Id), state.Stones.Select(s => s.Id));
         }
 
+        /// <summary>One stone each; both players hold freeze. P1 freezes P2's only stone.</summary>
+        private static MatchState FrozenLastStone(out int p2Stone)
+        {
+            var catalog = new Alkkagi.Core.Augments.AugmentCatalog(new[]
+            {
+                new Alkkagi.Core.Augments.AugmentDef("freeze", Alkkagi.Core.Augments.AugmentKind.Active,
+                    Alkkagi.Core.Augments.AugmentWindow.Aim, 1, Alkkagi.Core.Augments.AugmentTarget.OpponentStone, StoneEffects.Frozen, 2),
+            });
+            var setup = new Alkkagi.Core.Augments.AugmentSetup(catalog, new Alkkagi.Core.Augments.AugmentRules(1, 1, 0, 5), new Random(1));
+            var state = new MatchState(new MatchSettings(1, 2, 2.4f, 1.2f, 0.3f), setup);
+            state.StartMatch();
+            state.PickAugment(0, "freeze");
+            state.PickAugment(1, "freeze");
+            p2Stone = state.Stones.First(s => s.Owner == 1).Id;
+            Assert.AreEqual(CommandResult.Ok, state.UseAugment(0, "freeze", p2Stone));
+            return state;
+        }
+
+        [Test]
+        public void PlayerWithEveryStoneFrozen_IsPassedOverAtOnce()
+        {
+            var state = FrozenLastStone(out _);
+            int p1Stone = state.Stones.First(s => s.Owner == 0).Id;
+            state.Shoot(0, p1Stone);
+            state.CommitTurn(0, NoMoves, Array.Empty<int>(), out _);
+
+            Assert.AreEqual(0, state.CurrentPlayer, "P2 had nothing to shoot, so it is P1's turn again");
+            Assert.AreEqual(3, state.Turn);
+            CollectionAssert.AreEqual(new[] { 1 }, state.SkippedPlayers);
+        }
+
+        [Test]
+        public void PassedOverPlayer_PlaysAgain_OnceTheIceMelts()
+        {
+            var state = FrozenLastStone(out _);
+            int p1Stone = state.Stones.First(s => s.Owner == 0).Id;
+            state.Shoot(0, p1Stone);
+            state.CommitTurn(0, NoMoves, Array.Empty<int>(), out _);
+            state.Shoot(0, p1Stone);
+            state.CommitTurn(0, NoMoves, Array.Empty<int>(), out _);
+
+            Assert.AreEqual(1, state.CurrentPlayer, "freeze lasted through turn 3, so P2 shoots on turn 4");
+            CollectionAssert.IsEmpty(state.SkippedPlayers);
+        }
+
         [Test]
         public void SkipTurn_IsRefused_WhileAShotIsRolling()
         {

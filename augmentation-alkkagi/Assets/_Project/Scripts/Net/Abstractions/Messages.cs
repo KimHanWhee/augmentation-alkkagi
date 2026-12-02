@@ -105,6 +105,18 @@ namespace Alkkagi.Net
         public List<string> disabledAugments = new List<string>();
     }
 
+    /// <summary>A stone-on-stone hit the shooter simulated, so watchers can play the same impact feedback.</summary>
+    [Serializable]
+    public sealed class HitDto
+    {
+        public int a;
+        public int b;
+        public float x;
+        public float y;
+        public float impulse;
+        public float speed;
+    }
+
     [Serializable]
     public sealed class PlayerDto
     {
@@ -166,6 +178,8 @@ namespace Alkkagi.Net
     {
         public int tick;
         public List<StoneDto> stones = new List<StoneDto>();
+        /// <summary>Hits since the previous snapshot.</summary>
+        public List<HitDto> hits = new List<HitDto>();
 
         public SnapshotMsg() : base(MessageTypes.Snapshot) { }
     }
@@ -224,6 +238,7 @@ namespace Alkkagi.Net
     {
         public int tick;
         public List<StoneDto> stones = new List<StoneDto>();
+        public List<HitDto> hits = new List<HitDto>();
 
         public SnapshotRelayMsg() : base(MessageTypes.SnapshotRelay) { }
     }
@@ -327,6 +342,8 @@ namespace Alkkagi.Net
         public int turn;
         /// <summary>Milliseconds to shoot before the turn passes, or 0 for no limit.</summary>
         public int deadlineMs;
+        /// <summary>Players passed over just before this turn: none of their stones could be shot (all frozen).</summary>
+        public List<string> skippedPlayerIds = new List<string>();
 
         public TurnStartMsg() : base(MessageTypes.TurnStart) { }
     }

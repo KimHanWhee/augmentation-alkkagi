@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Alkkagi.Core;
+using Alkkagi.Core.Augments;
 using Alkkagi.Gameplay;
 using Alkkagi.Gameplay.Augments;
 using TMPro;
@@ -114,7 +115,17 @@ namespace Alkkagi.UI
 
             bool targeting = _match.Augments != null && _match.Targeting != null;
             _cancelTargetButton.gameObject.SetActive(targeting);
-            _hintText.text = targeting ? $"{_match.Targeting.DisplayName}: 대상이 될 상대 돌을 클릭하세요" : string.Empty;
+            _hintText.text = targeting ? $"{_match.Targeting.DisplayName}: {TargetPrompt(_match.Targeting.Target)}" : string.Empty;
+        }
+
+        private static string TargetPrompt(AugmentTarget target)
+        {
+            switch (target)
+            {
+                case AugmentTarget.OwnStone: return "대상이 될 내 돌을 클릭하세요";
+                case AugmentTarget.AnyStone: return "대상이 될 돌을 클릭하세요";
+                default: return "대상이 될 상대 돌을 클릭하세요";
+            }
         }
     }
 }
