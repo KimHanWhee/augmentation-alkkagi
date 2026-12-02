@@ -12,13 +12,15 @@ namespace Alkkagi.Gameplay.Augments
         [SerializeField] private string _targetEffectId;
         [Tooltip("Turn ends the target effect survives after the current turn.")]
         [SerializeField, Min(0)] private int _targetEffectTurns;
+        [Tooltip("What the authority does to the board when the turn it was used in ends.")]
+        [SerializeField] private AugmentTurnEffect _turnEffect = AugmentTurnEffect.None;
 
         public AugmentWindow Window => _window;
         public bool NeedsTarget => _target != AugmentTarget.None;
         public AugmentTarget Target => _target;
 
         public override AugmentDef ToDef() => new AugmentDef(Id, AugmentKind.Active, _window, ChargesPerRound, _target,
-            string.IsNullOrEmpty(_targetEffectId) ? null : _targetEffectId, _targetEffectTurns);
+            string.IsNullOrEmpty(_targetEffectId) ? null : _targetEffectId, _targetEffectTurns, _turnEffect);
 
         /// <summary>Called after the authority approved the use (AUGMENT_USED). Target is null when not needed.</summary>
         public abstract void Apply(AugmentContext context, Stone target);

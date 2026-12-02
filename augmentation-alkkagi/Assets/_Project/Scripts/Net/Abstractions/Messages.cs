@@ -20,12 +20,15 @@ namespace Alkkagi.Net
         public const string Shoot = "SHOOT";
         public const string TurnCommit = "TURN_COMMIT";
         public const string UseAugment = "USE_AUGMENT";
+        public const string PlaceStone = "PLACE_STONE";
 
         public const string RoomState = "ROOM_STATE";
         public const string AugmentOffer = "AUGMENT_OFFER";
         public const string AugmentPicked = "AUGMENT_PICKED";
         public const string AugmentUsed = "AUGMENT_USED";
         public const string AugmentRejected = "AUGMENT_REJECTED";
+        public const string AugmentTriggered = "AUGMENT_TRIGGERED";
+        public const string PlacementStart = "PLACEMENT_START";
         public const string RoundStart = "ROUND_START";
         public const string TurnStart = "TURN_START";
         public const string TurnResult = "TURN_RESULT";
@@ -45,6 +48,7 @@ namespace Alkkagi.Net
         public const string NoCharges = "NO_CHARGES";
         public const string InvalidTarget = "INVALID_TARGET";
         public const string NoRerolls = "NO_REROLLS";
+        public const string InvalidPlacement = "INVALID_PLACEMENT";
         public const string NotHost = "NOT_HOST";
         public const string NotReady = "NOT_READY";
         public const string InvalidSettings = "INVALID_SETTINGS";
@@ -106,6 +110,14 @@ namespace Alkkagi.Net
     }
 
     /// <summary>A stone-on-stone hit the shooter simulated, so watchers can play the same impact feedback.</summary>
+    /// <summary>Two stones touched during the shot (TURN_COMMIT.contacts), in the order it happened.</summary>
+    [Serializable]
+    public sealed class ContactDto
+    {
+        public int a;
+        public int b;
+    }
+
     [Serializable]
     public sealed class HitDto
     {
@@ -202,6 +214,8 @@ namespace Alkkagi.Net
         public List<StoneDto> stones = new List<StoneDto>();
         public List<int> outStoneIds = new List<int>();
         public List<ChargeUseDto> chargeUses = new List<ChargeUseDto>();
+        /// <summary>Each touching pair once, first touch order. Augments such as 알을 가져가 resolve from it.</summary>
+        public List<ContactDto> contacts = new List<ContactDto>();
 
         public TurnCommitMsg() : base(MessageTypes.TurnCommit) { }
     }
@@ -218,6 +232,15 @@ namespace Alkkagi.Net
     public sealed class RerollAugmentMsg : NetMessage
     {
         public RerollAugmentMsg() : base(MessageTypes.RerollAugment) { }
+    }
+
+    [Serializable]
+    public sealed class PlaceStoneMsg : NetMessage
+    {
+        public float x;
+        public float y;
+
+        public PlaceStoneMsg() : base(MessageTypes.PlaceStone) { }
     }
 
     [Serializable]
@@ -274,6 +297,29 @@ namespace Alkkagi.Net
         public int chargesLeft;
 
         public AugmentUsedMsg() : base(MessageTypes.AugmentUsed) { }
+    }
+
+    /// <summary>A passive the authority applies itself fired (e.g. 경화수월 rewound, 내가 만든 내 세상이야 won).</summary>
+    [Serializable]
+    public sealed class AugmentTriggeredMsg : AuthorityMessage
+    {
+        public string playerId;
+        public string augmentId;
+        /// <summary>It backfired (진.보 missed and cost the round).</summary>
+        public bool failed;
+
+        public AugmentTriggeredMsg() : base(MessageTypes.AugmentTriggered) { }
+    }
+
+    /// <summary>진.보 paid off: the player must now choose where their bonus stone goes (PLACE_STONE).</summary>
+    [Serializable]
+    public sealed class PlacementStartMsg : AuthorityMessage
+    {
+        public string playerId;
+        /// <summary>Time left to place, ms. 0 = no limit. When it runs out the bonus stone is forfeited.</summary>
+        public int deadlineMs;
+
+        public PlacementStartMsg() : base(MessageTypes.PlacementStart) { }
     }
 
     /// <summary>Sent only to the player whose USE_AUGMENT was refused.</summary>

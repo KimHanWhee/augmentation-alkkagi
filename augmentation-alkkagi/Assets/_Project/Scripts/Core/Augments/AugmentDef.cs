@@ -25,6 +25,31 @@ namespace Alkkagi.Core.Augments
         AnyStone,
     }
 
+    /// <summary>
+    /// What an active augment does to the board when the turn it was used in ends, decided by the authority.
+    /// Values are serialized in assets: only append.
+    /// </summary>
+    public enum AugmentTurnEffect
+    {
+        None,
+        /// <summary>Opponent stones the shooter's stones touched become the shooter's.</summary>
+        ConvertHitStones,
+        /// <summary>The first shooter-opponent touch copies the shooter's stone (and the opponent's if none went out).</summary>
+        CopyOnFirstHit,
+        /// <summary>Knock an opponent stone out this turn and place a stone of your own anywhere free; fail and lose the round.</summary>
+        KnockoutOrLose,
+    }
+
+    /// <summary>A passive the authority itself applies, rather than the shooter's physics. Serialized: only append.</summary>
+    public enum AugmentRule
+    {
+        None,
+        /// <summary>One of the owner's stones ends RuleTurns turns in a row inside a corner zone: the owner wins the round.</summary>
+        CornerWin,
+        /// <summary>When the owner loses a stone, all their stones go back to where they were before the turn, and they move next.</summary>
+        RewindOnLoss,
+    }
+
     public static class AugmentTargeting
     {
         /// <summary>The one rule for valid targets, shared by the authority and the client's click check.</summary>
@@ -56,9 +81,18 @@ namespace Alkkagi.Core.Augments
         public string TargetEffectId { get; }
         /// <summary>How many more turn ends the target effect survives after the current turn.</summary>
         public int TargetEffectTurns { get; }
+        /// <summary>Applied by the authority when the turn this augment was used in is committed.</summary>
+        public AugmentTurnEffect TurnEffect { get; }
+        public AugmentRule Rule { get; }
+        /// <summary>CornerWin: side of the square zone in each board corner, in world units.</summary>
+        public float RuleZone { get; }
+        /// <summary>CornerWin: consecutive turn ends needed in a zone.</summary>
+        public int RuleTurns { get; }
 
         public AugmentDef(string id, AugmentKind kind, AugmentWindow window = AugmentWindow.None, int chargesPerRound = 0,
-            AugmentTarget target = AugmentTarget.None, string targetEffectId = null, int targetEffectTurns = 0)
+            AugmentTarget target = AugmentTarget.None, string targetEffectId = null, int targetEffectTurns = 0,
+            AugmentTurnEffect turnEffect = AugmentTurnEffect.None, AugmentRule rule = AugmentRule.None,
+            float ruleZone = 0f, int ruleTurns = 0)
         {
             if (string.IsNullOrEmpty(id)) throw new ArgumentException("Augment id is required.", nameof(id));
             if (chargesPerRound < 0) throw new ArgumentOutOfRangeException(nameof(chargesPerRound));
@@ -71,6 +105,12 @@ namespace Alkkagi.Core.Augments
             if (targetEffectId != null && target == AugmentTarget.None)
                 throw new ArgumentException($"Augment '{id}' has a target effect but no target.", nameof(targetEffectId));
             if (targetEffectTurns < 0) throw new ArgumentOutOfRangeException(nameof(targetEffectTurns));
+            if (kind == AugmentKind.Active && rule != AugmentRule.None)
+                throw new ArgumentException($"Active augment '{id}' cannot have a passive rule.", nameof(rule));
+            if (rule == AugmentRule.CornerWin && (ruleZone <= 0f || ruleTurns < 1))
+                throw new ArgumentException($"Augment '{id}' needs a corner zone size and turn count.");
+            if (kind == AugmentKind.Passive && turnEffect != AugmentTurnEffect.None)
+                throw new ArgumentException($"Passive augment '{id}' cannot have a turn effect.", nameof(turnEffect));
 
             Id = id;
             Kind = kind;
@@ -79,6 +119,10 @@ namespace Alkkagi.Core.Augments
             Target = target;
             TargetEffectId = targetEffectId;
             TargetEffectTurns = targetEffectTurns;
+            TurnEffect = turnEffect;
+            Rule = rule;
+            RuleZone = ruleZone;
+            RuleTurns = ruleTurns;
         }
 
         public bool NeedsTarget => Target != AugmentTarget.None;

@@ -32,6 +32,9 @@ namespace Alkkagi.Core
         public StoneData WithMotion(Vector2 position, Vector2 velocity) =>
             new StoneData(Id, Owner, position, velocity, Radius, _effects);
 
+        public StoneData WithOwner(int owner) =>
+            new StoneData(Id, owner, Position, Velocity, Radius, _effects);
+
         public StoneData WithEffects(IReadOnlyList<StoneEffect> effects) =>
             new StoneData(Id, Owner, Position, Velocity, Radius, effects);
 

@@ -32,8 +32,9 @@
 | `REROLL_AUGMENT` | 리롤 (패배자 1회) | - |
 | `SHOOT` | 발사 (슈터) | `stoneId`, `dirX`, `dirY`, `power` |
 | `SNAPSHOT` | 시뮬레이션 중 `GameConfig.snapshotRate`(기본 20Hz) 주기 (슈터). `tick`은 턴마다 1부터 | `tick`, `stones[]` (아직 판 위에 있는 돌만), `hits[]` (직전 스냅샷 이후 돌끼리 충돌) |
-| `TURN_COMMIT` | 전체 정지 (슈터) | `stones[]`, `outStoneIds[]`, `chargeUses[]` |
+| `TURN_COMMIT` | 전체 정지 (슈터) | `stones[]`, `outStoneIds[]`, `chargeUses[]`, `contacts[]` (이번 샷에서 맞닿은 돌 쌍, 처음 닿은 순서, 쌍마다 한 번) |
 | `USE_AUGMENT` | 액티브 사용 | `augmentId`, `targetStoneId?` |
+| `PLACE_STONE` | 진.보 성공 뒤 보너스 돌을 놓을 곳 (`PLACEMENT_START`를 받은 사람만) | `x`, `y` |
 
 ## 권한 주체 → 클라
 
@@ -47,7 +48,9 @@
 | `SNAPSHOT_RELAY` | 슈터 스냅샷 중계 (슈터를 뺀 나머지에게) | `tick`, `stones[]`, `hits[]` |
 | `AUGMENT_USED` | 액티브 사용 승인 | `playerId`, `augmentId`, `targetStoneId?`, `chargesLeft` |
 | `AUGMENT_REJECTED` | 액티브 사용 거절 | `augmentId`, `reason` |
-| `TURN_RESULT` | 턴 확정 (정답 상태) | `stones[]`, `outStoneIds[]`, `charges{}` |
+| `AUGMENT_TRIGGERED` | 권한 주체가 직접 판정한 증강이 발동 (경화수월 되돌리기, 내가 만든 내 세상이야 승리, 진.보 성공·실패). `TURN_RESULT` 바로 뒤, `TURN_START`/`ROUND_END`/`PLACEMENT_START` 앞. 클라는 이름 팝업을 띄우고, `failed`면 실패 안내를 띄운다 | `playerId`, `augmentId`, `failed` |
+| `PLACEMENT_START` | 진.보 성공: 그 사람이 보너스 돌을 놓을 차례 (턴은 아직 안 끝남) | `playerId`, `deadlineMs` (턴 시간제한과 같은 길이, 0이면 제한 없음) |
+| `TURN_RESULT` | 턴 확정 (정답 상태) | `stones[]`, `outStoneIds[]`, `charges{}`. 증강 때문에 `owner`가 바뀐 돌이나 새 `id`의 돌(복사)이 있을 수 있다. 클라는 주인을 바꾸고 새 돌을 만든다 |
 | `ROUND_END` | 라운드 종료 | `winnerId` (무승부면 `null`), `score{}` |
 | `MATCH_END` | 매치 종료 | `winnerId`, `score{}` |
 | `ERROR` | 잘못된 요청 | `code`, `message` |
@@ -59,8 +62,11 @@
 { "id": 3, "owner": "p1", "x": 1.25, "y": -0.5, "vx": 0.0, "vy": 0.0, "radius": 0.3,
   "effects": [ { "id": "frozen", "untilTurn": 3 } ] }
 
-// chargeUses[]: 시뮬레이션 중 발동한 라운드 횟수제 패시브 (예: 쿠션 벽). 슈터가 보고, 권한 주체가 검증·차감
+// chargeUses[]: 시뮬레이션 중 발동한 라운드 횟수제 패시브 (예: 쿠션). 슈터가 보고, 권한 주체가 검증·차감
 [ { "playerId": "p2", "augmentId": "cushion" } ]
+
+// contacts[] (TURN_COMMIT): 돌 id 쌍. 턴 끝 증강 효과(알을 가져가, 돌이 복사가 된다고)를 권한 주체가 이걸로 판정
+[ { "a": 0, "b": 7 }, { "a": 7, "b": 8 } ]
 
 // charges: 플레이어별 라운드 횟수제 증강(액티브 + 쿠션 같은 패시브)의 남은 횟수
 { "p1": { "freeze": 1, "brake": 2 }, "p2": { "double_shot": 1 } }
@@ -88,7 +94,7 @@
 | `INVALID_STONE` | 없거나, 이미 탈락했거나, 동결됐거나, 남의 돌 |
 | `INVALID_AUGMENT` | 선택지에 없거나, 보유하지 않았거나, 종류가 맞지 않는 증강 |
 | `NO_CHARGES` | 이번 라운드 남은 횟수 없음 |
-| `INVALID_TARGET` | 대상이 없거나 규칙에 맞지 않음 (예: 동결을 내 돌에) |
+| `INVALID_TARGET` | 대상이 없거나 규칙에 맞지 않음 (예: 멈춰!를 내 돌에) |
 | `NO_REROLLS` | 리롤 권한 없음 |
 | `NOT_HOST` | 방장만 할 수 있는 요청 (설정 변경, 시작) |
 | `NOT_READY` | 시작하려 했지만 아직 준비 안 된 사람이 있음 |
@@ -104,13 +110,22 @@
   - 보유 중인 액티브 증강인가
   - 남은 횟수 > 0 인가
   - 현재 상태가 증강의 Window(`Aim` / `Simulating`)와 맞는가
-  - `targetStoneId`가 필요한 증강이면 유효한 대상인가 (예: 동결은 상대 돌)
+  - `targetStoneId`가 필요한 증강이면 유효한 대상인가 (예: 멈춰!는 상대 돌)
   - 통과 시 차감 후 `AUGMENT_USED` 브로드캐스트, 실패 시 요청자에게만 `AUGMENT_REJECTED`
 - `PICK_AUGMENT`: 받은 `options[]` 안의 ID인가, 데드라인 전인가. 같은 기기에서는 아직 안 고른 플레이어 중 자리 순서가 가장 빠른 사람의 선택으로 처리
 - `TURN_COMMIT.chargeUses[]`: 해당 플레이어가 보유한 라운드 횟수제 패시브이고 남은 횟수 안인가
+- 진짜 보내야 돼! 진.보! (이번 턴에 썼으면, 커밋 반영 뒤): 상대 돌이 전멸했으면 그냥 라운드 승리. 상대 돌을 하나라도 내보냈으면 `PLACEMENT_START` 후 `PLACE_STONE`을 기다린다 (그 사이 다른 요청은 `WRONG_PHASE`). 못 내보냈으면(내 돌만 나간 것 포함) `AUGMENT_TRIGGERED(failed)` 후 상대의 라운드 승리
+- `PLACE_STONE`: `PLACEMENT_START`를 받은 사람인가(`NOT_YOUR_TURN`), 판 안이고 다른 돌과 겹치지 않는가(`INVALID_PLACEMENT`, 계속 기다림). 통과하면 새 id로 돌을 만들고 `TURN_RESULT` 후 턴 끝 처리(모서리 세기, 다음 `TURN_START`). 시간이 다 되면 돌 없이 같은 순서로 진행
+- `TURN_COMMIT.contacts[]`: 두 돌 모두 턴 시작 때 판 위에 있던 돌인가 (아니면 `INVALID_STONE`). 이번 턴에 쓴 턴 끝 효과 액티브가 있으면 커밋을 반영한 뒤 적용한다
+  - 알을 가져가: 슈터 돌과 닿은 상대 돌 중 판에 남은 돌의 `owner`를 슈터로
+  - 돌이 복사가 된다고: 슈터 돌과 상대 돌이 처음 닿은 쌍 하나. 슈터 돌이 남아 있으면 옆에 복사, 이번 턴에 나간 상대 돌이 없으면 상대 돌도 옆에 복사. 새 돌 id는 라운드 안에서 계속 증가하고, 판 안·다른 돌과 겹치지 않는 가장 가까운 자리(판 중앙 쪽 우선)에 놓는다. 자리가 없으면 만들지 않는다
+  - 판정은 샷 전의 주인 기준. 바뀐 주인 때문에 라운드가 끝날 수 있다 (상대 돌이 0개면 승리)
 - `REROLL_AUGMENT`: 직전 라운드 패배자이고 미사용인가
 - `ROOM_SETTINGS`: 방장인가, 대기방인가, 시간 값이 `GameConfig`의 선택지 안인가, 꺼진 증강이 모두 존재하고 켜진 증강이 최소 개수 이상인가
-- 턴 시간제한: `Aim` 동안만 잰다. 넘기면 발사 없이 다음 플레이어의 `TURN_START` (돌은 그대로, 효과 만료는 일반 턴 종료와 같음). 이미 쏜 샷은 끝까지 진행
+- 턴 시간제한: `Aim` 동안만 잰다. 넘기면 발사 없이 다음 플레이어의 `TURN_START` (돌은 그대로, 효과 만료는 일반 턴 종료와 같음). 이미 쏜 샷은 끝까지 진행. 시간 초과도 턴 끝이라 모서리 승리가 나면 `AUGMENT_TRIGGERED` + `ROUND_END`
+- 턴 끝 패시브 (권한 주체가 커밋 반영 직후 판정):
+  - 깨져라, 경화수월: 남은 횟수가 있는 보유자의 돌이 이번 턴에 하나라도 나갔으면, 그 사람의 돌 전부를 턴 시작 때 자리로 되돌린다 (상대 돌은 그대로). 원래 자리가 비어 있는 돌부터 되돌리고, 막힌 돌은 가까운 빈 자리로. 되돌린 사람이 한 명이면 다음 턴은 그 사람 (자기 턴에 자기 돌이 나갔으면 한 번 더 쏜다), 여럿이면 원래 순서. `TURN_RESULT.stones[]`에 되돌아온 돌이 다시 들어 있으니 클라는 떨어진 돌을 되살린다
+  - 내가 만든 내 세상이야: "턴" = 모든 플레이어가 한 번씩 쏘는 한 바퀴 (라운드마다 turn이 1부터라 turn이 플레이어 수의 배수인 차례가 끝나면 한 바퀴 끝). 매 차례 끝(시간 초과·건너뛴 차례 포함)에 보유자의 돌이 모서리 구역(중심 기준 |x|, |y| ≥ 판 반폭 − 구역 크기) 밖이면 기록을 지운다. 한 바퀴가 끝날 때 구역 안에 있던 돌은 그다음 바퀴부터 세고, 그 바퀴 내내 머물렀으면 +1. 주인이 바뀌어도 0부터. 정해진 횟수에 닿으면 그 라운드 승리, 둘 이상이 같은 바퀴 끝에 닿으면 무승부 (`ROUND_END.winnerId = null`, 발동한 사람마다 `AUGMENT_TRIGGERED`)
 - 대기방이 있는 건 온라인뿐이다. 같은 기기에서는 전원 `READY`로 바로 시작하고 시간제한이 없다
 - `END_VOTE`: 첫 찬성이 투표를 연다(제안자 = 찬성 1표). 이미 답한 사람의 재투표, 열린 투표 없이 반대는 무시. 한 명이라도 반대하면 `REJECTED`, `GameConfig.endVoteSeconds`(기본 20초) 안에 전원이 답하지 않으면 `EXPIRED`, 전원 찬성이면 `PASSED` 뒤 매치를 버리고 `ROOM_STATE(inLobby=true)`로 대기방 복귀. 투표 중에도 게임은 계속된다
 

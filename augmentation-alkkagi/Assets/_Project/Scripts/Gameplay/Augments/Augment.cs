@@ -24,11 +24,23 @@ namespace Alkkagi.Gameplay.Augments
 
         public virtual AugmentDef ToDef() => new AugmentDef(_id, AugmentKind.Passive, chargesPerRound: _chargesPerRound);
 
-        /// <summary>Adjust the owner's stone stats; applied when stones spawn.</summary>
-        public virtual void ModifyStats(ref StoneStats stats) { }
+        /// <summary>The augment was picked. <paramref name="localOwner"/>: the owner plays on this device (owner-only visuals).</summary>
+        public virtual void OnGranted(AugmentContext context, int owner, bool localOwner) { }
+
+        /// <summary>Adjust the owner's stone stats. Re-applied at every turn start, so it may depend on the board.</summary>
+        public virtual void ModifyStats(ref StoneStats stats, in StatsContext context) { }
+
+        /// <summary>When several augments could keep a stone in play, higher priority is asked first.</summary>
+        public virtual int EdgeRescuePriority => 0;
 
         /// <summary>One of the owner's stones collided with another stone.</summary>
         public virtual void OnOwnStoneHit(AugmentContext context, Stone own, Stone other, in CollisionInfo hit) { }
+
+        /// <summary>
+        /// Visual only: one of the owner's stones touched another, as seen on this screen. Runs on every screen,
+        /// including hits replayed to watchers, so it must never change physics or rules.
+        /// </summary>
+        public virtual void OnHitSeen(AugmentContext context, Stone own, Stone other) { }
 
         /// <summary>One of the owner's stones just crossed the edge. Return true to keep it in play.</summary>
         public virtual bool TryRescueFromEdge(AugmentContext context, Stone own) => false;

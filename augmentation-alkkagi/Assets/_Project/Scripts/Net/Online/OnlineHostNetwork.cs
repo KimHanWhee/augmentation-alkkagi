@@ -32,6 +32,8 @@ namespace Alkkagi.Net.Online
         public event Action<TurnStartMsg> OnTurnStart;
         public event Action<SnapshotRelayMsg> OnSnapshot;
         public event Action<AugmentUsedMsg> OnAugmentUsed;
+        public event Action<AugmentTriggeredMsg> OnAugmentTriggered;
+        public event Action<PlacementStartMsg> OnPlacementStart;
         public event Action<AugmentRejectedMsg> OnAugmentRejected;
         public event Action<TurnResultMsg> OnTurnResult;
         public event Action<RoundEndMsg> OnRoundEnd;
@@ -77,6 +79,8 @@ namespace Alkkagi.Net.Online
         public void SendShoot(ShootMsg msg) => Act(() => _authority.Shoot(HostPlayerId, msg));
         public void SendTurnCommit(TurnCommitMsg msg) => Act(() => _authority.TurnCommit(HostPlayerId, msg));
         public void SendUseAugment(UseAugmentMsg msg) => Act(() => _authority.UseAugment(HostPlayerId, msg));
+
+        public void SendPlaceStone(PlaceStoneMsg msg) => Act(() => _authority.PlaceStone(HostPlayerId, msg));
         public void SendSnapshot(SnapshotMsg msg) => Act(() => _authority.RelaySnapshot(HostPlayerId, msg));
 
         private void Act(Action action)
@@ -123,6 +127,7 @@ namespace Alkkagi.Net.Online
                 case ShootMsg m: _authority.Shoot(player, m); break;
                 case TurnCommitMsg m: _authority.TurnCommit(player, m); break;
                 case UseAugmentMsg m: _authority.UseAugment(player, m); break;
+                case PlaceStoneMsg m: _authority.PlaceStone(player, m); break;
                 case SnapshotMsg m: _authority.RelaySnapshot(player, m); break;
             }
             Pump();
@@ -198,6 +203,8 @@ namespace Alkkagi.Net.Online
                 case SnapshotRelayMsg m: OnSnapshot?.Invoke(m); break;
                 case AugmentUsedMsg m: OnAugmentUsed?.Invoke(m); break;
                 case AugmentRejectedMsg m: OnAugmentRejected?.Invoke(m); break;
+                case AugmentTriggeredMsg m: OnAugmentTriggered?.Invoke(m); break;
+                case PlacementStartMsg m: OnPlacementStart?.Invoke(m); break;
                 case TurnResultMsg m: OnTurnResult?.Invoke(m); break;
                 case RoundEndMsg m: OnRoundEnd?.Invoke(m); break;
                 case MatchEndMsg m: OnMatchEnd?.Invoke(m); break;

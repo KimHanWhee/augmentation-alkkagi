@@ -9,7 +9,7 @@ using UnityEngine;
 namespace Alkkagi.Editor
 {
     /// <summary>
-    /// Creates (or updates) the M3 augment assets and the library from docs/GDD.md §4.6.
+    /// Creates (or updates) the augment assets and the library from docs/GDD.md §4.6.
     /// Numbers are starting points for tuning; edit the assets afterwards, rerunning only resets text and ids.
     /// </summary>
     public static class AugmentAssetBuilder
@@ -29,9 +29,9 @@ namespace Alkkagi.Editor
                 Make<StatAugment>("power_up", "강타", "발사 세기가 20% 강해집니다.",
                     so => SetFloat(so, "_impulseMultiplier", 1.2f)),
                 Make<KnockbackAugment>("knockback", "철권", "내 돌에 맞은 상대 돌이 1.4배 더 세게 밀려납니다.", null),
-                Make<CushionAugment>("cushion", "쿠션 벽", "라운드마다 한 번, 판 밖으로 나가는 내 돌을 튕겨 돌려보냅니다.",
+                Make<CushionAugment>("cushion", "쿠션", "라운드마다 한 번, 판 밖으로 나가는 내 돌을 튕겨 돌려보냅니다.",
                     so => SetInt(so, "_chargesPerRound", 1)),
-                Make<FreezeAugment>("freeze", "동결", "조준 중 사용 · 라운드 1회\n상대 돌 하나를 2턴 동안 얼립니다. 얼린 돌은 쏠 수 없고 밀리지도 않습니다.",
+                Make<FreezeAugment>("freeze", "멈춰!", "조준 중 사용 · 라운드 1회\n상대 돌 하나를 2턴 동안 얼립니다. 얼린 돌은 쏠 수 없고 밀리지도 않습니다.",
                     so =>
                     {
                         SetInt(so, "_chargesPerRound", 1);
@@ -40,7 +40,7 @@ namespace Alkkagi.Editor
                         so.FindProperty("_targetEffectId").stringValue = StoneEffects.Frozen;
                         SetInt(so, "_targetEffectTurns", 2);
                     }),
-                Make<BrakeAugment>("brake", "브레이크", "발사 후 사용 · 라운드 2회\n굴러가는 내 돌을 즉시 멈춥니다.",
+                Make<BrakeAugment>("brake", "얼음!", "발사 후 사용 · 라운드 2회\n굴러가는 내 돌을 즉시 멈춥니다.",
                     so =>
                     {
                         SetInt(so, "_chargesPerRound", 2);
@@ -48,6 +48,24 @@ namespace Alkkagi.Editor
                         so.FindProperty("_target").enumValueIndex = (int)AugmentTarget.None;
                     }),
             };
+
+            augments.Add(Make<LastStandAugment>("last_stand", "아~아 이런 데서 쓰고 싶진 않았는데!",
+                "내 돌이 1개 남으면 그 돌이 강해집니다.\n(질량 2배, 발사 세기 +30%)\n돌이 다시 2개 이상이 되면 사라집니다.", null));
+            augments.Add(Make<RopeAugment>("rope", "로프 반동",
+                "내가 쏜 돌이 다른 돌에 닿기 전에는 판 밖으로 나가지 않고 튕겨 돌아옵니다.\n튕길 때마다 30% 빨라집니다. (최대 3번)", null));
+
+            augments.Add(Make<StealAugment>("steal", "알을 가져가",
+                "조준 중 사용 · 라운드 1회\n이번 턴에 내 돌로 맞춘 상대 돌이 턴이 끝날 때 내 돌이 됩니다.", so => ConfigureTurnEffect(so, AugmentTurnEffect.ConvertHitStones)));
+            augments.Add(Make<TurnEffectAugment>("copy", "돌이 복사가 된다고",
+                "조준 중 사용 · 라운드 1회\n이번 턴에 내 돌이 상대 돌과 처음 부딪히면 내 돌이 하나 복사됩니다.\n상대 돌을 못 내보내면 상대 돌도 복사돼요.", so => ConfigureTurnEffect(so, AugmentTurnEffect.CopyOnFirstHit)));
+
+            augments.Add(Make<TurnEffectAugment>("jinbo", "진짜 보내야 돼! 진.보!",
+                "조준 중 사용 · 라운드 1회\n이번 턴에 상대 돌을 내보내면 원하는 빈 곳에 내 돌을 하나 놓습니다.\n못 내보내면 그 라운드를 집니다.", so => ConfigureTurnEffect(so, AugmentTurnEffect.KnockoutOrLose)));
+            augments.Add(Make<CornerWinAugment>("corner_world", "내가 만든 내 세상이야",
+                "내 돌이 판 모서리 구역에서 3턴을 버티면 그 라운드를 바로 이깁니다.\n(1턴 = 모두가 한 번씩 쏘는 것. 들어간 턴은 빼고, 밀려나면 처음부터)\n모서리 구역은 나에게만 보여요.", null));
+            augments.Add(Make<RewindAugment>("mirror", "깨져라, 경화수월",
+                "라운드마다 한 번, 내 돌이 판 밖으로 나가면 자동 발동.\n내 돌을 모두 그 턴 전 자리로 되돌리고(상대 돌은 그대로), 다음 턴을 내가 가져옵니다.",
+                so => SetInt(so, "_chargesPerRound", 1)));
 
             var library = AssetDatabase.LoadAssetAtPath<AugmentLibrary>(LibraryPath);
             if (library == null)
@@ -72,6 +90,9 @@ namespace Alkkagi.Editor
             where T : Augment
         {
             string path = $"{Folder}/{id}.asset";
+            // An augment that moved to its own class: replace the old asset (the library is rebuilt below).
+            var existing = AssetDatabase.LoadAssetAtPath<Augment>(path);
+            if (existing != null && !(existing is T)) AssetDatabase.DeleteAsset(path);
             var asset = AssetDatabase.LoadAssetAtPath<T>(path);
             bool created = asset == null;
             if (created)
@@ -88,6 +109,14 @@ namespace Alkkagi.Editor
             if (created) configure?.Invoke(so);
             so.ApplyModifiedPropertiesWithoutUndo();
             return asset;
+        }
+
+        private static void ConfigureTurnEffect(SerializedObject so, AugmentTurnEffect effect)
+        {
+            SetInt(so, "_chargesPerRound", 1);
+            so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
+            so.FindProperty("_target").enumValueIndex = (int)AugmentTarget.None;
+            so.FindProperty("_turnEffect").enumValueIndex = (int)effect;
         }
 
         private static void SetFloat(SerializedObject so, string name, float value) => so.FindProperty(name).floatValue = value;

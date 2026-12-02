@@ -27,6 +27,9 @@ namespace Alkkagi.Gameplay
         [SerializeField] private Sprite _frozenOverlay;
         [Tooltip("Color blended onto frozen stones.")]
         [SerializeField] private Color _frozenTint = new Color(0.55f, 0.85f, 1f);
+        [Tooltip("Placement preview over a free spot / a blocked one.")]
+        [SerializeField] private Color _ghostValidColor = new Color(1f, 1f, 1f, 0.55f);
+        [SerializeField] private Color _ghostInvalidColor = new Color(1f, 0.35f, 0.3f, 0.45f);
 
         private readonly List<Stone> _stones = new List<Stone>();
         private readonly List<int> _outThisShot = new List<int>();
@@ -48,6 +51,12 @@ namespace Alkkagi.Gameplay
         }
 
         public IReadOnlyList<Stone> Stones => _stones;
+        // Above stones (0) so the preview reads even when hovering over one.
+        private const int GhostSortingOrder = 5;
+        private SpriteRenderer _placementGhost;
+        private readonly List<StoneData> _freeSpotBuffer = new List<StoneData>();
+        // Board decorations owned by augments (corner zones); cleared when a match resets.
+        private readonly List<GameObject> _augmentMarks = new List<GameObject>();
         public SettleState SettleState => _settle?.State ?? SettleState.Idle;
         public bool IsSimulating => SettleState == SettleState.Moving;
         public float MaxSpeed { get; private set; }
@@ -89,21 +98,20 @@ namespace Alkkagi.Gameplay
             _stones.Clear();
             _outThisShot.Clear();
 
-            foreach (var data in stones)
+            foreach (var data in stones) CreateStone(data);
+            // After every stone exists, so stat hooks that count stones see the whole board.
+            RefreshStats();
+        }
+
+        /// <summary>Re-apply augment stats to every live stone (e.g. a player just dropped to one stone).</summary>
+        public void RefreshStats()
+        {
+            foreach (var stone in _stones)
             {
-                var go = new GameObject();
-                go.transform.SetParent(transform, false);
-                go.transform.localPosition = data.Position.ToUnity();
-                var stone = go.AddComponent<Stone>();
+                if (stone.IsOut) continue;
                 var stats = StoneStats.FromConfig(_physicsConfig);
-                if (StatsProvider != null) stats = StatsProvider(data.Owner, stats);
-                var sprite = StoneSpriteFor(data.Owner);
-                // Real art already carries the player's look; only the placeholder needs tinting.
-                var tint = sprite != null ? Color.white : _gameConfig.GetPlayerColor(data.Owner);
-                stone.Init(data.Id, data.Owner, sprite, tint, _physicsConfig, stats, MaterialFor(stats.Bounciness));
-                stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint, _frozenOverlay);
-                stone.SetRemote(_remote);
-                _stones.Add(stone);
+                if (StatsProvider != null) stats = StatsProvider(stone.Owner, stats);
+                stone.ApplyStats(stats, MaterialFor(stats.Bounciness));
             }
         }
 
@@ -122,23 +130,64 @@ namespace Alkkagi.Gameplay
             outStoneIds.AddRange(_outThisShot);
         }
 
-        /// <summary>Snaps every stone to the authority's confirmed state; stones it no longer lists are removed.</summary>
+        private Stone CreateStone(StoneData data)
+        {
+            var go = new GameObject();
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = data.Position.ToUnity();
+            var stone = go.AddComponent<Stone>();
+            var stats = StoneStats.FromConfig(_physicsConfig);
+            stone.Init(data.Id, data.Owner, StoneSpriteFor(data.Owner), StoneTintFor(data.Owner), _physicsConfig, stats, MaterialFor(stats.Bounciness));
+            stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint, _frozenOverlay);
+            stone.SetRemote(_remote);
+            _stones.Add(stone);
+            return stone;
+        }
+
+        // Real art already carries the player's look; only the placeholder needs tinting.
+        private Color StoneTintFor(int owner) => StoneSpriteFor(owner) != null ? Color.white : _gameConfig.GetPlayerColor(owner);
+
+        /// <summary>
+        /// Snaps every stone to the authority's confirmed state: stones it no longer lists are removed, stones it
+        /// gave to another player change hands, and stones it created (e.g. copies) appear.
+        /// </summary>
         public void ApplyConfirmedState(IReadOnlyCollection<StoneData> liveStones)
         {
             _remoteTargets.Clear();
             var byId = new Dictionary<int, StoneData>(liveStones.Count);
             foreach (var data in liveStones) byId[data.Id] = data;
 
+            bool changed = false;
             foreach (var stone in _stones)
             {
                 if (stone.IsOut) continue;
-                if (byId.TryGetValue(stone.Id, out var data))
+                if (!byId.TryGetValue(stone.Id, out var data))
                 {
-                    stone.Place(data.Position.ToUnity());
-                    stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint, _frozenOverlay);
+                    stone.Fall(_fallDuration);
+                    continue;
                 }
-                else stone.Fall(_fallDuration);
+                byId.Remove(stone.Id);
+                stone.Place(data.Position.ToUnity());
+                if (data.Owner != stone.Owner || stone.LookOwner != data.Owner)
+                {
+                    // Already popped when previewed at the hit; only pop for changes seen for the first time.
+                    bool firstSeen = stone.LookOwner != data.Owner;
+                    // Re-tint from the new owner's base color, then put the effect tint back on.
+                    stone.SetFrozen(false, _frozenTint, _frozenOverlay);
+                    stone.SetOwner(data.Owner, StoneSpriteFor(data.Owner), StoneTintFor(data.Owner));
+                    if (firstSeen) stone.PopIn();
+                    changed = true;
+                }
+                stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint, _frozenOverlay);
             }
+            // Whatever is left is new to this board, or came back after falling (a rewind).
+            foreach (var data in byId.Values)
+            {
+                RemoveFallen(data.Id);
+                CreateStone(data).PopIn();
+                changed = true;
+            }
+            if (changed) RefreshStats();
         }
 
         /// <summary>
@@ -188,6 +237,91 @@ namespace Alkkagi.Gameplay
         }
 
         /// <summary>Freeze a stone right away (e.g. on AUGMENT_USED), before the next confirmed state arrives.</summary>
+        private void RemoveFallen(int id)
+        {
+            for (int i = _stones.Count - 1; i >= 0; i--)
+            {
+                if (_stones[i].Id != id || !_stones[i].IsOut) continue;
+                Destroy(_stones[i].gameObject);
+                _stones.RemoveAt(i);
+            }
+        }
+
+        /// <summary>The same rule the authority uses for PLACE_STONE: inside the board, touching no live stone.</summary>
+        public bool IsFreeSpot(Vector2 position)
+        {
+            _freeSpotBuffer.Clear();
+            foreach (var stone in _stones)
+            {
+                if (!stone.IsOut) _freeSpotBuffer.Add(new StoneData(stone.Id, stone.Owner, stone.Position.ToNumerics(), default, stone.Radius));
+            }
+            var settings = _gameConfig.ToMatchSettings(_physicsConfig.StoneRadius);
+            return StonePlacement.IsFree(settings, _freeSpotBuffer, position.ToNumerics(), _physicsConfig.StoneRadius);
+        }
+
+        /// <summary>See-through stone under the pointer while choosing where to place (진.보).</summary>
+        public void ShowPlacementGhost(Vector2 position, int owner, bool valid)
+        {
+            if (_placementGhost == null)
+            {
+                var go = new GameObject("PlacementGhost");
+                go.transform.SetParent(transform, false);
+                _placementGhost = go.AddComponent<SpriteRenderer>();
+                _placementGhost.sortingOrder = GhostSortingOrder;
+            }
+            var sprite = StoneSpriteFor(owner);
+            _placementGhost.sprite = sprite != null ? sprite : PlaceholderSprites.Circle;
+            _placementGhost.transform.localScale = Vector3.one * (_physicsConfig.StoneRadius * 2f);
+            _placementGhost.transform.position = position;
+            _placementGhost.color = valid ? _ghostValidColor : _ghostInvalidColor;
+            _placementGhost.enabled = true;
+        }
+
+        public void HidePlacementGhost()
+        {
+            if (_placementGhost != null) _placementGhost.enabled = false;
+        }
+
+        /// <summary>Tint the four corner squares of the given size (내가 만든 내 세상이야, owner only).</summary>
+        public void ShowCornerZones(float size, Color color)
+        {
+            ClearAugmentMarks();
+            float center = _gameConfig.BoardHalfSize - size * 0.5f;
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                for (int sy = -1; sy <= 1; sy += 2)
+                {
+                    var go = new GameObject("CornerZone");
+                    go.transform.SetParent(transform, false);
+                    go.transform.localPosition = new Vector3(sx * center, sy * center, 0f);
+                    go.transform.localScale = Vector3.one * size;
+                    var zone = go.AddComponent<SpriteRenderer>();
+                    zone.sprite = PlaceholderSprites.Square;
+                    zone.color = color;
+                    // Over the board art, under the stones.
+                    zone.sortingOrder = _surface.sortingOrder + 1;
+                    _augmentMarks.Add(go);
+                }
+            }
+        }
+
+        public void ClearAugmentMarks()
+        {
+            foreach (var mark in _augmentMarks)
+            {
+                if (mark != null) Destroy(mark);
+            }
+            _augmentMarks.Clear();
+        }
+
+        /// <summary>Show a stone as another player's right away; the confirmed state settles it at turn end.</summary>
+        public void PreviewOwner(Stone stone, int owner)
+        {
+            if (stone.IsOut || stone.LookOwner == owner) return;
+            stone.ShowLookOf(owner, StoneSpriteFor(owner), StoneTintFor(owner));
+            stone.PopIn();
+        }
+
         public void Freeze(Stone stone) => stone.SetFrozen(true, _frozenTint, _frozenOverlay);
 
         private Sprite StoneSpriteFor(int owner) =>

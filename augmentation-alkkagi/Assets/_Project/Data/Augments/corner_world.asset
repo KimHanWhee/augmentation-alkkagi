@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96c61fd8aed01824b8eba52eeacd57a4, type: 3}
+  m_Name: corner_world
+  m_EditorClassIdentifier: Alkkagi.Augments::Alkkagi.Augments.CornerWinAugment
+  _id: corner_world
+  _displayName: "\uB0B4\uAC00 \uB9CC\uB4E0 \uB0B4 \uC138\uC0C1\uC774\uC57C"
+  _description: "\uB0B4 \uB3CC\uC774 \uD310 \uBAA8\uC11C\uB9AC \uAD6C\uC5ED\uC5D0\uC11C
+    3\uD134\uC744 \uBC84\uD2F0\uBA74 \uADF8 \uB77C\uC6B4\uB4DC\uB97C \uBC14\uB85C
+    \uC774\uAE41\uB2C8\uB2E4.\n(1\uD134 = \uBAA8\uB450\uAC00 \uD55C \uBC88\uC529
+    \uC3D8\uB294 \uAC83. \uB4E4\uC5B4\uAC04 \uD134\uC740 \uBE7C\uACE0, \uBC00\uB824\uB098\uBA74
+    \uCC98\uC74C\uBD80\uD130)\n\uBAA8\uC11C\uB9AC \uAD6C\uC5ED\uC740 \uB098\uC5D0\uAC8C\uB9CC
+    \uBCF4\uC5EC\uC694."
+  _chargesPerRound: 0
+  _zoneSize: 1.2
+  _turnsToWin: 3
+  _zoneColor: {r: 1, g: 0.55, b: 0.15, a: 0.35}

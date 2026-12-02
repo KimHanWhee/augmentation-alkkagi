@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 200df5fd125e5e44bbc90604c75f8af7, type: 3}
+  m_Name: rope
+  m_EditorClassIdentifier: Alkkagi.Augments::Alkkagi.Augments.RopeAugment
+  _id: rope
+  _displayName: "\uB85C\uD504 \uBC18\uB3D9"
+  _description: "\uB0B4\uAC00 \uC3DC \uB3CC\uC774 \uB2E4\uB978 \uB3CC\uC5D0 \uB2FF\uAE30
+    \uC804\uC5D0\uB294 \uD310 \uBC16\uC73C\uB85C \uB098\uAC00\uC9C0 \uC54A\uACE0
+    \uD295\uACA8 \uB3CC\uC544\uC635\uB2C8\uB2E4.\n\uD295\uAE38 \uB54C\uB9C8\uB2E4
+    30% \uBE68\uB77C\uC9D1\uB2C8\uB2E4. (\uCD5C\uB300 3\uBC88)"
+  _chargesPerRound: 0
+  _boostPerBounce: 0.3
+  _maxStacks: 3

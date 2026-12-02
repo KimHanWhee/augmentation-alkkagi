@@ -90,6 +90,6 @@ namespace Alkkagi.Gameplay.Config
         public RoomSettings DefaultRoomSettings() => new RoomSettings(_defaultTurnSeconds, _defaultPickSeconds, null);
 
         public MatchSettings ToMatchSettings(float stoneRadius) =>
-            new MatchSettings(_stonesPerPlayer, _roundsToWin, _spawnRowOffset, _spawnSpacing, stoneRadius);
+            new MatchSettings(_stonesPerPlayer, _roundsToWin, _spawnRowOffset, _spawnSpacing, stoneRadius, _boardHalfSize);
     }
 }

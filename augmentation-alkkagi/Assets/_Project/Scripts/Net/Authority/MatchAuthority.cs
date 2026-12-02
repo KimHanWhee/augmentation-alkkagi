@@ -27,6 +27,7 @@ namespace Alkkagi.Net.Authority
         private int _seq;
         private float _selectionElapsed;
         private float _turnElapsed;
+        private float _placementElapsed;
         // Open end-match vote: proposer and each answer so far. Null proposer = no vote.
         private string _voteProposer;
         private readonly Dictionary<string, bool> _votes = new Dictionary<string, bool>();
@@ -276,7 +277,47 @@ namespace Alkkagi.Net.Authority
         {
             TickVote(deltaSeconds);
             if (_state.Phase == MatchPhase.Aim) TickTurn(deltaSeconds);
+            else if (_state.Phase == MatchPhase.Placing) TickPlacement(deltaSeconds);
             else if (_state.Phase == MatchPhase.AugmentSelect) TickSelection(deltaSeconds);
+        }
+
+        private void TickPlacement(float deltaSeconds)
+        {
+            // Same budget as a turn; out of time forfeits the bonus stone rather than stalling the match.
+            if (Room.TurnSeconds <= 0) return;
+            _placementElapsed += deltaSeconds;
+            if (_placementElapsed < Room.TurnSeconds) return;
+            _state.SkipPlacement(out var outcome);
+            BroadcastBoard();
+            BroadcastOutcome(outcome);
+        }
+
+        public void PlaceStone(string playerId, PlaceStoneMsg msg)
+        {
+            int index = IndexOf(playerId);
+            if (index < 0)
+            {
+                SendError(playerId, ErrorCodes.UnknownPlayer, "Join the room first.");
+                return;
+            }
+            var result = _state.PlaceStone(index, new Vector2(msg.x, msg.y), out var outcome);
+            if (result != CommandResult.Ok)
+            {
+                SendRejection(playerId, result);
+                return;
+            }
+            BroadcastBoard();
+            BroadcastTriggers();
+            BroadcastOutcome(outcome);
+        }
+
+        /// <summary>A TURN_RESULT outside a commit: the board changed by rule (a placed stone), nothing moved or fell.</summary>
+        private void BroadcastBoard()
+        {
+            var result = new TurnResultMsg();
+            result.stones.AddRange(_state.Stones.Select(ToDto));
+            FillCharges(result.charges);
+            Broadcast(result);
         }
 
         private void TickTurn(float deltaSeconds)
@@ -285,8 +326,10 @@ namespace Alkkagi.Net.Authority
             if (Room.TurnSeconds <= 0) return;
             _turnElapsed += deltaSeconds;
             if (_turnElapsed < Room.TurnSeconds) return;
-            _state.SkipTurn();
-            BroadcastTurnStart();
+            _state.SkipTurn(out var outcome);
+            // A timed-out turn is still a turn end: a corner win can end the round here.
+            BroadcastTriggers();
+            BroadcastOutcome(outcome);
         }
 
         private void TickSelection(float deltaSeconds)
@@ -419,7 +462,10 @@ namespace Alkkagi.Net.Authority
                 chargeUses.Add(new ChargeUse(owner, use.augmentId));
             }
 
-            var result = _state.CommitTurn(index, stones, msg.outStoneIds, chargeUses, out var outcome);
+            var contacts = new List<StoneContact>(msg.contacts.Count);
+            foreach (var contact in msg.contacts) contacts.Add(new StoneContact(contact.a, contact.b));
+
+            var result = _state.CommitTurn(index, stones, msg.outStoneIds, chargeUses, contacts, out var outcome);
             if (result != CommandResult.Ok)
             {
                 SendRejection(playerId, result);
@@ -431,11 +477,26 @@ namespace Alkkagi.Net.Authority
             turnResult.outStoneIds.AddRange(msg.outStoneIds);
             FillCharges(turnResult.charges);
             Broadcast(turnResult);
+            BroadcastTriggers();
+            BroadcastOutcome(outcome);
+        }
 
+        private void BroadcastTriggers()
+        {
+            foreach (var trigger in _state.LastTriggers)
+                Broadcast(new AugmentTriggeredMsg { playerId = _players[trigger.Player].Id, augmentId = trigger.AugmentId, failed = trigger.Failed });
+        }
+
+        private void BroadcastOutcome(TurnOutcome outcome)
+        {
             switch (outcome)
             {
                 case TurnOutcome.NextTurn:
                     BroadcastTurnStart();
+                    break;
+                case TurnOutcome.AwaitingPlacement:
+                    _placementElapsed = 0f;
+                    Broadcast(new PlacementStartMsg { playerId = _players[_state.Placer].Id, deadlineMs = Room.TurnSeconds * 1000 });
                     break;
                 case TurnOutcome.RoundWon:
                 case TurnOutcome.RoundDraw:
@@ -554,6 +615,7 @@ namespace Alkkagi.Net.Authority
                 case CommandResult.NoCharges: return "No charges left this round.";
                 case CommandResult.InvalidTarget: return "Missing or invalid target stone.";
                 case CommandResult.NoRerolls: return "No rerolls left.";
+                case CommandResult.InvalidPlacement: return "Outside the board or touching another stone.";
                 default: return result.ToString();
             }
         }
@@ -569,6 +631,7 @@ namespace Alkkagi.Net.Authority
                 case CommandResult.NoCharges: return ErrorCodes.NoCharges;
                 case CommandResult.InvalidTarget: return ErrorCodes.InvalidTarget;
                 case CommandResult.NoRerolls: return ErrorCodes.NoRerolls;
+                case CommandResult.InvalidPlacement: return ErrorCodes.InvalidPlacement;
                 default: throw new ArgumentOutOfRangeException(nameof(result), result, "Not an error.");
             }
         }

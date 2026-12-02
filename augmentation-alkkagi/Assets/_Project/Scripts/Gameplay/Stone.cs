@@ -18,6 +18,9 @@ namespace Alkkagi.Gameplay
         // How much of the effect tint mixes into the stone color when an overlay already shows the effect.
         private const float TintWithOverlay = 0.3f;
         private const float TintWithoutOverlay = 0.6f;
+        // Pop-in when a rule creates or takes over a stone: start size and duration (unscaled seconds).
+        private const float PopStartScale = 0.3f;
+        private const float PopDuration = 0.3f;
 
         private Rigidbody2D _body;
         private CircleCollider2D _collider;
@@ -30,6 +33,8 @@ namespace Alkkagi.Gameplay
 
         public int Id { get; private set; }
         public int Owner { get; private set; }
+        /// <summary>Whose stone it looks like. Differs from Owner only while a rule change is previewed mid-shot.</summary>
+        public int LookOwner { get; private set; }
         public bool IsOut { get; private set; }
         public bool IsFrozen { get; private set; }
         /// <summary>Driven by another client's snapshots instead of local physics (CLAUDE.md rule 9).</summary>
@@ -51,10 +56,10 @@ namespace Alkkagi.Gameplay
         {
             Id = id;
             Owner = owner;
+            LookOwner = owner;
             Radius = config.StoneRadius;
             name = $"Stone_{id}_P{owner}";
             _baseColor = color;
-            _impulseMultiplier = stats.ImpulseMultiplier;
 
             _renderer.sprite = sprite != null ? sprite : PlaceholderSprites.Circle;
             _renderer.color = color;
@@ -63,12 +68,19 @@ namespace Alkkagi.Gameplay
             _collider.radius = 0.5f;
 
             _body.gravityScale = 0f;
-            _body.mass = stats.Mass;
-            _body.linearDamping = stats.LinearDamping;
             _body.angularDamping = config.AngularDamping;
+            ApplyStats(stats, material);
             // Hard shots move several radii per step; discrete detection would let stones pass through each other.
             _body.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
             _body.interpolation = RigidbodyInterpolation2D.Interpolate;
+        }
+
+        /// <summary>Physical stats from config + augments; re-applied whenever they may have changed (turn start).</summary>
+        public void ApplyStats(StoneStats stats, PhysicsMaterial2D material)
+        {
+            _impulseMultiplier = stats.ImpulseMultiplier;
+            _body.mass = stats.Mass;
+            _body.linearDamping = stats.LinearDamping;
             _body.sharedMaterial = material;
         }
 
@@ -173,6 +185,42 @@ namespace Alkkagi.Gameplay
             if (_highlight == null || !_highlight.enabled) return;
             float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * HighlightPulseSpeed);
             _highlight.color = new Color(_highlightColor.r, _highlightColor.g, _highlightColor.b, Mathf.Lerp(HighlightMinAlpha, 1f, pulse));
+        }
+
+        /// <summary>The authority gave this stone to another player (e.g. 알을 가져가).</summary>
+        public void SetOwner(int owner, Sprite sprite, Color color)
+        {
+            Owner = owner;
+            name = $"Stone_{Id}_P{owner}";
+            ShowLookOf(owner, sprite, color);
+        }
+
+        /// <summary>Look like another player's stone without changing who owns it (the authority decides that).</summary>
+        public void ShowLookOf(int owner, Sprite sprite, Color color)
+        {
+            LookOwner = owner;
+            _baseColor = color;
+            _renderer.sprite = sprite != null ? sprite : PlaceholderSprites.Circle;
+            if (!IsFrozen) _renderer.color = color;
+        }
+
+        /// <summary>Grow in from small, so a stone that changed or appeared catches the eye.</summary>
+        public void PopIn()
+        {
+            if (isActiveAndEnabled) StartCoroutine(PopRoutine(transform.localScale));
+        }
+
+        private IEnumerator PopRoutine(Vector3 fullScale)
+        {
+            for (float t = 0f; t < PopDuration; t += Time.unscaledDeltaTime)
+            {
+                float k = t / PopDuration;
+                // Overshoot a little before settling: reads as a "pop" rather than a fade.
+                float scale = Mathf.LerpUnclamped(PopStartScale, 1f, 1f - Mathf.Pow(1f - k, 3f) + Mathf.Sin(k * Mathf.PI) * 0.15f);
+                transform.localScale = fullScale * scale;
+                yield return null;
+            }
+            transform.localScale = fullScale;
         }
 
         public void Fall(float duration)
