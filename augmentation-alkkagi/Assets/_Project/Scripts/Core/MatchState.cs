@@ -75,8 +75,8 @@ namespace Alkkagi.Core
         private int _nextStoneId;
         // Actives used this turn whose effect lands when the turn is committed.
         private readonly List<AugmentTurnEffect> _turnEffects = new List<AugmentTurnEffect>();
-        // CornerWin: per stone, whose stone it was and how many turn ends in a row it has spent in a corner.
-        private Dictionary<int, (int owner, int turns)> _cornerTurns = new Dictionary<int, (int, int)>();
+        // CornerWin: per stone, whose stone it was and how many full rotations it has spent in a corner.
+        private Dictionary<int, CornerCount> _cornerTurns = new Dictionary<int, CornerCount>();
         private readonly List<ChargeUse> _triggers = new List<ChargeUse>();
         // Augments that can be drawn this match: the full catalog minus whatever the room switched off.
         private AugmentCatalog _pool;
@@ -370,14 +370,17 @@ namespace Alkkagi.Core
         }
 
         /// <summary>
-        /// 내가 만든 내 세상이야: called at every turn end. Stones of a holder resting in a corner zone count up; leaving
-        /// the zone (or changing hands) resets the count. Reaching the holder's turn count wins the round.
+        /// 내가 만든 내 세상이야: called at every turn end. A "턴" here is one full rotation (every player shoots once).
+        /// A holder's stone must stay in a corner zone at every turn end; each full rotation it spends there from start
+        /// to finish counts once (the rotation it entered in doesn't). Leaving the zone or changing hands starts over.
+        /// Reaching the count wins the round; several holders reaching it at the same rotation end draw it.
         /// </summary>
         private TurnOutcome CountCornerTurnEnd()
         {
-            var counts = new Dictionary<int, (int owner, int turns)>();
-            int winner = NoPlayer;
-            string winningAugment = null;
+            var counts = new Dictionary<int, CornerCount>();
+            var winners = new List<ChargeUse>();
+            // Turn numbers restart at 1 each round, so every PlayerCount-th turn closes a rotation.
+            bool rotationEnds = Turn % _settings.PlayerCount == 0;
             float half = _settings.BoardHalfSize;
             foreach (var (player, instance) in RuleHolders(AugmentRule.CornerWin))
             {
@@ -387,24 +390,42 @@ namespace Alkkagi.Core
                 {
                     if (stone.Owner != player) continue;
                     if (MathF.Abs(stone.Position.X) < inner || MathF.Abs(stone.Position.Y) < inner) continue;
-                    int turns = _cornerTurns.TryGetValue(stone.Id, out var previous) && previous.owner == player ? previous.turns + 1 : 1;
-                    counts[stone.Id] = (player, turns);
-                    // Two holders finishing together: the one whose turn just ended wins.
-                    if (turns >= instance.Def.RuleTurns && (winner == NoPlayer || player == CurrentPlayer))
+                    var count = _cornerTurns.TryGetValue(stone.Id, out var previous) && previous.Owner == player
+                        ? previous
+                        : new CornerCount(player, 0, false);
+                    if (rotationEnds)
                     {
-                        winner = player;
-                        winningAugment = instance.Def.Id;
+                        // Only a rotation it was already in at the start counts; the first boundary just arms it.
+                        count = new CornerCount(player, count.Armed ? count.Rotations + 1 : count.Rotations, true);
                     }
+                    counts[stone.Id] = count;
+                    if (count.Rotations >= instance.Def.RuleTurns && !winners.Exists(w => w.Player == player))
+                        winners.Add(new ChargeUse(player, instance.Def.Id));
                 }
             }
             _cornerTurns = counts;
-            if (winner == NoPlayer) return TurnOutcome.None;
-            _triggers.Add(new ChargeUse(winner, winningAugment));
-            return WinRound(winner);
+            if (winners.Count == 0) return TurnOutcome.None;
+            _triggers.AddRange(winners);
+            return winners.Count == 1 ? WinRound(winners[0].Player) : DrawRound();
         }
 
-        /// <summary>How many turn ends in a row the stone has rested in a corner zone (0 when outside).</summary>
-        public int CornerTurns(int stoneId) => _cornerTurns.TryGetValue(stoneId, out var entry) ? entry.turns : 0;
+        private readonly struct CornerCount
+        {
+            public int Owner { get; }
+            public int Rotations { get; }
+            /// <summary>Was in the zone at a rotation boundary, so the next full rotation counts.</summary>
+            public bool Armed { get; }
+
+            public CornerCount(int owner, int rotations, bool armed)
+            {
+                Owner = owner;
+                Rotations = rotations;
+                Armed = armed;
+            }
+        }
+
+        /// <summary>Full rotations (every player shot once) the stone has spent in a corner zone, for 내가 만든 내 세상이야.</summary>
+        public int CornerTurns(int stoneId) => _cornerTurns.TryGetValue(stoneId, out var entry) ? entry.Rotations : 0;
 
         public int AliveCount(int player)
         {
@@ -444,12 +465,7 @@ namespace Alkkagi.Core
                 survivor = player;
             }
 
-            if (playersWithStones == 0)
-            {
-                RoundWinner = NoPlayer;
-                Phase = MatchPhase.RoundEnd;
-                return TurnOutcome.RoundDraw;
-            }
+            if (playersWithStones == 0) return DrawRound();
 
             if (playersWithStones == 1) return WinRound(survivor);
 
@@ -458,6 +474,14 @@ namespace Alkkagi.Core
 
             // Strict alternation: knocking out a stone never grants an extra turn (only a rewind takes one).
             return AdvanceTurn(forcedNext);
+        }
+
+        private TurnOutcome DrawRound()
+        {
+            _cornerTurns.Clear();
+            RoundWinner = NoPlayer;
+            Phase = MatchPhase.RoundEnd;
+            return TurnOutcome.RoundDraw;
         }
 
         private TurnOutcome WinRound(int player)
