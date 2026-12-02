@@ -30,6 +30,12 @@ namespace Alkkagi.Gameplay
         /// <summary>Gets first look at a clicked stone (e.g. picking an augment target). Return true to consume the click.</summary>
         public System.Func<Stone, bool> StoneClickInterceptor { get; set; }
 
+        /// <summary>Gets any press before stones do (e.g. placing a stone on an empty spot). Return true to consume it.</summary>
+        public System.Func<Vector2, bool> BoardClickInterceptor { get; set; }
+
+        /// <summary>Where the pointer is over the board while nothing is being aimed (placement preview).</summary>
+        public System.Action<Vector2> PointerHover { get; set; }
+
         private void Awake()
         {
             HideLines();
@@ -44,7 +50,12 @@ namespace Alkkagi.Gameplay
 
             if (_selected == null)
             {
-                if (pointer.press.wasPressedThisFrame && !_board.IsSimulating) TrySelect(world);
+                PointerHover?.Invoke(world);
+                if (pointer.press.wasPressedThisFrame && !_board.IsSimulating)
+                {
+                    if (BoardClickInterceptor != null && BoardClickInterceptor(world)) return;
+                    TrySelect(world);
+                }
                 return;
             }
 

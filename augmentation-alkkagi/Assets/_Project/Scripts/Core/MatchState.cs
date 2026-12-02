@@ -14,6 +14,8 @@ namespace Alkkagi.Core
         Simulating,
         RoundEnd,
         MatchEnd,
+        /// <summary>The shooter earned a stone (진.보) and is choosing where to put it; the turn ends after.</summary>
+        Placing,
     }
 
     public enum CommandResult
@@ -26,6 +28,7 @@ namespace Alkkagi.Core
         NoCharges,
         InvalidTarget,
         NoRerolls,
+        InvalidPlacement,
     }
 
     public enum TurnOutcome
@@ -35,6 +38,8 @@ namespace Alkkagi.Core
         RoundWon,
         RoundDraw,
         MatchWon,
+        /// <summary>The turn waits for PlaceStone (or SkipPlacement) before it ends.</summary>
+        AwaitingPlacement,
     }
 
     /// <summary>A round-limited passive that fired during a shot (e.g. cushion), reported by the shooter.</summary>
@@ -47,6 +52,21 @@ namespace Alkkagi.Core
         {
             Player = player;
             AugmentId = augmentId;
+        }
+    }
+
+    /// <summary>An augment the authority itself resolved (rewind, corner win, 진.보). Failed: it backfired (진.보 missed).</summary>
+    public readonly struct AugmentTrigger
+    {
+        public int Player { get; }
+        public string AugmentId { get; }
+        public bool Failed { get; }
+
+        public AugmentTrigger(int player, string augmentId, bool failed = false)
+        {
+            Player = player;
+            AugmentId = augmentId;
+            Failed = failed;
         }
     }
 
@@ -74,10 +94,13 @@ namespace Alkkagi.Core
         // Rules can add stones mid-round (copies); ids keep counting up so they never collide.
         private int _nextStoneId;
         // Actives used this turn whose effect lands when the turn is committed.
-        private readonly List<AugmentTurnEffect> _turnEffects = new List<AugmentTurnEffect>();
+        private readonly List<AugmentDef> _turnEffects = new List<AugmentDef>();
+        // 진.보 succeeded: who is placing, and who moves after (a rewind may have claimed the next turn).
+        private int _placer = NoPlayer;
+        private int _afterPlacement = NoPlayer;
         // CornerWin: per stone, whose stone it was and how many full rotations it has spent in a corner.
         private Dictionary<int, CornerCount> _cornerTurns = new Dictionary<int, CornerCount>();
-        private readonly List<ChargeUse> _triggers = new List<ChargeUse>();
+        private readonly List<AugmentTrigger> _triggers = new List<AugmentTrigger>();
         // Augments that can be drawn this match: the full catalog minus whatever the room switched off.
         private AugmentCatalog _pool;
 
@@ -96,7 +119,9 @@ namespace Alkkagi.Core
         /// <summary>Players passed over at the start of the current turn because none of their stones could be shot.</summary>
         public IReadOnlyList<int> SkippedPlayers => _skippedPlayers;
         /// <summary>Rule-side passives that fired during the last commit or skipped turn (for AUGMENT_TRIGGERED).</summary>
-        public IReadOnlyList<ChargeUse> LastTriggers => _triggers;
+        public IReadOnlyList<AugmentTrigger> LastTriggers => _triggers;
+        /// <summary>The player placing a stone during MatchPhase.Placing, else NoPlayer.</summary>
+        public int Placer => _placer;
         public bool HasAugments => _augments != null;
 
         public MatchState(MatchSettings settings, AugmentSetup augments = null)
@@ -248,7 +273,7 @@ namespace Alkkagi.Core
             }
 
             instance.Consume();
-            if (instance.Def.TurnEffect != AugmentTurnEffect.None) _turnEffects.Add(instance.Def.TurnEffect);
+            if (instance.Def.TurnEffect != AugmentTurnEffect.None) _turnEffects.Add(instance.Def);
             if (instance.Def.TargetEffectId != null)
                 AddEffect(target, new StoneEffect(instance.Def.TargetEffectId, Turn + instance.Def.TargetEffectTurns));
             return CommandResult.Ok;
@@ -303,16 +328,60 @@ namespace Alkkagi.Core
             foreach (var use in chargeUses) _loadouts[use.Player].Find(use.AugmentId).Consume();
 
             var rewound = RewindLosers(beforeTurn, ownerBefore, outStoneIds);
+            AugmentDef knockoutOrLose = null;
             if (_turnEffects.Count > 0)
             {
                 var resolver = new TurnEffectResolver(_settings, _stones, ownerBefore, contacts, outStoneIds.ToList(), player);
-                foreach (var effect in _turnEffects) resolver.Apply(effect, ref _nextStoneId);
+                foreach (var def in _turnEffects)
+                {
+                    if (def.TurnEffect == AugmentTurnEffect.KnockoutOrLose) knockoutOrLose = def;
+                    else resolver.Apply(def.TurnEffect, ref _nextStoneId);
+                }
             }
             _turnEffects.Clear();
 
+            bool knockedOutOpponent = false;
+            foreach (int id in outStoneIds)
+            {
+                if (ownerBefore.TryGetValue(id, out int owner) && owner != player) knockedOutOpponent = true;
+            }
+
             // Exactly one rewind takes the next turn; with several, nobody gains and the order stays (docs/GDD.md §4.6).
-            outcome = ResolveTurn(rewound.Count == 1 ? rewound[0] : NoPlayer);
+            outcome = ResolveTurn(rewound.Count == 1 ? rewound[0] : NoPlayer, knockoutOrLose, knockedOutOpponent);
             return CommandResult.Ok;
+        }
+
+        /// <summary>진.보 paid off: put one of the placer's stones at a free spot inside the board, then end the turn.</summary>
+        public CommandResult PlaceStone(int player, Vector2 position, out TurnOutcome outcome)
+        {
+            outcome = TurnOutcome.None;
+            if (Phase != MatchPhase.Placing) return CommandResult.WrongPhase;
+            if (player != _placer) return CommandResult.NotYourTurn;
+            if (!StonePlacement.IsFree(_settings, _stones.Values, position, _settings.StoneRadius)) return CommandResult.InvalidPlacement;
+
+            _triggers.Clear();
+            int id = _nextStoneId++;
+            _stones[id] = new StoneData(id, player, position, Vector2.Zero, _settings.StoneRadius);
+            outcome = EndPlacement();
+            return CommandResult.Ok;
+        }
+
+        /// <summary>The placer ran out of time: the bonus stone is forfeited and the turn ends.</summary>
+        public CommandResult SkipPlacement(out TurnOutcome outcome)
+        {
+            outcome = TurnOutcome.None;
+            if (Phase != MatchPhase.Placing) return CommandResult.WrongPhase;
+            _triggers.Clear();
+            outcome = EndPlacement();
+            return CommandResult.Ok;
+        }
+
+        private TurnOutcome EndPlacement()
+        {
+            int next = _afterPlacement;
+            _placer = NoPlayer;
+            _afterPlacement = NoPlayer;
+            return EndTurn(next);
         }
 
         /// <summary>
@@ -333,7 +402,7 @@ namespace Alkkagi.Core
                 if (!lostOne) continue;
 
                 instance.Consume();
-                _triggers.Add(new ChargeUse(player, instance.Def.Id));
+                _triggers.Add(new AugmentTrigger(player, instance.Def.Id));
                 rewound.Add(player);
                 foreach (var before in beforeTurn.Values)
                 {
@@ -405,7 +474,7 @@ namespace Alkkagi.Core
             }
             _cornerTurns = counts;
             if (winners.Count == 0) return TurnOutcome.None;
-            _triggers.AddRange(winners);
+            foreach (var winner in winners) _triggers.Add(new AugmentTrigger(winner.Player, winner.AugmentId));
             return winners.Count == 1 ? WinRound(winners[0].Player) : DrawRound();
         }
 
@@ -454,7 +523,7 @@ namespace Alkkagi.Core
             return CommandResult.Ok;
         }
 
-        private TurnOutcome ResolveTurn(int forcedNext)
+        private TurnOutcome ResolveTurn(int forcedNext, AugmentDef knockoutOrLose, bool knockedOutOpponent)
         {
             int survivor = NoPlayer;
             int playersWithStones = 0;
@@ -469,6 +538,27 @@ namespace Alkkagi.Core
 
             if (playersWithStones == 1) return WinRound(survivor);
 
+            if (knockoutOrLose != null)
+            {
+                if (!knockedOutOpponent)
+                {
+                    // 진.보 missed: the shooter is out of this round (1v1: the opponent takes it).
+                    _triggers.Add(new AugmentTrigger(CurrentPlayer, knockoutOrLose.Id, failed: true));
+                    return WinRound(OpponentOf(CurrentPlayer));
+                }
+                _triggers.Add(new AugmentTrigger(CurrentPlayer, knockoutOrLose.Id));
+                _placer = CurrentPlayer;
+                _afterPlacement = forcedNext;
+                Phase = MatchPhase.Placing;
+                return TurnOutcome.AwaitingPlacement;
+            }
+
+            return EndTurn(forcedNext);
+        }
+
+        /// <summary>Everything that happens once a turn is really over: corner counting, then the next player.</summary>
+        private TurnOutcome EndTurn(int forcedNext)
+        {
             var corner = CountCornerTurnEnd();
             if (corner != TurnOutcome.None) return corner;
 
@@ -590,6 +680,8 @@ namespace Alkkagi.Core
             foreach (var stone in StoneLayout.CreateRows(_settings)) _stones.Add(stone.Id, stone);
             _nextStoneId = _stones.Count == 0 ? 0 : _stones.Keys.Max() + 1;
             _turnEffects.Clear();
+            _placer = NoPlayer;
+            _afterPlacement = NoPlayer;
             _cornerTurns.Clear();
             foreach (var loadout in _loadouts) loadout.RechargeAll();
 

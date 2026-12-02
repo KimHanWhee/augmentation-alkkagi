@@ -33,6 +33,7 @@ namespace Alkkagi.Net.Local
         public event Action<string> OnConnectionLost { add { } remove { } }
         public event Action<AugmentUsedMsg> OnAugmentUsed;
         public event Action<AugmentTriggeredMsg> OnAugmentTriggered;
+        public event Action<PlacementStartMsg> OnPlacementStart;
         public event Action<AugmentRejectedMsg> OnAugmentRejected;
         public event Action<TurnResultMsg> OnTurnResult;
         public event Action<RoundEndMsg> OnRoundEnd;
@@ -108,6 +109,13 @@ namespace Alkkagi.Net.Local
 
         public void SendSnapshot(SnapshotMsg msg) { }
 
+        // The placer is always the player whose turn it is.
+        public void SendPlaceStone(PlaceStoneMsg msg)
+        {
+            _authority.PlaceStone(_currentTurnPlayer, msg);
+            Pump();
+        }
+
         public void SendUseAugment(UseAugmentMsg msg)
         {
             _authority.UseAugment(_currentTurnPlayer, msg);
@@ -160,6 +168,7 @@ namespace Alkkagi.Net.Local
                 case AugmentUsedMsg m: OnAugmentUsed?.Invoke(m); break;
                 case AugmentRejectedMsg m: OnAugmentRejected?.Invoke(m); break;
                 case AugmentTriggeredMsg m: OnAugmentTriggered?.Invoke(m); break;
+                case PlacementStartMsg m: OnPlacementStart?.Invoke(m); break;
                 case TurnResultMsg m: OnTurnResult?.Invoke(m); break;
                 case RoundEndMsg m: OnRoundEnd?.Invoke(m); break;
                 case MatchEndMsg m: OnMatchEnd?.Invoke(m); break;

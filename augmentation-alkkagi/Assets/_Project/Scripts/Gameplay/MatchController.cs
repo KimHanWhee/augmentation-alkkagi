@@ -17,6 +17,8 @@ namespace Alkkagi.Gameplay
         Aiming,
         Simulating,
         WaitingForResult,
+        /// <summary>진.보 paid off: the shooter is choosing where their bonus stone goes.</summary>
+        Placing,
         RoundOver,
         MatchOver,
         /// <summary>The other side of an online match is gone; nothing more will happen.</summary>
@@ -77,6 +79,9 @@ namespace Alkkagi.Gameplay
         public AugmentRuntime Augments => _augments;
         /// <summary>Active augment waiting for the player to click a target stone, or null.</summary>
         public ActiveAugment Targeting { get; private set; }
+        /// <summary>Who is placing a bonus stone (MatchView.Placing), else MatchState.NoPlayer.</summary>
+        public int Placer { get; private set; } = MatchState.NoPlayer;
+        public bool IsLocalPlacing => View == MatchView.Placing && IsLocalPlayer(Placer);
         /// <summary>Waiting room: everyone in the room with their ready flags, in seat order.</summary>
         public IReadOnlyList<PlayerDto> RoomPlayers => _roomPlayers;
         public string HostId { get; private set; }
@@ -172,6 +177,7 @@ namespace Alkkagi.Gameplay
             _net.OnTurnStart += HandleTurnStart;
             _net.OnAugmentUsed += HandleAugmentUsed;
             _net.OnAugmentTriggered += HandleAugmentTriggered;
+            _net.OnPlacementStart += HandlePlacementStart;
             _net.OnAugmentRejected += HandleAugmentRejected;
             _net.OnTurnResult += HandleTurnResult;
             _net.OnRoundEnd += HandleRoundEnd;
@@ -243,6 +249,8 @@ namespace Alkkagi.Gameplay
         {
             _shooter.SelectionFilter = CanSelect;
             _shooter.StoneClickInterceptor = InterceptTargetClick;
+            _shooter.BoardClickInterceptor = InterceptPlacementClick;
+            _shooter.PointerHover = ShowPlacementPreview;
         }
 
         private void OnEnable()
@@ -269,6 +277,7 @@ namespace Alkkagi.Gameplay
             _net.OnTurnStart -= HandleTurnStart;
             _net.OnAugmentUsed -= HandleAugmentUsed;
             _net.OnAugmentTriggered -= HandleAugmentTriggered;
+            _net.OnPlacementStart -= HandlePlacementStart;
             _net.OnAugmentRejected -= HandleAugmentRejected;
             _net.OnTurnResult -= HandleTurnResult;
             _net.OnRoundEnd -= HandleRoundEnd;
@@ -301,6 +310,27 @@ namespace Alkkagi.Gameplay
 
         private bool CanSelect(Stone stone) =>
             View == MatchView.Aiming && IsHumanTurn && !TurnTimeUp && Targeting == null && stone.Owner == CurrentPlayer && !stone.IsFrozen;
+
+        private bool InterceptPlacementClick(Vector2 world)
+        {
+            if (!IsLocalPlacing) return false;
+            if (_board.IsFreeSpot(world)) _net.SendPlaceStone(new PlaceStoneMsg { x = world.x, y = world.y });
+            else Notice?.Invoke("거기에는 놓을 수 없어요");
+            // Placing swallows every click: no aiming until the stone is down.
+            return true;
+        }
+
+        private void ShowPlacementPreview(Vector2 world)
+        {
+            if (IsLocalPlacing) _board.ShowPlacementGhost(world, Placer, _board.IsFreeSpot(world));
+            else _board.HidePlacementGhost();
+        }
+
+        private void EndPlacement()
+        {
+            Placer = MatchState.NoPlayer;
+            _board.HidePlacementGhost();
+        }
 
         private bool InterceptTargetClick(Stone stone)
         {
@@ -486,6 +516,7 @@ namespace Alkkagi.Gameplay
             _shotUnconfirmed = false;
             CurrentPlayer = _playerIds.IndexOf(msg.playerId);
             SetTargeting(null);
+            EndPlacement();
             _turnDeadlineAt = msg.deadlineMs > 0 ? Time.time + msg.deadlineMs / 1000f : -1f;
             foreach (var skipped in msg.skippedPlayerIds)
                 Notice?.Invoke($"{GetPlayerLabel(_playerIds.IndexOf(skipped))}: 쏠 수 있는 돌이 없어 턴을 넘겨요");
@@ -531,7 +562,19 @@ namespace Alkkagi.Gameplay
         {
             if (!Accept(msg) || _augments == null) return;
             var augment = _augments.Library.Find(msg.augmentId);
-            if (augment != null) GameEvents.RaiseAugmentTriggered(augment, _playerIds.IndexOf(msg.playerId), null);
+            if (augment == null) return;
+            int owner = _playerIds.IndexOf(msg.playerId);
+            if (msg.failed) Notice?.Invoke($"{GetPlayerLabel(owner)}: {augment.DisplayName} 실패! 라운드를 잃었어요");
+            else GameEvents.RaiseAugmentTriggered(augment, owner, null);
+        }
+
+        private void HandlePlacementStart(PlacementStartMsg msg)
+        {
+            if (!Accept(msg)) return;
+            Placer = _playerIds.IndexOf(msg.playerId);
+            _turnDeadlineAt = msg.deadlineMs > 0 ? Time.time + msg.deadlineMs / 1000f : -1f;
+            SetView(MatchView.Placing);
+            if (!IsLocalPlayer(Placer)) Notice?.Invoke($"{GetPlayerLabel(Placer)}: 돌을 놓을 곳을 고르는 중이에요");
         }
 
         private void HandleAugmentUsed(AugmentUsedMsg msg)
@@ -571,6 +614,7 @@ namespace Alkkagi.Gameplay
             if (!Accept(msg)) return;
             RoundWinner = msg.winnerId == null ? MatchState.NoPlayer : _playerIds.IndexOf(msg.winnerId);
             Score = msg.score;
+            EndPlacement();
             SetView(MatchView.RoundOver);
         }
 
@@ -586,6 +630,7 @@ namespace Alkkagi.Gameplay
         {
             if (!Accept(msg)) return;
             Debug.LogWarning($"[MatchController] Authority rejected request: {msg.code} {msg.message}");
+            if (msg.code == ErrorCodes.InvalidPlacement) Notice?.Invoke("거기에는 놓을 수 없어요");
             RequestRefused?.Invoke(msg.code);
         }
 

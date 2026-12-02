@@ -25,6 +25,7 @@ namespace Alkkagi.Net.Codec
             [MessageTypes.Snapshot] = typeof(SnapshotMsg),
             [MessageTypes.TurnCommit] = typeof(TurnCommitMsg),
             [MessageTypes.UseAugment] = typeof(UseAugmentMsg),
+            [MessageTypes.PlaceStone] = typeof(PlaceStoneMsg),
 
             [MessageTypes.RoomState] = typeof(RoomStateMsg),
             [MessageTypes.AugmentOffer] = typeof(AugmentOfferMsg),
@@ -35,6 +36,7 @@ namespace Alkkagi.Net.Codec
             [MessageTypes.AugmentUsed] = typeof(AugmentUsedMsg),
             [MessageTypes.AugmentRejected] = typeof(AugmentRejectedMsg),
             [MessageTypes.AugmentTriggered] = typeof(AugmentTriggeredMsg),
+            [MessageTypes.PlacementStart] = typeof(PlacementStartMsg),
             [MessageTypes.TurnResult] = typeof(TurnResultMsg),
             [MessageTypes.RoundEnd] = typeof(RoundEndMsg),
             [MessageTypes.MatchEnd] = typeof(MatchEndMsg),

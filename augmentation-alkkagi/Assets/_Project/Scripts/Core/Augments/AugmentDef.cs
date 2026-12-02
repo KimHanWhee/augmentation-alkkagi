@@ -36,6 +36,8 @@ namespace Alkkagi.Core.Augments
         ConvertHitStones,
         /// <summary>The first shooter-opponent touch copies the shooter's stone (and the opponent's if none went out).</summary>
         CopyOnFirstHit,
+        /// <summary>Knock an opponent stone out this turn and place a stone of your own anywhere free; fail and lose the round.</summary>
+        KnockoutOrLose,
     }
 
     /// <summary>A passive the authority itself applies, rather than the shooter's physics. Serialized: only append.</summary>

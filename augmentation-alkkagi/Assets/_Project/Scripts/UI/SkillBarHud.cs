@@ -115,7 +115,9 @@ namespace Alkkagi.UI
 
             bool targeting = _match.Augments != null && _match.Targeting != null;
             _cancelTargetButton.gameObject.SetActive(targeting);
-            _hintText.text = targeting ? $"{_match.Targeting.DisplayName}: {TargetPrompt(_match.Targeting.Target)}" : string.Empty;
+            _hintText.text = targeting ? $"{_match.Targeting.DisplayName}: {TargetPrompt(_match.Targeting.Target)}"
+                : _match.IsLocalPlacing ? "성공! 내 돌을 놓을 빈 곳을 클릭하세요"
+                : string.Empty;
         }
 
         private static string TargetPrompt(AugmentTarget target)

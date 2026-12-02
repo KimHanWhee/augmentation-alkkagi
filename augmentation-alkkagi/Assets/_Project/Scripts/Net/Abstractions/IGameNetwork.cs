@@ -19,6 +19,7 @@ namespace Alkkagi.Net
         event Action<AugmentUsedMsg> OnAugmentUsed;
         event Action<AugmentRejectedMsg> OnAugmentRejected;
         event Action<AugmentTriggeredMsg> OnAugmentTriggered;
+        event Action<PlacementStartMsg> OnPlacementStart;
         event Action<TurnResultMsg> OnTurnResult;
         event Action<RoundEndMsg> OnRoundEnd;
         event Action<MatchEndMsg> OnMatchEnd;
@@ -52,5 +53,6 @@ namespace Alkkagi.Net
         /// <summary>Shooter only, while simulating. No-op where nobody is watching remotely.</summary>
         void SendSnapshot(SnapshotMsg msg);
         void SendUseAugment(UseAugmentMsg msg);
+        void SendPlaceStone(PlaceStoneMsg msg);
     }
 }

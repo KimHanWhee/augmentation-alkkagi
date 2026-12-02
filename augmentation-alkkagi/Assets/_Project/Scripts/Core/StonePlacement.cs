@@ -5,7 +5,7 @@ using System.Numerics;
 namespace Alkkagi.Core
 {
     /// <summary>Finds a spot for a stone that rules put on the board (copies, rewinds) without overlapping or leaving it.</summary>
-    internal static class StonePlacement
+    public static class StonePlacement
     {
         // Enough angles per ring to find a gap in a crowded corner, and a few rings before giving up.
         private const int Angles = 12;
@@ -14,7 +14,7 @@ namespace Alkkagi.Core
         /// <param name="around">Where the stone wants to be.</param>
         /// <param name="tryAroundFirst">Use <paramref name="around"/> itself if it is free (rewind); a copy never sits on its source.</param>
         /// <param name="step">Distance between rings.</param>
-        public static bool TryFindSpot(MatchSettings settings, IEnumerable<StoneData> others, Vector2 around, float radius,
+        internal static bool TryFindSpot(MatchSettings settings, IEnumerable<StoneData> others, Vector2 around, float radius,
             bool tryAroundFirst, float step, out Vector2 spot)
         {
             spot = around;
@@ -41,6 +41,7 @@ namespace Alkkagi.Core
         // Exactly touching is fine; float error on "touching" must not count as overlap.
         private const float TouchTolerance = 1e-4f;
 
+        /// <summary>Inside the board and touching nothing. Shared by the authority and the client's placement preview.</summary>
         public static bool IsFree(MatchSettings settings, IEnumerable<StoneData> others, Vector2 spot, float radius)
         {
             if (settings.BoardHalfSize > 0f)

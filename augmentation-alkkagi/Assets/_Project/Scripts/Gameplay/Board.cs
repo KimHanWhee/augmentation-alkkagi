@@ -27,6 +27,9 @@ namespace Alkkagi.Gameplay
         [SerializeField] private Sprite _frozenOverlay;
         [Tooltip("Color blended onto frozen stones.")]
         [SerializeField] private Color _frozenTint = new Color(0.55f, 0.85f, 1f);
+        [Tooltip("Placement preview over a free spot / a blocked one.")]
+        [SerializeField] private Color _ghostValidColor = new Color(1f, 1f, 1f, 0.55f);
+        [SerializeField] private Color _ghostInvalidColor = new Color(1f, 0.35f, 0.3f, 0.45f);
 
         private readonly List<Stone> _stones = new List<Stone>();
         private readonly List<int> _outThisShot = new List<int>();
@@ -48,6 +51,10 @@ namespace Alkkagi.Gameplay
         }
 
         public IReadOnlyList<Stone> Stones => _stones;
+        // Above stones (0) so the preview reads even when hovering over one.
+        private const int GhostSortingOrder = 5;
+        private SpriteRenderer _placementGhost;
+        private readonly List<StoneData> _freeSpotBuffer = new List<StoneData>();
         // Board decorations owned by augments (corner zones); cleared when a match resets.
         private readonly List<GameObject> _augmentMarks = new List<GameObject>();
         public SettleState SettleState => _settle?.State ?? SettleState.Idle;
@@ -238,6 +245,41 @@ namespace Alkkagi.Gameplay
                 Destroy(_stones[i].gameObject);
                 _stones.RemoveAt(i);
             }
+        }
+
+        /// <summary>The same rule the authority uses for PLACE_STONE: inside the board, touching no live stone.</summary>
+        public bool IsFreeSpot(Vector2 position)
+        {
+            _freeSpotBuffer.Clear();
+            foreach (var stone in _stones)
+            {
+                if (!stone.IsOut) _freeSpotBuffer.Add(new StoneData(stone.Id, stone.Owner, stone.Position.ToNumerics(), default, stone.Radius));
+            }
+            var settings = _gameConfig.ToMatchSettings(_physicsConfig.StoneRadius);
+            return StonePlacement.IsFree(settings, _freeSpotBuffer, position.ToNumerics(), _physicsConfig.StoneRadius);
+        }
+
+        /// <summary>See-through stone under the pointer while choosing where to place (진.보).</summary>
+        public void ShowPlacementGhost(Vector2 position, int owner, bool valid)
+        {
+            if (_placementGhost == null)
+            {
+                var go = new GameObject("PlacementGhost");
+                go.transform.SetParent(transform, false);
+                _placementGhost = go.AddComponent<SpriteRenderer>();
+                _placementGhost.sortingOrder = GhostSortingOrder;
+            }
+            var sprite = StoneSpriteFor(owner);
+            _placementGhost.sprite = sprite != null ? sprite : PlaceholderSprites.Circle;
+            _placementGhost.transform.localScale = Vector3.one * (_physicsConfig.StoneRadius * 2f);
+            _placementGhost.transform.position = position;
+            _placementGhost.color = valid ? _ghostValidColor : _ghostInvalidColor;
+            _placementGhost.enabled = true;
+        }
+
+        public void HidePlacementGhost()
+        {
+            if (_placementGhost != null) _placementGhost.enabled = false;
         }
 
         /// <summary>Tint the four corner squares of the given size (내가 만든 내 세상이야, owner only).</summary>

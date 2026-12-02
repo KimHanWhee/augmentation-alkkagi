@@ -25,6 +25,7 @@ namespace Alkkagi.Tests.EditMode
             new AugmentDef("power_up", AugmentKind.Passive),
             new AugmentDef("steal", AugmentKind.Active, AugmentWindow.Aim, 1, turnEffect: AugmentTurnEffect.ConvertHitStones),
             new AugmentDef("copy", AugmentKind.Active, AugmentWindow.Aim, 1, turnEffect: AugmentTurnEffect.CopyOnFirstHit),
+            new AugmentDef("jinbo", AugmentKind.Active, AugmentWindow.Aim, 1, turnEffect: AugmentTurnEffect.KnockoutOrLose),
         });
 
         private static MatchState StartedWith(string p0Augment, string p1Augment)
@@ -219,6 +220,127 @@ namespace Alkkagi.Tests.EditMode
                 return;
             }
             Assert.Fail("No seed offered copy to p1 with p1 first");
+        }
+
+        // ---- 진짜 보내야 돼! 진.보! ----
+
+        [Test]
+        public void Jinbo_KnockOut_WaitsForPlacement_ThenTurnPasses()
+        {
+            var state = P0Turn("jinbo");
+            state.UseAugment(0, "jinbo", null);
+            Assert.AreEqual(CommandResult.Ok, state.Shoot(0, 0));
+            Assert.AreEqual(CommandResult.Ok, state.CommitTurn(0, NoMoves, new[] { 2 }, NoCharges, Array.Empty<StoneContact>(), out var outcome));
+
+            Assert.AreEqual(TurnOutcome.AwaitingPlacement, outcome);
+            Assert.AreEqual(MatchPhase.Placing, state.Phase);
+            Assert.AreEqual(0, state.Placer);
+            Assert.AreEqual(0, state.CurrentPlayer, "the turn has not ended yet");
+
+            Assert.AreEqual(CommandResult.Ok, state.PlaceStone(0, new Vector2(0f, 0f), out var placed));
+            Assert.AreEqual(TurnOutcome.NextTurn, placed);
+            Assert.AreEqual(3, state.AliveCount(0));
+            Assert.AreEqual(1, state.CurrentPlayer);
+            Assert.AreEqual(MatchState.NoPlayer, state.Placer);
+            CollectionAssert.AllItemsAreUnique(state.Stones.Select(s => s.Id));
+        }
+
+        [Test]
+        public void Jinbo_Miss_LosesTheRound()
+        {
+            var state = P0Turn("jinbo");
+            state.UseAugment(0, "jinbo", null);
+            state.Shoot(0, 0);
+            state.CommitTurn(0, NoMoves, NoOuts, NoCharges, Array.Empty<StoneContact>(), out var outcome);
+
+            Assert.AreEqual(TurnOutcome.RoundWon, outcome);
+            Assert.AreEqual(1, state.RoundWinner);
+            Assert.IsTrue(state.LastTriggers.Single().Failed);
+        }
+
+        [Test]
+        public void Jinbo_OwnStoneOutOnly_StillAMiss()
+        {
+            var state = P0Turn("jinbo");
+            state.UseAugment(0, "jinbo", null);
+            state.Shoot(0, 0);
+            state.CommitTurn(0, NoMoves, new[] { 1 }, NoCharges, Array.Empty<StoneContact>(), out _);
+            Assert.AreEqual(1, state.RoundWinner);
+        }
+
+        [Test]
+        public void Jinbo_WipesOutOpponent_RoundWonWithoutPlacing()
+        {
+            var state = P0Turn("jinbo");
+            state.UseAugment(0, "jinbo", null);
+            state.Shoot(0, 0);
+            state.CommitTurn(0, NoMoves, new[] { 2, 3 }, NoCharges, Array.Empty<StoneContact>(), out var outcome);
+            Assert.AreEqual(TurnOutcome.RoundWon, outcome);
+            Assert.AreEqual(0, state.RoundWinner);
+        }
+
+        [Test]
+        public void Jinbo_Placement_RejectsOverlapsOutsideAndOthers()
+        {
+            var state = P0Turn("jinbo");
+            state.UseAugment(0, "jinbo", null);
+            state.Shoot(0, 0);
+            state.CommitTurn(0, NoMoves, new[] { 2 }, NoCharges, Array.Empty<StoneContact>(), out _);
+
+            var onStone = Stone(state, 3).Position;
+            Assert.AreEqual(CommandResult.InvalidPlacement, state.PlaceStone(0, onStone, out _));
+            Assert.AreEqual(CommandResult.InvalidPlacement, state.PlaceStone(0, new Vector2(3.9f, 0f), out _), "would hang over the edge");
+            Assert.AreEqual(CommandResult.NotYourTurn, state.PlaceStone(1, Vector2.Zero, out _));
+            Assert.AreEqual(MatchPhase.Placing, state.Phase, "a refused spot keeps waiting");
+        }
+
+        [Test]
+        public void Jinbo_PlacementTimeout_ForfeitsTheStone()
+        {
+            var state = P0Turn("jinbo");
+            state.UseAugment(0, "jinbo", null);
+            state.Shoot(0, 0);
+            state.CommitTurn(0, NoMoves, new[] { 2 }, NoCharges, Array.Empty<StoneContact>(), out _);
+            Assert.AreEqual(CommandResult.Ok, state.SkipPlacement(out var outcome));
+            Assert.AreEqual(TurnOutcome.NextTurn, outcome);
+            Assert.AreEqual(2, state.AliveCount(0));
+            Assert.AreEqual(1, state.CurrentPlayer);
+        }
+
+        [Test]
+        public void Authority_Jinbo_PlacementStart_ThenPlaceStone()
+        {
+            for (int seed = 0; seed < 500; seed++)
+            {
+                var authority = new MatchAuthority(Settings, new AugmentSetup(Catalog(), TestAugments.Rules, new Random(seed)));
+                var sent = new List<AuthorityMessage>();
+                authority.MessageSent += (to, msg) => sent.Add(msg);
+                authority.Join("p1", "A");
+                authority.Join("p2", "B");
+                authority.Ready("p1");
+                authority.Ready("p2");
+                if (!sent.OfType<AugmentOfferMsg>().Last(m => m.playerId == "p1").options.Contains("jinbo")) continue;
+                authority.PickAugment("p1", new PickAugmentMsg { augmentId = "jinbo" });
+                authority.PickAugment("p2", new PickAugmentMsg { augmentId = sent.OfType<AugmentOfferMsg>().Last(m => m.playerId == "p2").options[0] });
+                if (sent.OfType<TurnStartMsg>().Last().playerId != "p1") continue;
+
+                authority.UseAugment("p1", new UseAugmentMsg { augmentId = "jinbo" });
+                authority.Shoot("p1", new ShootMsg { stoneId = 0 });
+                var commit = new TurnCommitMsg();
+                commit.outStoneIds.Add(2);
+                sent.Clear();
+                authority.TurnCommit("p1", commit);
+                CollectionAssert.AreEqual(new[] { MessageTypes.TurnResult, MessageTypes.AugmentTriggered, MessageTypes.PlacementStart },
+                    sent.Select(m => m.type).ToArray());
+                Assert.AreEqual("p1", ((PlacementStartMsg)sent[2]).playerId);
+
+                sent.Clear();
+                authority.PlaceStone("p1", new PlaceStoneMsg { x = 0f, y = 0f });
+                CollectionAssert.AreEqual(new[] { MessageTypes.TurnResult, MessageTypes.TurnStart }, sent.Select(m => m.type).ToArray());
+                Assert.AreEqual(3, ((TurnResultMsg)sent[0]).stones.Count(s => s.owner == "p1"));
+                return;
+            }
+            Assert.Fail("No seed offered jinbo to p1 with p1 first");
         }
 
         [Test]

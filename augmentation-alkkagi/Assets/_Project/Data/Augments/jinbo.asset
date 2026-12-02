@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2abb230c822c41f4eb2504e5174c82e4, type: 3}
+  m_Name: jinbo
+  m_EditorClassIdentifier: Alkkagi.Augments::Alkkagi.Augments.TurnEffectAugment
+  _id: jinbo
+  _displayName: "\uC9C4\uC9DC \uBCF4\uB0B4\uC57C \uB3FC! \uC9C4.\uBCF4!"
+  _description: "\uC870\uC900 \uC911 \uC0AC\uC6A9 \xB7 \uB77C\uC6B4\uB4DC 1\uD68C\n\uC774\uBC88
+    \uD134\uC5D0 \uC0C1\uB300 \uB3CC\uC744 \uB0B4\uBCF4\uB0B4\uBA74 \uC6D0\uD558\uB294
+    \uBE48 \uACF3\uC5D0 \uB0B4 \uB3CC\uC744 \uD558\uB098 \uB193\uC2B5\uB2C8\uB2E4.\n\uBABB
+    \uB0B4\uBCF4\uB0B4\uBA74 \uADF8 \uB77C\uC6B4\uB4DC\uB97C \uC9D1\uB2C8\uB2E4."
+  _chargesPerRound: 1
+  _window: 1
+  _target: 0
+  _targetEffectId: 
+  _targetEffectTurns: 0
+  _turnEffect: 3
