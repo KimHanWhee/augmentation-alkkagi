@@ -164,6 +164,7 @@ namespace Alkkagi.Editor
             hint.text = placeholder;
             hint.fontSize = fontSize;
             hint.alignment = TextAlignmentOptions.Center;
+            go.AddComponent<Alkkagi.UI.WebTextInput>();
             return input;
         }
 
