@@ -343,10 +343,11 @@ namespace Alkkagi.Core
             }
             _turnEffects.Clear();
 
+            // A stone the opponent's rewind brought back was never really knocked out: 경화수월 counters 진.보.
             bool knockedOutOpponent = false;
             foreach (int id in outStoneIds)
             {
-                if (ownerBefore.TryGetValue(id, out int owner) && owner != player) knockedOutOpponent = true;
+                if (ownerBefore.TryGetValue(id, out int owner) && owner != player && !rewound.Contains(owner)) knockedOutOpponent = true;
             }
 
             // Exactly one rewind takes the next turn; with several, nobody gains and the order stays (docs/GDD.md §4.6).

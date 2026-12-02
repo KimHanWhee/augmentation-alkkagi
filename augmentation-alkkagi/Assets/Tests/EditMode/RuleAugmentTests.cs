@@ -27,6 +27,7 @@ namespace Alkkagi.Tests.EditMode
             new AugmentDef("power_up", AugmentKind.Passive),
             new AugmentDef("corner_world", AugmentKind.Passive, rule: AugmentRule.CornerWin, ruleZone: 1.2f, ruleTurns: 3),
             new AugmentDef("mirror", AugmentKind.Passive, chargesPerRound: 1, rule: AugmentRule.RewindOnLoss),
+            new AugmentDef("jinbo", AugmentKind.Active, AugmentWindow.Aim, 1, turnEffect: AugmentTurnEffect.KnockoutOrLose),
         });
 
         private static AugmentSetup Setup(int seed) => new AugmentSetup(Catalog(), TestAugments.Rules, new Random(seed));
@@ -232,6 +233,30 @@ namespace Alkkagi.Tests.EditMode
             Assert.AreEqual(spot, Stone(state, 0).Position);
             Assert.GreaterOrEqual(Vector2.Distance(Stone(state, 2).Position, spot), 0.6f - 1e-3f, "no overlap");
             Assert.AreEqual(new Vector2(0.6f, 2.5f), Stone(state, 3).Position, "a neighbour whose spot is free goes straight back");
+        }
+
+        [Test]
+        public void Rewind_CountersJinbo_TheKnockoutDoesNotCount()
+        {
+            var state = StartedWith("jinbo", "mirror");
+            Assert.AreEqual(CommandResult.Ok, state.UseAugment(0, "jinbo", null));
+            var outcome = Commit(state, new[] { 2 });
+
+            Assert.AreEqual(TurnOutcome.RoundWon, outcome, "no knockout left, so 진.보 missed");
+            Assert.AreEqual(1, state.RoundWinner);
+            Assert.AreNotEqual(MatchPhase.Placing, state.Phase);
+            CollectionAssert.AreEquivalent(new[] { "mirror", "jinbo" }, state.LastTriggers.Select(t => t.AugmentId));
+            Assert.IsTrue(state.RoundDecidedBy.Single().Failed);
+        }
+
+        [Test]
+        public void Rewind_Spent_JinboKnockoutCounts()
+        {
+            var state = StartedWith("jinbo", "mirror");
+            Commit(state, new[] { 2 });                       // P0 (no jinbo): P1's rewind is used up
+            Commit(state, NoOuts);                            // P1
+            state.UseAugment(0, "jinbo", null);
+            Assert.AreEqual(TurnOutcome.AwaitingPlacement, Commit(state, new[] { 3 }));
         }
 
         [Test]
