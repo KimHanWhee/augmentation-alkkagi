@@ -44,7 +44,9 @@ namespace Alkkagi.UI
             }
 
             var popup = _pool.Count > 0 ? _pool.Pop() : Instantiate(_template, _template.parent);
-            popup.GetComponentInChildren<TMP_Text>().text = $"{augment.DisplayName}!";
+            // Names like "멈춰!" already shout; don't double the mark.
+            string name = augment.DisplayName;
+            popup.GetComponentInChildren<TMP_Text>().text = name.EndsWith("!") ? name : $"{name}!";
             popup.gameObject.SetActive(true);
             popup.SetAsLastSibling();
             StartCoroutine(Animate(popup, start));

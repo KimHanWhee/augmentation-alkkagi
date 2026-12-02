@@ -96,7 +96,6 @@ namespace Alkkagi.Gameplay
                 go.transform.localPosition = data.Position.ToUnity();
                 var stone = go.AddComponent<Stone>();
                 var stats = StoneStats.FromConfig(_physicsConfig);
-                if (StatsProvider != null) stats = StatsProvider(data.Owner, stats);
                 var sprite = StoneSpriteFor(data.Owner);
                 // Real art already carries the player's look; only the placeholder needs tinting.
                 var tint = sprite != null ? Color.white : _gameConfig.GetPlayerColor(data.Owner);
@@ -104,6 +103,20 @@ namespace Alkkagi.Gameplay
                 stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint, _frozenOverlay);
                 stone.SetRemote(_remote);
                 _stones.Add(stone);
+            }
+            // After every stone exists, so stat hooks that count stones see the whole board.
+            RefreshStats();
+        }
+
+        /// <summary>Re-apply augment stats to every live stone (e.g. a player just dropped to one stone).</summary>
+        public void RefreshStats()
+        {
+            foreach (var stone in _stones)
+            {
+                if (stone.IsOut) continue;
+                var stats = StoneStats.FromConfig(_physicsConfig);
+                if (StatsProvider != null) stats = StatsProvider(stone.Owner, stats);
+                stone.ApplyStats(stats, MaterialFor(stats.Bounciness));
             }
         }
 

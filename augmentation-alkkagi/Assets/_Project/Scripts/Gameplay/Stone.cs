@@ -54,7 +54,6 @@ namespace Alkkagi.Gameplay
             Radius = config.StoneRadius;
             name = $"Stone_{id}_P{owner}";
             _baseColor = color;
-            _impulseMultiplier = stats.ImpulseMultiplier;
 
             _renderer.sprite = sprite != null ? sprite : PlaceholderSprites.Circle;
             _renderer.color = color;
@@ -63,12 +62,19 @@ namespace Alkkagi.Gameplay
             _collider.radius = 0.5f;
 
             _body.gravityScale = 0f;
-            _body.mass = stats.Mass;
-            _body.linearDamping = stats.LinearDamping;
             _body.angularDamping = config.AngularDamping;
+            ApplyStats(stats, material);
             // Hard shots move several radii per step; discrete detection would let stones pass through each other.
             _body.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
             _body.interpolation = RigidbodyInterpolation2D.Interpolate;
+        }
+
+        /// <summary>Physical stats from config + augments; re-applied whenever they may have changed (turn start).</summary>
+        public void ApplyStats(StoneStats stats, PhysicsMaterial2D material)
+        {
+            _impulseMultiplier = stats.ImpulseMultiplier;
+            _body.mass = stats.Mass;
+            _body.linearDamping = stats.LinearDamping;
             _body.sharedMaterial = material;
         }
 

@@ -460,6 +460,14 @@ namespace Alkkagi.Editor
         private const float CardNameSize = 52f;
         private const float CardDescriptionSize = 32f;
 
+        private static void FitText(TMP_Text text, float min, float max)
+        {
+            text.enableAutoSizing = true;
+            text.fontSizeMin = min;
+            text.fontSizeMax = max;
+            text.overflowMode = TextOverflowModes.Ellipsis;
+        }
+
         /// <summary>The augment pick overlay with up to four cards and a reroll button.</summary>
         private static void CreateAugmentHud(Transform canvas, MatchController match)
         {
@@ -486,11 +494,14 @@ namespace Alkkagi.Editor
             for (int i = 0; i < AugmentCardCount; i++)
             {
                 cards[i] = UiFactory.CreateButton(row, $"Card{i}", string.Empty, CardSize, CardNameSize, out names[i]);
-                UiFactory.Anchor(names[i].rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -30f), new Vector2(CardSize.x - 40f, 90f));
+                UiFactory.Anchor(names[i].rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(CardSize.x - 40f, 110f));
+                // Some augment names and descriptions are long; shrink to fit the card instead of spilling over.
+                FitText(names[i], CardNameSize * 0.55f, CardNameSize);
                 descriptions[i] = UiFactory.CreateText(cards[i].transform, "Description", string.Empty, CardDescriptionSize,
                     TextAlignmentOptions.Top, new Vector2(CardSize.x - 48f, 280f));
                 descriptions[i].color = UiFactory.ButtonTextColor;
-                UiFactory.Anchor(descriptions[i].rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -140f), new Vector2(CardSize.x - 48f, 280f));
+                UiFactory.Anchor(descriptions[i].rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -146f), new Vector2(CardSize.x - 48f, 276f));
+                FitText(descriptions[i], CardDescriptionSize * 0.7f, CardDescriptionSize);
             }
 
             var reroll = UiFactory.CreateButton(panel.transform, "Reroll", "리롤", BannerButtonSize, ButtonFontSize);

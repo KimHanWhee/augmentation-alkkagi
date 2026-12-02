@@ -1,0 +1,37 @@
+using Alkkagi.Gameplay;
+using Alkkagi.Gameplay.Augments;
+using UnityEngine;
+
+namespace Alkkagi.Augments
+{
+    /// <summary>
+    /// 로프 반동: the stone the owner just shot bounces off the board edge instead of going out, as long as it
+    /// hasn't touched any other stone this shot. Each bounce speeds it up, up to a few stacks.
+    /// </summary>
+    [CreateAssetMenu(menuName = "Alkkagi/Augments/Rope", fileName = "Rope")]
+    public sealed class RopeAugment : Augment
+    {
+        [Tooltip("Speed gained per edge bounce. 0.3 = +30%.")]
+        [SerializeField, Min(0f)] private float _boostPerBounce = 0.3f;
+        [Tooltip("Bounces that add speed; later bounces still keep the stone in, without more speed.")]
+        [SerializeField, Min(0)] private int _maxStacks = 3;
+
+        // Free, so it should save the stone before a charge-spending rescue like cushion.
+        public override int EdgeRescuePriority => 10;
+
+        public override bool TryRescueFromEdge(AugmentContext context, Stone own)
+        {
+            if (own != context.ShotStone || context.HasHitStone(own)) return false;
+
+            float boost = 1f;
+            if (context.ShotCounter(this) < _maxStacks)
+            {
+                boost += _boostPerBounce;
+                context.BumpShotCounter(this);
+            }
+            EdgeBounce.Reflect(context.Board, own, 1f, boost);
+            context.ReportTriggered(this, own.Owner, own.Position);
+            return true;
+        }
+    }
+}

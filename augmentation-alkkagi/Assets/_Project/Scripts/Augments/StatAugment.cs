@@ -13,7 +13,7 @@ namespace Alkkagi.Augments
         [SerializeField] private float _bouncinessBonus;
         [SerializeField, Min(0.01f)] private float _impulseMultiplier = 1f;
 
-        public override void ModifyStats(ref StoneStats stats)
+        public override void ModifyStats(ref StoneStats stats, in StatsContext context)
         {
             stats.Mass *= _massMultiplier;
             stats.LinearDamping *= _dampingMultiplier;

@@ -484,6 +484,8 @@ namespace Alkkagi.Gameplay
             _pendingHits.Clear();
             _snapshotTimer = 0f;
             _board.SetRemoteControlled(!IsLocalTurn);
+            // Stones may have gone out last turn; stat augments that depend on the count update now.
+            _board.RefreshStats();
             _augments?.EndTurn();
             SetView(MatchView.Aiming);
         }

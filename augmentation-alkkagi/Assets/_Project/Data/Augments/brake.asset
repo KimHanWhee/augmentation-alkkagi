@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: brake
   m_EditorClassIdentifier: Alkkagi.Augments::Alkkagi.Augments.BrakeAugment
   _id: brake
-  _displayName: "\uBE0C\uB808\uC774\uD06C"
+  _displayName: "\uC5BC\uC74C!"
   _description: "\uBC1C\uC0AC \uD6C4 \uC0AC\uC6A9 \xB7 \uB77C\uC6B4\uB4DC 2\uD68C\n\uAD74\uB7EC\uAC00\uB294
     \uB0B4 \uB3CC\uC744 \uC989\uC2DC \uBA48\uCDA5\uB2C8\uB2E4."
   _chargesPerRound: 2

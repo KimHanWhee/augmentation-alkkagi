@@ -24,6 +24,14 @@ namespace Alkkagi.Gameplay.Augments
         /// <summary>Spend one charge of a round-limited passive; it is reported to the authority with the turn.</summary>
         public void SpendCharge(int owner, Augment augment) => _runtime.SpendLocally(owner, augment.Id);
 
+        /// <summary>The stone touched any other stone since the shot began.</summary>
+        public bool HasHitStone(Stone stone) => _runtime.HitThisShot(stone);
+
+        /// <summary>A per-shot counter owned by the augment (e.g. bounce stacks); resets every shot.</summary>
+        public int ShotCounter(Augment augment) => _runtime.ShotCounter(augment);
+
+        public void BumpShotCounter(Augment augment) => _runtime.BumpShotCounter(augment);
+
         /// <summary>A passive visibly fired (for the popup). Repeats within one shot are dropped so hits don't spam it.</summary>
         public void ReportTriggered(Augment augment, int owner, Vector2 at) => _runtime.ReportTriggered(augment, owner, at);
     }
@@ -41,6 +49,10 @@ namespace Alkkagi.Gameplay.Augments
         private readonly Dictionary<string, int>[] _charges;
         private readonly List<ChargeUse> _pendingUses = new List<ChargeUse>();
         private readonly HashSet<(int, string)> _reportedThisShot = new HashSet<(int, string)>();
+        // Per-shot runtime state for augment hooks (rule 3: never on the ScriptableObjects).
+        private readonly HashSet<Stone> _hitThisShot = new HashSet<Stone>();
+        private readonly Dictionary<string, int> _shotCounters = new Dictionary<string, int>();
+        private readonly List<Augment> _rescueOrder = new List<Augment>();
         private readonly AugmentContext _context;
 
         public AugmentLibrary Library => _library;
@@ -107,6 +119,8 @@ namespace Alkkagi.Gameplay.Augments
         {
             _pendingUses.Clear();
             _reportedThisShot.Clear();
+            _hitThisShot.Clear();
+            _shotCounters.Clear();
             _context.ShotStone = shotStone;
         }
 
@@ -114,6 +128,8 @@ namespace Alkkagi.Gameplay.Augments
         {
             _context.ShotStone = null;
             _reportedThisShot.Clear();
+            _hitThisShot.Clear();
+            _shotCounters.Clear();
         }
 
         /// <summary>Round-limited passives that fired since the shot, for TURN_COMMIT.chargeUses.</summary>
@@ -122,22 +138,45 @@ namespace Alkkagi.Gameplay.Augments
         public StoneStats StatsFor(int player, StoneStats baseline)
         {
             var stats = baseline;
-            foreach (var augment in _owned[player]) augment.ModifyStats(ref stats);
+            var context = new StatsContext(AliveStones(player));
+            foreach (var augment in _owned[player]) augment.ModifyStats(ref stats, context);
             return stats;
+        }
+
+        private int AliveStones(int player)
+        {
+            int count = 0;
+            foreach (var stone in _context.Board.Stones)
+            {
+                if (stone.Owner == player && !stone.IsOut) count++;
+            }
+            return count;
         }
 
         public bool TryRescue(Stone stone)
         {
-            foreach (var augment in _owned[stone.Owner])
+            // Free rescues (rope) before ones that spend a charge (cushion).
+            _rescueOrder.Clear();
+            _rescueOrder.AddRange(_owned[stone.Owner]);
+            _rescueOrder.Sort((a, b) => b.EdgeRescuePriority.CompareTo(a.EdgeRescuePriority));
+            foreach (var augment in _rescueOrder)
             {
                 if (augment.TryRescueFromEdge(_context, stone)) return true;
             }
             return false;
         }
 
+        internal bool HitThisShot(Stone stone) => _hitThisShot.Contains(stone);
+
+        internal int ShotCounter(Augment augment) => _shotCounters.TryGetValue(augment.Id, out int n) ? n : 0;
+
+        internal void BumpShotCounter(Augment augment) => _shotCounters[augment.Id] = ShotCounter(augment) + 1;
+
         public void HandleCollision(in CollisionInfo hit)
         {
             if (hit.A == null || hit.B == null) return;
+            _hitThisShot.Add(hit.A);
+            _hitThisShot.Add(hit.B);
             foreach (var augment in _owned[hit.A.Owner]) augment.OnOwnStoneHit(_context, hit.A, hit.B, hit);
             foreach (var augment in _owned[hit.B.Owner]) augment.OnOwnStoneHit(_context, hit.B, hit.A, hit);
         }

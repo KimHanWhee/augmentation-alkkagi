@@ -24,8 +24,11 @@ namespace Alkkagi.Gameplay.Augments
 
         public virtual AugmentDef ToDef() => new AugmentDef(_id, AugmentKind.Passive, chargesPerRound: _chargesPerRound);
 
-        /// <summary>Adjust the owner's stone stats; applied when stones spawn.</summary>
-        public virtual void ModifyStats(ref StoneStats stats) { }
+        /// <summary>Adjust the owner's stone stats. Re-applied at every turn start, so it may depend on the board.</summary>
+        public virtual void ModifyStats(ref StoneStats stats, in StatsContext context) { }
+
+        /// <summary>When several augments could keep a stone in play, higher priority is asked first.</summary>
+        public virtual int EdgeRescuePriority => 0;
 
         /// <summary>One of the owner's stones collided with another stone.</summary>
         public virtual void OnOwnStoneHit(AugmentContext context, Stone own, Stone other, in CollisionInfo hit) { }

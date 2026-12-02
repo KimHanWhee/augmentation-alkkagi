@@ -1,0 +1,25 @@
+using Alkkagi.Gameplay.Augments;
+using UnityEngine;
+
+namespace Alkkagi.Augments
+{
+    /// <summary>
+    /// 아~아 이런 데서 쓰고 싶진 않았는데!: while the owner has exactly one stone left it gets stronger;
+    /// the boost goes away again if they get back to two or more (stats are recomputed every turn).
+    /// </summary>
+    [CreateAssetMenu(menuName = "Alkkagi/Augments/Last Stand", fileName = "LastStand")]
+    public sealed class LastStandAugment : Augment
+    {
+        [Tooltip("Applies while the owner has at most this many stones on the board.")]
+        [SerializeField, Min(1)] private int _maxStones = 1;
+        [SerializeField, Min(0.01f)] private float _massMultiplier = 2f;
+        [SerializeField, Min(0.01f)] private float _impulseMultiplier = 1.3f;
+
+        public override void ModifyStats(ref StoneStats stats, in StatsContext context)
+        {
+            if (context.AliveStones > _maxStones) return;
+            stats.Mass *= _massMultiplier;
+            stats.ImpulseMultiplier *= _impulseMultiplier;
+        }
+    }
+}
