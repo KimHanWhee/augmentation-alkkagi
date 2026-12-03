@@ -62,6 +62,8 @@ namespace Alkkagi.Gameplay.Config
         [SerializeField, Min(1f)] private float _endVoteSeconds = 20f;
         [Tooltip("The host cannot switch off augments below this many.")]
         [SerializeField, Min(0)] private int _minEnabledAugments = 5;
+        [Tooltip("Target scores the host can pick besides 자동 (rounds to win x (players - 1)).")]
+        [SerializeField] private int[] _targetScoreOptions = { 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30 };
         [Header("Board sizes (waiting room)")]
         [Tooltip("Half sizes the host can pick, smallest first: 작게, 보통, 크게, 아주 크게. Board art exists for each (tools/art/make_board.py).")]
         [SerializeField] private float[] _boardSizes = { 4f, 5f, 6f, 7f };
@@ -100,7 +102,10 @@ namespace Alkkagi.Gameplay.Config
         public AugmentRules ToAugmentRules() =>
             new AugmentRules(_augmentOptions, _comebackOptions, _comebackRerolls, _maxActiveAugments);
 
-        public RoomRules ToRoomRules() => new RoomRules(_turnSecondOptions, _pickSecondOptions, _minEnabledAugments, _endVoteSeconds, ToBoardSizing());
+        public RoomRules ToRoomRules() =>
+            new RoomRules(_turnSecondOptions, _pickSecondOptions, _minEnabledAugments, _endVoteSeconds, ToBoardSizing(), _targetScoreOptions);
+
+        public IReadOnlyList<int> TargetScoreOptions => _targetScoreOptions;
 
         public BoardSizing ToBoardSizing() =>
             new BoardSizing(_boardSizes, _autoBoardSizeTwo, _autoBoardSizeMore, _spawnRowRatio, _gridSpacing, _crowdedMinRowOffset);

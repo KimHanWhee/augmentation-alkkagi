@@ -110,6 +110,15 @@ namespace Alkkagi.Gameplay
         public IReadOnlyList<PlayerDto> RoomPlayers => _roomPlayers;
         public string HostId { get; private set; }
         public RoomSettings RoomSettings { get; private set; } = RoomSettings.NoLimits;
+
+        /// <summary>Points that win this match: the room's target, or automatic for this many players.</summary>
+        public int PointsToWin => RoomSettings.TargetScore > 0
+            ? RoomSettings.TargetScore
+            : MatchSettings.AutoPointsToWin(_gameConfig.RoundsToWin, Math.Max(MatchSettings.MinPlayerCount, _playerIds.Count));
+
+        /// <summary>This round's placing for a seat once it is decided (3+ players), else 0.</summary>
+        public int PlacingOf(int seat) =>
+            seat >= 0 && seat < _playerIds.Count && RoundRanks.TryGetValue(_playerIds[seat], out int rank) ? rank : 0;
         public bool IsLocalHost => HostId != null && _net != null && Contains(_net.LocalPlayerIds, HostId);
         public bool IsLocalReady => _roomPlayers.Exists(p => p.ready && _net != null && Contains(_net.LocalPlayerIds, p.playerId));
         /// <summary>The room is full and everyone but the host is ready, so the host may start.</summary>
@@ -248,7 +257,7 @@ namespace Alkkagi.Gameplay
         /// <summary>Waiting room, host only. Sends the whole settings set.</summary>
         public void ChangeRoomSettings(RoomSettings settings)
         {
-            var msg = new RoomSettingsMsg { turnSeconds = settings.TurnSeconds, pickSeconds = settings.PickSeconds, hideAugments = settings.HideAugments, boardSize = settings.BoardSize };
+            var msg = new RoomSettingsMsg { turnSeconds = settings.TurnSeconds, pickSeconds = settings.PickSeconds, hideAugments = settings.HideAugments, boardSize = settings.BoardSize, targetScore = settings.TargetScore };
             msg.disabledAugments.AddRange(settings.DisabledAugments);
             _net.SendRoomSettings(msg);
         }
@@ -477,7 +486,7 @@ namespace Alkkagi.Gameplay
             }
             HostId = msg.hostId;
             if (msg.settings != null)
-                RoomSettings = new RoomSettings(msg.settings.turnSeconds, msg.settings.pickSeconds, msg.settings.disabledAugments, msg.settings.hideAugments, msg.settings.boardSize);
+                RoomSettings = new RoomSettings(msg.settings.turnSeconds, msg.settings.pickSeconds, msg.settings.disabledAugments, msg.settings.hideAugments, msg.settings.boardSize, msg.settings.targetScore);
             if (View == MatchView.Connecting) SetView(MatchView.Lobby);
             // After the match, or after an end vote passed mid-match.
             else if (msg.inLobby && View != MatchView.Lobby && View != MatchView.ConnectionLost) ReturnToLobby();
@@ -535,6 +544,7 @@ namespace Alkkagi.Gameplay
             Round = msg.round;
             RoundWinner = MatchState.NoPlayer;
             MatchWinner = MatchState.NoPlayer;
+            RoundRanks = new Dictionary<string, int>();
             ApplyCharges(msg.charges);
             if (msg.boardHalfSize > 0f) _board.SetHalfSize(msg.boardHalfSize);
             _board.SetViewSide(BoardView.ViewSide(ViewSeat, _playerIds.Count));
@@ -646,6 +656,7 @@ namespace Alkkagi.Gameplay
         {
             if (!Accept(msg)) return;
             ApplyCharges(msg.charges);
+            RoundRanks = msg.ranks;
             var stones = new List<StoneData>(msg.stones.Count);
             foreach (var dto in msg.stones) stones.Add(FromDto(dto));
             _board.ApplyConfirmedState(stones);

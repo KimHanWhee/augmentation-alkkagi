@@ -25,12 +25,19 @@ namespace Alkkagi.UI
             public Outline TurnHighlight;
             public TMP_Text Name;
             public TMP_Text Wins;
+            [Tooltip("This round's placing once decided (3+ players), e.g. 2등.")]
+            public TMP_Text Placing;
+            [Tooltip("Dims a player who already has a placing this round.")]
+            public CanvasGroup Group;
             [Tooltip("Tiles are instantiated here from the shared template.")]
             public Transform TileGrid;
         }
 
+        private const int MaxPips = 10;
+
         [SerializeField] private MatchController _match;
         [SerializeField] private GameConfig _gameConfig;
+        [SerializeField, Range(0f, 1f)] private float _placedAlpha = 0.55f;
         [Tooltip("In seat order.")]
         [SerializeField] private Panel[] _panels = new Panel[0];
         [Tooltip("Augment tile: an Image with a child TMP 'Label' and a 'ChargeBadge' holding a TMP 'Count'. Kept inactive.")]
@@ -124,17 +131,24 @@ namespace Alkkagi.UI
                 string name = _match.GetPlayerLabel(seat);
                 panel.Name.text = IsOnline && _match.IsLocalPlayer(seat) ? $"{name}(나)" : name;
                 panel.Wins.text = DescribeWins(seat);
+                int placing = _match.PlayerIds.Count > MatchSettings.MinPlayerCount ? _match.PlacingOf(seat) : 0;
+                panel.Placing.text = placing > 0 ? $"{placing}등" : string.Empty;
+                panel.Group.alpha = placing > 0 && _match.View != MatchView.RoundOver ? _placedAlpha : 1f;
                 panel.TurnHighlight.enabled = seat == _match.CurrentPlayer
                     && (_match.View == MatchView.Aiming || _match.View == MatchView.Simulating || _match.View == MatchView.WaitingForResult);
                 RefreshTiles(seat, panel);
             }
         }
 
-        /// <summary>Filled and empty pips, one per point needed to win (rank points: players-1 for a first place).</summary>
+        /// <summary>
+        /// Filled and empty pips, one per point needed to win (rank points: players-1 for a first place).
+        /// A long target reads as "7 / 20점" instead of a row of pips that wouldn't fit.
+        /// </summary>
         private string DescribeWins(int seat)
         {
             _match.Score.TryGetValue(_match.PlayerIds[seat], out int wins);
-            int needed = _gameConfig.RoundsToWin * Mathf.Max(1, _match.PlayerIds.Count - 1);
+            int needed = _match.PointsToWin;
+            if (needed > MaxPips) return $"<color=#F2992E>{wins}</color> / {needed}점";
             _builder.Clear();
             for (int i = 0; i < needed; i++) _builder.Append(i < wins ? "<color=#F2992E>●</color>" : "<color=#C9CED8>●</color>");
             return _builder.ToString();

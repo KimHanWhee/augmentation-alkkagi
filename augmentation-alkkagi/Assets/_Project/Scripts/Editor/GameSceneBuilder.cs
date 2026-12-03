@@ -272,18 +272,30 @@ namespace Alkkagi.Editor
         }
 
         private static readonly Color WaitingRoomBackground = new Color(0.1f, 0.1f, 0.12f, 1f);
-        private const float RoomTitleSize = 72f;
-        private const float RoomHeadingSize = 48f;
-        private const float RoomTextSize = 40f;
-        private static readonly Vector2 RoomColumnSize = new Vector2(760f, 80f);
-        private static readonly Vector2 ArrowSize = new Vector2(80f, 72f);
-        private static readonly Vector2 AugmentToggleSize = new Vector2(240f, 50f);
-        private static readonly Vector2 RoomActionSize = new Vector2(360f, 96f);
-        private static readonly Vector2 CopyButtonSize = new Vector2(150f, 64f);
+        private const float RoomTitleSize = 64f;
+        private const float RoomHeadingSize = 44f;
+        private const float RoomTextSize = 36f;
+        // Everything in the room is laid out in this frame, which ScaleToFit shrinks to the screen as one piece.
+        private static readonly Vector2 RoomFrameSize = new Vector2(1600f, 900f);
+        private static readonly Vector2 RoomColumnSize = new Vector2(700f, 72f);
+        private static readonly Vector2 RoomCardSize = new Vector2(760f, 500f);
+        private const float RoomCardY = 0f;
+        private static readonly Vector2 ArrowSize = new Vector2(76f, 64f);
+        private static readonly Vector2 RoomActionSize = new Vector2(340f, 84f);
+        private static readonly Vector2 CopyButtonSize = new Vector2(140f, 60f);
+        private static readonly Vector2 AugmentSettingsButtonSize = new Vector2(480f, 76f);
         // Just right of the centered "방 코드  XXXXXX" text.
-        private const float CopyButtonX = 330f;
-        private const float LeftColumnX = -440f;
+        private const float CopyButtonX = 300f;
+        private const float LeftColumnX = -400f;
         private const float RightColumnX = 400f;
+
+        private static readonly Vector2 AugmentModalSize = new Vector2(1040f, 820f);
+        private static readonly Vector2 AugmentRowSize = new Vector2(940f, 124f);
+        private static readonly Vector2 AugmentRowCheckSize = new Vector2(52f, 52f);
+        private static readonly Vector2 AugmentRowIconSize = new Vector2(76f, 76f);
+        private static readonly Color AugmentRowColor = new Color(0.95f, 0.96f, 0.98f, 1f);
+        private const float AugmentRowSpacing = 10f;
+        private const float AugmentScrollSensitivity = 40f;
 
         private static void CreateWaitingRoom(Transform canvas, MatchController match, GameConfig gameConfig)
         {
@@ -291,67 +303,60 @@ namespace Alkkagi.Editor
             UiFactory.Stretch(panel.rectTransform);
             // Clip the cover-fitted illustration to the screen.
             panel.gameObject.AddComponent<RectMask2D>();
-            var root = panel.transform;
-            var art = UiFactory.CreateImage(root, "Art", Color.white);
+            var art = UiFactory.CreateImage(panel.transform, "Art", Color.white);
             art.sprite = UiFactory.LoadSprite(MenuBackgroundPath);
             art.raycastTarget = false;
             var fitter = art.gameObject.AddComponent<AspectRatioFitter>();
             fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
             fitter.aspectRatio = art.sprite.rect.width / art.sprite.rect.height;
-            // Header spans 20-210px from the top; the column cards start 240px from the top, so nothing overlaps.
-            RoomCard(root, "HeaderCard", new Vector2(0f, -115f), new Vector2(1000f, 190f), top: true);
-            RoomCard(root, "PlayersCard", new Vector2(LeftColumnX, 100f), new Vector2(RoomColumnSize.x + 60f, 400f), top: false);
-            // Taller than the players card: three settings rows plus a 13-augment grid (5 rows of 3).
-            RoomCard(root, "SettingsCard", new Vector2(RightColumnX, -5f), new Vector2(RoomColumnSize.x + 60f, 640f), top: false);
-            RoomCard(root, "StatusCard", new Vector2(0f, -365f), new Vector2(1440f, 80f), top: false);
 
-            var title = UiFactory.CreateText(root, "Title", "대기방", RoomTitleSize, TextAlignmentOptions.Center, new Vector2(800f, 100f), bold: true, color: UiFactory.InkColor);
-            UiFactory.Anchor(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(800f, 100f));
-            var code = UiFactory.CreateText(root, "Code", string.Empty, RoomHeadingSize, TextAlignmentOptions.Center, new Vector2(800f, 70f), bold: true, color: UiFactory.InkColor);
-            UiFactory.Anchor(code.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -140f), new Vector2(800f, 70f));
+            var root = CreateFittedFrame(panel.transform, "Frame");
+            float top = RoomFrameSize.y / 2f;
+
+            // Header: 대기방 + room code.
+            RoomCard(root, "HeaderCard", new Vector2(0f, top - 95f), new Vector2(900f, 170f));
+            RoomText(root, "Title", "대기방", RoomTitleSize, new Vector2(0f, top - 60f), new Vector2(800f, 80f), bold: true);
+            var code = RoomText(root, "Code", string.Empty, RoomHeadingSize, new Vector2(0f, top - 135f), new Vector2(800f, 64f), bold: true);
             var copy = UiFactory.CreateButton(root, "CopyCodeButton", "복사", CopyButtonSize, ButtonFontSize);
-            UiFactory.Anchor((RectTransform)copy.transform, new Vector2(0.5f, 1f), new Vector2(CopyButtonX, -143f), CopyButtonSize);
+            UiFactory.Anchor((RectTransform)copy.transform, new Vector2(0.5f, 0.5f), new Vector2(CopyButtonX, top - 135f), CopyButtonSize);
 
-            // Left: players.
-            RoomText(root, "PlayersHeading", "참가자", RoomHeadingSize, new Vector2(LeftColumnX, 260f), RoomColumnSize, bold: true);
-            var players = RoomText(root, "Players", string.Empty, RoomTextSize, new Vector2(LeftColumnX, 80f), new Vector2(RoomColumnSize.x, 280f), bold: false);
+            // Two cards side by side, same height.
+            RoomCard(root, "PlayersCard", new Vector2(LeftColumnX, RoomCardY), RoomCardSize);
+            RoomCard(root, "SettingsCard", new Vector2(RightColumnX, RoomCardY), RoomCardSize);
+            float cardTop = RoomCardY + RoomCardSize.y / 2f;
+            float cardBottom = RoomCardY - RoomCardSize.y / 2f;
+
+            // Left: players, board size at the bottom.
+            RoomText(root, "PlayersHeading", "참가자", RoomHeadingSize, new Vector2(LeftColumnX, cardTop - 50f), RoomColumnSize, bold: true);
+            var players = RoomText(root, "Players", string.Empty, RoomTextSize, new Vector2(LeftColumnX, cardTop - 225f), new Vector2(RoomColumnSize.x, 260f), bold: false);
             players.alignment = TextAlignmentOptions.TopLeft;
+            var board = SettingRow(root, "Board", "판 크기", cardBottom + 60f, out var boardPrev, out var boardNext, LeftColumnX);
 
-            // Right: settings.
-            RoomText(root, "SettingsHeading", "설정", RoomHeadingSize, new Vector2(RightColumnX, 270f), RoomColumnSize, bold: true);
-            var turn = SettingRow(root, "Turn", "턴 시간제한", 200f, out var turnPrev, out var turnNext);
-            var pick = SettingRow(root, "Pick", "증강 선택 시간", 125f, out var pickPrev, out var pickNext);
-            var hideToggleSize = new Vector2(RoomColumnSize.x, 56f);
-            var hideAugments = UiFactory.CreateToggle(root, "HideAugments", "증강 비공개 (서로의 증강 숨기기)", hideToggleSize, RoomTextSize * 0.85f, UiFactory.InkColor);
-            UiFactory.Anchor((RectTransform)hideAugments.transform, new Vector2(0.5f, 0.5f), new Vector2(RightColumnX, 55f), hideToggleSize);
-            RoomText(root, "AugmentsHeading", "나올 증강", RoomHeadingSize, new Vector2(RightColumnX, -5f), RoomColumnSize, bold: true);
+            // Right: settings rows, then the augment pool button.
+            RoomText(root, "SettingsHeading", "설정", RoomHeadingSize, new Vector2(RightColumnX, cardTop - 50f), RoomColumnSize, bold: true);
+            var turn = SettingRow(root, "Turn", "턴 시간제한", cardTop - 130f, out var turnPrev, out var turnNext);
+            var pick = SettingRow(root, "Pick", "증강 선택 시간", cardTop - 210f, out var pickPrev, out var pickNext);
+            var target = SettingRow(root, "Target", "목표 점수", cardTop - 290f, out var targetPrev, out var targetNext);
+            var hideToggleSize = new Vector2(RoomColumnSize.x, 52f);
+            var hideAugments = UiFactory.CreateToggle(root, "HideAugments", "증강 비공개 (서로의 증강 숨기기)", hideToggleSize, RoomTextSize * 0.9f, UiFactory.InkColor);
+            UiFactory.Anchor((RectTransform)hideAugments.transform, new Vector2(0.5f, 0.5f), new Vector2(RightColumnX, cardTop - 370f), hideToggleSize);
+            var augmentSettings = UiFactory.CreateButton(root, "AugmentSettingsButton", "증강 설정", AugmentSettingsButtonSize, ButtonFontSize, out var augmentSettingsLabel);
+            UiFactory.Anchor((RectTransform)augmentSettings.transform, new Vector2(0.5f, 0.5f), new Vector2(RightColumnX, cardBottom + 60f), AugmentSettingsButtonSize);
 
-            var grid = UiFactory.CreateRect(root, "Augments");
-            UiFactory.Anchor(grid, new Vector2(0.5f, 0.5f), new Vector2(RightColumnX, -185f), new Vector2(RoomColumnSize.x, 282f));
-            var layout = grid.gameObject.AddComponent<GridLayoutGroup>();
-            layout.cellSize = AugmentToggleSize;
-            layout.spacing = new Vector2(12f, 8f);
-            layout.childAlignment = TextAnchor.UpperLeft;
-            var template = UiFactory.CreateToggle(grid, "AugmentTemplate", string.Empty, AugmentToggleSize, RoomTextSize * 0.8f, UiFactory.InkColor);
-            // Some augment names are a whole sentence; shrink them into the cell.
-            var templateLabel = template.GetComponentInChildren<TextMeshProUGUI>();
-            templateLabel.enableAutoSizing = true;
-            templateLabel.fontSizeMin = RoomTextSize * 0.4f;
-            templateLabel.fontSizeMax = RoomTextSize * 0.8f;
-            template.gameObject.SetActive(false);
-
-            // Bottom: status and actions.
-            var status = RoomText(root, "Status", string.Empty, RoomTextSize, new Vector2(0f, -365f), new Vector2(1400f, 70f), bold: false);
+            // Bottom: status line, then ready / start.
+            float bottom = -RoomFrameSize.y / 2f;
+            RoomCard(root, "StatusCard", new Vector2(0f, bottom + 155f), new Vector2(1400f, 70f));
+            var status = RoomText(root, "Status", string.Empty, RoomTextSize, new Vector2(0f, bottom + 155f), new Vector2(1360f, 64f), bold: false);
             var ready = UiFactory.CreateButton(root, "ReadyButton", "준비", RoomActionSize, ButtonFontSize, out var readyLabel);
-            UiFactory.Anchor((RectTransform)ready.transform, new Vector2(0.5f, 0f), new Vector2(0f, 40f), RoomActionSize);
+            UiFactory.Anchor((RectTransform)ready.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, bottom + 60f), RoomActionSize);
             var start = UiFactory.CreateButton(root, "StartButton", "시작", RoomActionSize, ButtonFontSize);
-            UiFactory.Anchor((RectTransform)start.transform, new Vector2(0.5f, 0f), new Vector2(0f, 40f), RoomActionSize);
-            // Left column, under the players: board size.
-            RoomCard(root, "BoardCard", new Vector2(LeftColumnX, -200f), new Vector2(RoomColumnSize.x + 60f, 130f), top: false);
-            var board = SettingRow(root, "Board", "판 크기", -200f, out var boardPrev, out var boardNext, LeftColumnX);
+            UiFactory.Anchor((RectTransform)start.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, bottom + 60f), RoomActionSize);
 
-            var leave = UiFactory.CreateButton(root, "LeaveButton", "나가기", ExitButtonSize, ButtonFontSize);
+            // The screen corner, not the frame: it stays reachable however small the frame gets.
+            var leave = UiFactory.CreateButton(panel.transform, "LeaveButton", "나가기", ExitButtonSize, ButtonFontSize);
             UiFactory.Anchor((RectTransform)leave.transform, new Vector2(0f, 1f), new Vector2(24f, -24f), ExitButtonSize);
+
+            var modal = CreateAugmentModal(panel.transform, out var modalHint, out var rowTemplate, out var modalClose);
 
             var hud = canvas.gameObject.AddComponent<WaitingRoomHud>();
             var so = new SerializedObject(hud);
@@ -367,11 +372,19 @@ namespace Alkkagi.Editor
             so.FindProperty("_pickValueText").objectReferenceValue = pick;
             so.FindProperty("_pickPrevButton").objectReferenceValue = pickPrev;
             so.FindProperty("_pickNextButton").objectReferenceValue = pickNext;
-            so.FindProperty("_augmentToggleTemplate").objectReferenceValue = template;
+            so.FindProperty("_targetValueText").objectReferenceValue = target;
+            so.FindProperty("_targetPrevButton").objectReferenceValue = targetPrev;
+            so.FindProperty("_targetNextButton").objectReferenceValue = targetNext;
             so.FindProperty("_hideAugmentsToggle").objectReferenceValue = hideAugments;
             so.FindProperty("_boardValueText").objectReferenceValue = board;
             so.FindProperty("_boardPrevButton").objectReferenceValue = boardPrev;
             so.FindProperty("_boardNextButton").objectReferenceValue = boardNext;
+            so.FindProperty("_augmentSettingsButton").objectReferenceValue = augmentSettings;
+            so.FindProperty("_augmentSettingsLabel").objectReferenceValue = augmentSettingsLabel;
+            so.FindProperty("_augmentModal").objectReferenceValue = modal;
+            so.FindProperty("_augmentModalHint").objectReferenceValue = modalHint;
+            so.FindProperty("_augmentModalCloseButton").objectReferenceValue = modalClose;
+            so.FindProperty("_augmentToggleTemplate").objectReferenceValue = rowTemplate;
             so.FindProperty("_readyButton").objectReferenceValue = ready;
             so.FindProperty("_readyLabel").objectReferenceValue = readyLabel;
             so.FindProperty("_startButton").objectReferenceValue = start;
@@ -380,13 +393,122 @@ namespace Alkkagi.Editor
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        private static void RoomCard(Transform parent, string name, Vector2 position, Vector2 size, bool top)
+        private static RectTransform CreateFittedFrame(Transform parent, string name)
+        {
+            var frame = UiFactory.CreateRect(parent, name);
+            UiFactory.Anchor(frame, new Vector2(0.5f, 0.5f), Vector2.zero, RoomFrameSize);
+            frame.gameObject.AddComponent<ScaleToFit>();
+            return frame;
+        }
+
+        /// <summary>
+        /// Dimmed overlay with a scrolling list of augment rows (check, icon, name, description). Rows are copied from
+        /// the returned template, one per augment, by WaitingRoomHud. Starts hidden.
+        /// </summary>
+        private static GameObject CreateAugmentModal(Transform parent, out TextMeshProUGUI hint, out Toggle rowTemplate, out Button close)
+        {
+            var dim = UiFactory.CreateImage(parent, "AugmentModal", UiFactory.DimColor);
+            UiFactory.Stretch(dim.rectTransform);
+            var frame = CreateFittedFrame(dim.transform, "Frame");
+
+            var card = UiFactory.CreateRoundedImage(frame, "Card", Color.white);
+            UiFactory.Anchor(card.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, AugmentModalSize);
+            var shadow = card.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = UiFactory.ShadowColor;
+            shadow.effectDistance = new Vector2(0f, -8f);
+
+            float half = AugmentModalSize.y / 2f;
+            RoomText(card.transform, "Title", "증강 설정", RoomTitleSize * 0.8f, new Vector2(0f, half - 55f), new Vector2(900f, 70f), bold: true);
+            hint = RoomText(card.transform, "Hint", string.Empty, RoomTextSize * 0.8f, new Vector2(0f, half - 110f), new Vector2(900f, 44f), bold: false);
+
+            var viewport = UiFactory.CreateImage(card.transform, "Viewport", new Color(1f, 1f, 1f, 0f));
+            float listTop = 140f;
+            float listBottom = 120f;
+            viewport.rectTransform.anchorMin = Vector2.zero;
+            viewport.rectTransform.anchorMax = Vector2.one;
+            viewport.rectTransform.offsetMin = new Vector2(40f, listBottom);
+            viewport.rectTransform.offsetMax = new Vector2(-40f, -listTop);
+            viewport.gameObject.AddComponent<RectMask2D>();
+
+            var content = UiFactory.CreateRect(viewport.transform, "Content");
+            content.anchorMin = new Vector2(0f, 1f);
+            content.anchorMax = new Vector2(1f, 1f);
+            content.pivot = new Vector2(0.5f, 1f);
+            content.anchoredPosition = Vector2.zero;
+            content.sizeDelta = Vector2.zero;
+            var layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.spacing = AugmentRowSpacing;
+            layout.childControlWidth = true;
+            layout.childForceExpandWidth = true;
+            layout.childControlHeight = false;
+            layout.childForceExpandHeight = false;
+            var sizeFitter = content.gameObject.AddComponent<ContentSizeFitter>();
+            sizeFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var scroll = viewport.gameObject.AddComponent<ScrollRect>();
+            scroll.viewport = viewport.rectTransform;
+            scroll.content = content;
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = AugmentScrollSensitivity;
+
+            rowTemplate = CreateAugmentRow(content);
+            rowTemplate.gameObject.SetActive(false);
+
+            close = UiFactory.CreateButton(card.transform, "CloseButton", "닫기", RoomActionSize, ButtonFontSize);
+            UiFactory.Anchor((RectTransform)close.transform, new Vector2(0.5f, 0f), new Vector2(0f, 20f), RoomActionSize);
+
+            dim.gameObject.SetActive(false);
+            return dim.gameObject;
+        }
+
+        /// <summary>One augment row; the whole row toggles. Children the HUD fills: Icon, Label (name), Description.</summary>
+        private static Toggle CreateAugmentRow(Transform parent)
+        {
+            var toggle = UiFactory.CreateToggle(parent, "AugmentTemplate", string.Empty, AugmentRowSize, RoomTextSize, UiFactory.InkColor);
+            var row = (RectTransform)toggle.transform;
+            var background = row.gameObject.AddComponent<Image>();
+            background.sprite = UiFactory.RoundedSprite();
+            background.type = Image.Type.Sliced;
+            background.color = AugmentRowColor;
+
+            var box = (RectTransform)row.Find("Background");
+            UiFactory.Anchor(box, new Vector2(0f, 0.5f), new Vector2(24f, 0f), AugmentRowCheckSize);
+
+            var icon = UiFactory.CreateImage(row, "Icon", Color.white);
+            icon.preserveAspect = true;
+            icon.raycastTarget = false;
+            float iconX = 24f + AugmentRowCheckSize.x + 20f;
+            UiFactory.Anchor(icon.rectTransform, new Vector2(0f, 0.5f), new Vector2(iconX, 0f), AugmentRowIconSize);
+
+            float textLeft = iconX + AugmentRowIconSize.x + 20f;
+            var name = row.Find("Label").GetComponent<TextMeshProUGUI>();
+            name.fontStyle = FontStyles.Bold;
+            name.alignment = TextAlignmentOptions.BottomLeft;
+            name.rectTransform.anchorMin = new Vector2(0f, 0.5f);
+            name.rectTransform.anchorMax = new Vector2(1f, 1f);
+            name.rectTransform.offsetMin = new Vector2(textLeft, 0f);
+            name.rectTransform.offsetMax = new Vector2(-20f, -8f);
+            name.raycastTarget = false;
+
+            var description = UiFactory.CreateText(row, "Description", string.Empty, RoomTextSize * 0.65f, TextAlignmentOptions.TopLeft, AugmentRowSize, color: UiFactory.InkColor);
+            description.rectTransform.anchorMin = Vector2.zero;
+            description.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+            description.rectTransform.offsetMin = new Vector2(textLeft, 6f);
+            description.rectTransform.offsetMax = new Vector2(-20f, -2f);
+            description.enableAutoSizing = true;
+            description.fontSizeMin = RoomTextSize * 0.45f;
+            description.fontSizeMax = RoomTextSize * 0.65f;
+            description.raycastTarget = false;
+            return toggle;
+        }
+
+        private static void RoomCard(Transform parent, string name, Vector2 position, Vector2 size)
         {
             var card = UiFactory.CreateRoundedImage(parent, name, UiFactory.CardColor);
             card.raycastTarget = false;
-            UiFactory.Anchor(card.rectTransform, top ? new Vector2(0.5f, 1f) : new Vector2(0.5f, 0.5f), position, size);
-            // Anchor() pivots on the anchor; the header card hangs from the top edge, centered on its position.
-            if (top) card.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            UiFactory.Anchor(card.rectTransform, new Vector2(0.5f, 0.5f), position, size);
             var shadow = card.gameObject.AddComponent<Shadow>();
             shadow.effectColor = UiFactory.ShadowColor;
             shadow.effectDistance = new Vector2(0f, -8f);
@@ -618,6 +740,8 @@ namespace Alkkagi.Editor
         private static readonly Vector2 PanelStoneSize = new Vector2(72f, 72f);
         private const float PanelNameSize = 40f;
         private const float PanelWinsSize = 40f;
+        private const float PanelPlacingSize = 48f;
+        private static readonly Vector2 PanelPlacingBox = new Vector2(120f, 72f);
         private const float PanelLabelSize = 28f;
         private static readonly Vector2 AugmentTileSize = new Vector2(92f, 92f);
         private const float AugmentTileSpacing = 12f;
@@ -661,11 +785,16 @@ namespace Alkkagi.Editor
                 UiFactory.Anchor(stone.rectTransform, new Vector2(0f, 1f), new Vector2(PanelPadding, -PanelPadding), PanelStoneSize);
 
                 float textLeft = PanelPadding * 2f + PanelStoneSize.x;
-                var nameSize = new Vector2(PlayerPanelSize.x - textLeft - PanelPadding, PanelStoneSize.y);
+                var nameSize = new Vector2(PlayerPanelSize.x - textLeft - PanelPadding - PanelPlacingBox.x, PanelStoneSize.y);
                 var name = UiFactory.CreateText(card.transform, "Name", string.Empty, PanelNameSize, TextAlignmentOptions.MidlineLeft, nameSize, bold: true, color: UiFactory.InkColor);
                 name.textWrappingMode = TextWrappingModes.NoWrap;
                 name.overflowMode = TextOverflowModes.Ellipsis;
                 UiFactory.Anchor(name.rectTransform, new Vector2(0f, 1f), new Vector2(textLeft, -PanelPadding), nameSize);
+
+                var group = card.gameObject.AddComponent<CanvasGroup>();
+                // Top right corner, over the name's free space: short ("2등").
+                var placing = UiFactory.CreateText(card.transform, "Placing", string.Empty, PanelPlacingSize, TextAlignmentOptions.MidlineRight, PanelPlacingBox, bold: true, color: TurnHighlightColor);
+                UiFactory.Anchor(placing.rectTransform, new Vector2(1f, 1f), new Vector2(-PanelPadding, -PanelPadding), PanelPlacingBox);
 
                 var winsSize = new Vector2(PlayerPanelSize.x - PanelPadding * 2f, 56f);
                 var wins = UiFactory.CreateText(card.transform, "Wins", string.Empty, PanelWinsSize, TextAlignmentOptions.MidlineLeft, winsSize, bold: true);
@@ -693,6 +822,8 @@ namespace Alkkagi.Editor
                 panel.FindPropertyRelative("TurnHighlight").objectReferenceValue = highlight;
                 panel.FindPropertyRelative("Name").objectReferenceValue = name;
                 panel.FindPropertyRelative("Wins").objectReferenceValue = wins;
+                panel.FindPropertyRelative("Placing").objectReferenceValue = placing;
+                panel.FindPropertyRelative("Group").objectReferenceValue = group;
                 panel.FindPropertyRelative("TileGrid").objectReferenceValue = grid;
             }
 

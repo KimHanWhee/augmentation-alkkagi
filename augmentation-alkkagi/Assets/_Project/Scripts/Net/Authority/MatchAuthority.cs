@@ -189,7 +189,7 @@ namespace Alkkagi.Net.Authority
                 return;
             }
 
-            var settings = new RoomSettings(msg.turnSeconds, msg.pickSeconds, msg.disabledAugments, msg.hideAugments, msg.boardSize);
+            var settings = new RoomSettings(msg.turnSeconds, msg.pickSeconds, msg.disabledAugments, msg.hideAugments, msg.boardSize, msg.targetScore);
             if (!_roomRules.IsValid(settings, _catalog, out string reason))
             {
                 SendError(playerId, ErrorCodes.InvalidSettings, reason);
@@ -277,7 +277,8 @@ namespace Alkkagi.Net.Authority
             // A fresh state per match: the seat count (and with it the board) is whoever is in the room right now.
             if (HasWaitingRoom)
             {
-                var settings = _roomRules.Sizing.Apply(_baseSettings.WithPlayerCount(_players.Count), Room.BoardSize);
+                var settings = _roomRules.Sizing.Apply(_baseSettings.WithPlayerCount(_players.Count), Room.BoardSize)
+                    .WithTargetScore(Room.TargetScore);
                 _state = new MatchState(settings, _augments);
             }
             _state.SetDisabledAugments(Room.DisabledAugments);
@@ -324,12 +325,22 @@ namespace Alkkagi.Net.Authority
             BroadcastOutcome(outcome);
         }
 
-        /// <summary>A TURN_RESULT outside a commit: the board changed by rule (a placed stone), nothing moved or fell.</summary>
-        private void BroadcastBoard()
+        private TurnResultMsg NewTurnResult()
         {
             var result = new TurnResultMsg();
             result.stones.AddRange(_state.Stones.Select(ToDto));
             FillCharges(result.charges);
+            for (int i = 0; i < _players.Count && i < _state.RoundRanks.Count; i++)
+            {
+                if (_state.RoundRanks[i] > 0) result.ranks[_players[i].Id] = _state.RoundRanks[i];
+            }
+            return result;
+        }
+
+        /// <summary>A TURN_RESULT outside a commit: the board changed by rule (a placed stone), nothing moved or fell.</summary>
+        private void BroadcastBoard()
+        {
+            var result = NewTurnResult();
             Broadcast(result);
         }
 
@@ -485,10 +496,8 @@ namespace Alkkagi.Net.Authority
                 return;
             }
 
-            var turnResult = new TurnResultMsg();
-            turnResult.stones.AddRange(_state.Stones.Select(ToDto));
+            var turnResult = NewTurnResult();
             turnResult.outStoneIds.AddRange(msg.outStoneIds);
-            FillCharges(turnResult.charges);
             // Triggers first: effects (the rewind's breaking screen) need the board as it was before this result.
             BroadcastTriggers();
             Broadcast(turnResult);
@@ -562,6 +571,7 @@ namespace Alkkagi.Net.Authority
             msg.settings.disabledAugments.AddRange(Room.DisabledAugments);
             msg.settings.hideAugments = Room.HideAugments;
             msg.settings.boardSize = Room.BoardSize;
+            msg.settings.targetScore = Room.TargetScore;
             Broadcast(msg);
         }
 

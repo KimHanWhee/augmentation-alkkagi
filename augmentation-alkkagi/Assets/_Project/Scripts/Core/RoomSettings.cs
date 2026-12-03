@@ -24,20 +24,31 @@ namespace Alkkagi.Core
         public bool HideAugments { get; }
         /// <summary>0 = automatic by player count, otherwise a 1-based index into RoomRules.BoardHalfSizes.</summary>
         public int BoardSize { get; }
+        /// <summary>Points that win the match. 0 = automatic: rounds to win x (players - 1), see MatchSettings.PointsToWin.</summary>
+        public int TargetScore { get; }
 
         public const int AutoBoardSize = 0;
+        public const int AutoTargetScore = 0;
 
         public RoomSettings(int turnSeconds, int pickSeconds, IEnumerable<string> disabledAugments, bool hideAugments = false,
-            int boardSize = AutoBoardSize)
+            int boardSize = AutoBoardSize, int targetScore = AutoTargetScore)
         {
             TurnSeconds = turnSeconds;
             PickSeconds = pickSeconds;
             HideAugments = hideAugments;
             BoardSize = boardSize;
+            TargetScore = targetScore;
             DisabledAugments = (disabledAugments ?? None).Distinct().OrderBy(id => id, StringComparer.Ordinal).ToArray();
         }
 
         public bool IsDisabled(string augmentId) => DisabledAugments.Contains(augmentId);
+
+        public RoomSettings WithTurnSeconds(int value) => new RoomSettings(value, PickSeconds, DisabledAugments, HideAugments, BoardSize, TargetScore);
+        public RoomSettings WithPickSeconds(int value) => new RoomSettings(TurnSeconds, value, DisabledAugments, HideAugments, BoardSize, TargetScore);
+        public RoomSettings WithDisabledAugments(IEnumerable<string> value) => new RoomSettings(TurnSeconds, PickSeconds, value, HideAugments, BoardSize, TargetScore);
+        public RoomSettings WithHideAugments(bool value) => new RoomSettings(TurnSeconds, PickSeconds, DisabledAugments, value, BoardSize, TargetScore);
+        public RoomSettings WithBoardSize(int value) => new RoomSettings(TurnSeconds, PickSeconds, DisabledAugments, HideAugments, value, TargetScore);
+        public RoomSettings WithTargetScore(int value) => new RoomSettings(TurnSeconds, PickSeconds, DisabledAugments, HideAugments, BoardSize, value);
     }
 
     /// <summary>What the host is allowed to choose. Values come from GameConfig.</summary>
@@ -52,12 +63,16 @@ namespace Alkkagi.Core
         /// <summary>Board half sizes the host can pick from, smallest first (RoomSettings.BoardSize 1..N).</summary>
         public IReadOnlyList<float> BoardHalfSizes { get; }
         public BoardSizing Sizing { get; }
+        /// <summary>Target scores the host can pick besides automatic (RoomSettings.AutoTargetScore).</summary>
+        public IReadOnlyList<int> TargetScoreOptions { get; }
 
         public const float DefaultEndVoteSeconds = 20f;
 
         public RoomRules(IReadOnlyList<int> turnSecondOptions, IReadOnlyList<int> pickSecondOptions, int minEnabledAugments,
-            float endVoteSeconds = DefaultEndVoteSeconds, BoardSizing sizing = null)
+            float endVoteSeconds = DefaultEndVoteSeconds, BoardSizing sizing = null, IReadOnlyList<int> targetScoreOptions = null)
         {
+            TargetScoreOptions = (targetScoreOptions ?? Array.Empty<int>()).ToArray();
+            if (TargetScoreOptions.Any(score => score < 1)) throw new ArgumentOutOfRangeException(nameof(targetScoreOptions));
             Sizing = sizing ?? BoardSizing.Fixed;
             BoardHalfSizes = Sizing.HalfSizes;
             if (endVoteSeconds <= 0f) throw new ArgumentOutOfRangeException(nameof(endVoteSeconds));
@@ -76,6 +91,11 @@ namespace Alkkagi.Core
             if (settings.BoardSize < 0 || settings.BoardSize > BoardHalfSizes.Count)
             {
                 reason = $"Board size {settings.BoardSize} is not an option.";
+                return false;
+            }
+            if (settings.TargetScore != RoomSettings.AutoTargetScore && !TargetScoreOptions.Contains(settings.TargetScore))
+            {
+                reason = $"Target score {settings.TargetScore} is not an option.";
                 return false;
             }
             if (!TurnSecondOptions.Contains(settings.TurnSeconds))

@@ -111,6 +111,8 @@ namespace Alkkagi.Net
         public bool hideAugments;
         /// <summary>0 = automatic by player count, 1.. = smallest to largest board.</summary>
         public int boardSize;
+        /// <summary>Points that win the match; 0 = automatic (rounds to win x (players - 1)).</summary>
+        public int targetScore;
     }
 
     /// <summary>A stone-on-stone hit the shooter simulated, so watchers can play the same impact feedback.</summary>
@@ -179,6 +181,7 @@ namespace Alkkagi.Net
         public List<string> disabledAugments = new List<string>();
         public bool hideAugments;
         public int boardSize;
+        public int targetScore;
 
         public RoomSettingsMsg() : base(MessageTypes.RoomSettings) { }
     }
@@ -418,6 +421,8 @@ namespace Alkkagi.Net
         public List<int> outStoneIds = new List<int>();
         /// <summary>Remaining charges after this turn (passives such as cushion may have fired).</summary>
         public Dictionary<string, Dictionary<string, int>> charges = new Dictionary<string, Dictionary<string, int>>();
+        /// <summary>Placings already decided this round (3+ players: eliminated or finished early), 1 = first.</summary>
+        public Dictionary<string, int> ranks = new Dictionary<string, int>();
 
         public TurnResultMsg() : base(MessageTypes.TurnResult) { }
     }

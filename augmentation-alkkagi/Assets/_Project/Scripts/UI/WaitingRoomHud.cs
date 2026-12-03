@@ -37,7 +37,18 @@ namespace Alkkagi.UI
         [SerializeField] private TMP_Text _boardValueText;
         [SerializeField] private Button _boardPrevButton;
         [SerializeField] private Button _boardNextButton;
-        [Tooltip("Copied once per augment in the library; left inactive itself.")]
+        [SerializeField] private TMP_Text _targetValueText;
+        [SerializeField] private Button _targetPrevButton;
+        [SerializeField] private Button _targetNextButton;
+
+        [Header("Augment pool (modal)")]
+        [Tooltip("Opens the modal; its label shows how many augments are on.")]
+        [SerializeField] private Button _augmentSettingsButton;
+        [SerializeField] private TMP_Text _augmentSettingsLabel;
+        [SerializeField] private GameObject _augmentModal;
+        [SerializeField] private TMP_Text _augmentModalHint;
+        [SerializeField] private Button _augmentModalCloseButton;
+        [Tooltip("Row copied once per augment in the library (children Icon, Label, Description); left inactive itself.")]
         [SerializeField] private Toggle _augmentToggleTemplate;
 
         [Header("Actions")]
@@ -70,6 +81,10 @@ namespace Alkkagi.UI
             _hideAugmentsToggle.onValueChanged.AddListener(ChangeHideAugments);
             _boardPrevButton.onClick.AddListener(PreviousBoardSize);
             _boardNextButton.onClick.AddListener(NextBoardSize);
+            _targetPrevButton.onClick.AddListener(PreviousTargetScore);
+            _targetNextButton.onClick.AddListener(NextTargetScore);
+            _augmentSettingsButton.onClick.AddListener(OpenAugmentModal);
+            _augmentModalCloseButton.onClick.AddListener(CloseAugmentModal);
             Refresh();
         }
 
@@ -88,6 +103,10 @@ namespace Alkkagi.UI
             _hideAugmentsToggle.onValueChanged.RemoveListener(ChangeHideAugments);
             _boardPrevButton.onClick.RemoveListener(PreviousBoardSize);
             _boardNextButton.onClick.RemoveListener(NextBoardSize);
+            _targetPrevButton.onClick.RemoveListener(PreviousTargetScore);
+            _targetNextButton.onClick.RemoveListener(NextTargetScore);
+            _augmentSettingsButton.onClick.RemoveListener(OpenAugmentModal);
+            _augmentModalCloseButton.onClick.RemoveListener(CloseAugmentModal);
         }
 
         private void HandleStateChanged()
@@ -116,7 +135,11 @@ namespace Alkkagi.UI
         {
             bool show = IsOnline && _match.View == MatchView.Lobby;
             _panel.SetActive(show);
-            if (!show) return;
+            if (!show)
+            {
+                _augmentModal.SetActive(false);
+                return;
+            }
 
             EnsureAugmentToggles();
             bool host = _match.IsLocalHost;
@@ -136,12 +159,22 @@ namespace Alkkagi.UI
             _boardValueText.text = DescribeBoard(settings.BoardSize);
             _boardPrevButton.gameObject.SetActive(host);
             _boardNextButton.gameObject.SetActive(host);
+            _targetValueText.text = DescribeTarget(settings.TargetScore);
+            _targetPrevButton.gameObject.SetActive(host);
+            _targetNextButton.gameObject.SetActive(host);
 
+            int enabled = 0;
             foreach (var pair in _augmentToggles)
             {
-                pair.Value.SetIsOnWithoutNotify(!settings.IsDisabled(pair.Key));
+                bool on = !settings.IsDisabled(pair.Key);
+                if (on) enabled++;
+                pair.Value.SetIsOnWithoutNotify(on);
                 pair.Value.interactable = host;
             }
+            _augmentSettingsLabel.text = $"증강 설정  ({enabled}/{_augmentToggles.Count})";
+            _augmentModalHint.text = host
+                ? $"나올 증강을 고르세요. 최소 {_gameConfig.MinEnabledAugments}개는 켜져 있어야 해요."
+                : "방장이 고른 증강이에요. 방장만 바꿀 수 있어요.";
 
             _readyButton.gameObject.SetActive(!host);
             _readyLabel.text = _match.IsLocalReady ? "준비 취소" : "준비";
@@ -197,19 +230,18 @@ namespace Alkkagi.UI
         private void ChangeTurnLimit(int step)
         {
             var s = _match.RoomSettings;
-            _match.ChangeRoomSettings(new RoomSettings(Cycle(_gameConfig.TurnSecondOptions, s.TurnSeconds, step), s.PickSeconds, s.DisabledAugments, s.HideAugments, s.BoardSize));
+            _match.ChangeRoomSettings(s.WithTurnSeconds(Cycle(_gameConfig.TurnSecondOptions, s.TurnSeconds, step)));
         }
 
         private void ChangePickLimit(int step)
         {
             var s = _match.RoomSettings;
-            _match.ChangeRoomSettings(new RoomSettings(s.TurnSeconds, Cycle(_gameConfig.PickSecondOptions, s.PickSeconds, step), s.DisabledAugments, s.HideAugments, s.BoardSize));
+            _match.ChangeRoomSettings(s.WithPickSeconds(Cycle(_gameConfig.PickSecondOptions, s.PickSeconds, step)));
         }
 
         private void ChangeHideAugments(bool on)
         {
-            var s = _match.RoomSettings;
-            _match.ChangeRoomSettings(new RoomSettings(s.TurnSeconds, s.PickSeconds, s.DisabledAugments, on, s.BoardSize));
+            _match.ChangeRoomSettings(_match.RoomSettings.WithHideAugments(on));
         }
 
         private static readonly string[] BoardSizeNames = { "작게", "보통", "크게", "아주 크게" };
@@ -233,8 +265,42 @@ namespace Alkkagi.UI
             var s = _match.RoomSettings;
             int options = _gameConfig.BoardSizes.Count + 1;
             int next = ((s.BoardSize + step) % options + options) % options;
-            _match.ChangeRoomSettings(new RoomSettings(s.TurnSeconds, s.PickSeconds, s.DisabledAugments, s.HideAugments, next));
+            _match.ChangeRoomSettings(s.WithBoardSize(next));
         }
+
+        /// <summary>"자동 (4점)" follows the room size; a set target reads as "10점".</summary>
+        private string DescribeTarget(int targetScore)
+        {
+            if (targetScore != RoomSettings.AutoTargetScore) return $"{targetScore}점";
+            int players = Mathf.Max(MatchSettings.MinPlayerCount, _match.RoomPlayers.Count);
+            return $"자동 ({MatchSettings.AutoPointsToWin(_gameConfig.RoundsToWin, players)}점)";
+        }
+
+        private void PreviousTargetScore() => ChangeTargetScore(-1);
+        private void NextTargetScore() => ChangeTargetScore(1);
+
+        /// <summary>Cycles 자동 → each option → 자동.</summary>
+        private void ChangeTargetScore(int step)
+        {
+            var s = _match.RoomSettings;
+            var options = _gameConfig.TargetScoreOptions;
+            int index = 0;
+            for (int i = 0; i < options.Count; i++)
+            {
+                if (options[i] == s.TargetScore) index = i + 1;
+            }
+            int count = options.Count + 1;
+            int next = ((index + step) % count + count) % count;
+            _match.ChangeRoomSettings(s.WithTargetScore(next == 0 ? RoomSettings.AutoTargetScore : options[next - 1]));
+        }
+
+        private void OpenAugmentModal()
+        {
+            _augmentModal.SetActive(true);
+            Refresh();
+        }
+
+        private void CloseAugmentModal() => _augmentModal.SetActive(false);
 
         private static int Cycle(IReadOnlyList<int> options, int current, int step)
         {
@@ -262,7 +328,7 @@ namespace Alkkagi.UI
                 Refresh();
                 return;
             }
-            _match.ChangeRoomSettings(new RoomSettings(s.TurnSeconds, s.PickSeconds, disabled, s.HideAugments, s.BoardSize));
+            _match.ChangeRoomSettings(s.WithDisabledAugments(disabled));
         }
 
         private void EnsureAugmentToggles()
@@ -274,7 +340,13 @@ namespace Alkkagi.UI
                 if (augment == null) continue;
                 var toggle = Instantiate(_augmentToggleTemplate, _augmentToggleTemplate.transform.parent);
                 toggle.name = augment.Id;
-                toggle.GetComponentInChildren<TMP_Text>().text = augment.DisplayName;
+                toggle.transform.Find("Label").GetComponent<TMP_Text>().text = augment is ActiveAugment
+                    ? $"{augment.DisplayName}  <size=70%><color=#E07A1F>액티브</color></size>"
+                    : $"{augment.DisplayName}  <size=70%><color=#2E8C7A>패시브</color></size>";
+                toggle.transform.Find("Description").GetComponent<TMP_Text>().text = augment.Description;
+                var icon = toggle.transform.Find("Icon").GetComponent<Image>();
+                icon.sprite = augment.Icon;
+                icon.enabled = augment.Icon != null;
                 toggle.gameObject.SetActive(true);
                 string id = augment.Id;
                 toggle.onValueChanged.AddListener(on => HandleAugmentToggled(id, on));
