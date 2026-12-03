@@ -14,13 +14,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: Alkkagi.Augments::Alkkagi.Augments.FreezeAugment
   _id: freeze
   _displayName: "\uBA48\uCDB0!"
-  _description: "\uC870\uC900 \uC911 \uC0AC\uC6A9 \xB7 \uB77C\uC6B4\uB4DC 1\uD68C\n\uC0C1\uB300
-    \uB3CC \uD558\uB098\uB97C 2\uD134 \uB3D9\uC548 \uC5BC\uB9BD\uB2C8\uB2E4. \uC5BC\uB9B0
-    \uB3CC\uC740 \uC3E0 \uC218 \uC5C6\uACE0 \uBC00\uB9AC\uC9C0\uB3C4 \uC54A\uC2B5\uB2C8\uB2E4."
+  _description: "\uC870\uC900 \uC911 \uC0AC\uC6A9 \xB7 \uB77C\uC6B4\uB4DC 1\uD68C\n\uC9C0\uC815\uD55C
+    \uB3CC \uD558\uB098(\uC790\uC2E0/\uC0C1\uB300 \uB3CC \uBAA8\uB450 \uAC00\uB2A5)\uB97C
+    2\uD134 \uB3D9\uC548 \uC5BC\uB9BD\uB2C8\uB2E4. \uC5BC\uB9B0 \uB3CC\uC740 \uC3E0
+    \uC218 \uC5C6\uACE0 \uBC00\uB9AC\uC9C0\uB3C4 \uC54A\uC2B5\uB2C8\uB2E4."
   _icon: {fileID: -2640883469976656723, guid: d939e890607246741a3111de7ab043c9, type: 3}
   _chargesPerRound: 1
   _window: 1
-  _target: 1
+  _target: 3
   _targetEffectId: frozen
   _targetEffectTurns: 2
   _turnEffect: 0

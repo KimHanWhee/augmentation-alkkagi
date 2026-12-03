@@ -203,10 +203,7 @@ namespace Alkkagi.Tests.EditMode
             Assert.AreEqual(CommandResult.Ok, state.Shoot(0, 0));
             state.CommitTurn(0, new[] { new StoneData(0, 0, corner, Vector2.Zero, 0.3f) }, NoOuts, NoCharges, NoContacts, out _);  // turn 1: in
             Commit(state);                                  // P1
-            Commit(state);                                  // P2: rotation ends, armed
-            Commit(state);                                  // P0
-            Commit(state);                                  // P1
-            Assert.AreEqual(TurnOutcome.NextTurn, Commit(state));  // P2: one full rotation -> P0 finishes 1st
+            Assert.AreEqual(TurnOutcome.NextTurn, Commit(state));  // P2: the entry rotation ends -> P0 finishes 1st
             Assert.AreEqual(1, state.RoundRanks[0]);
             Assert.IsFalse(state.Stones.Any(s => s.Owner == 0));
             Assert.AreEqual(1, state.CurrentPlayer, "P0 is out of the turn order");

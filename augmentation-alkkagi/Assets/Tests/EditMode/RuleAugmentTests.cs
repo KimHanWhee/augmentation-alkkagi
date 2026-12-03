@@ -62,7 +62,7 @@ namespace Alkkagi.Tests.EditMode
         private static StoneData Stone(MatchState state, int id) => state.Stones.Single(s => s.Id == id);
 
         // ---- 내가 만든 내 세상이야 ----
-        // One "턴" = a full rotation (P0 then P1). The rotation a stone enters in doesn't count; 3 full ones win.
+        // One "턴" = a full rotation (P0 then P1). The rotation a stone enters in counts; 3 rotation ends in the zone win.
 
         /// <summary>Plays empty turns until the round ends or <paramref name="maxTurns"/> pass; returns how many were played.</summary>
         private static int PlayUntilRoundEnds(MatchState state, int maxTurns)
@@ -75,18 +75,17 @@ namespace Alkkagi.Tests.EditMode
         }
 
         [Test]
-        public void Corner_ThreeFullTurnsAfterEntering_WinsTheRound()
+        public void Corner_ThreeTurnsIncludingTheEntry_WinsTheRound()
         {
             var state = StartedWith("corner_world", "heavy");
-            Commit(state, NoOuts, Move(0, Corner));                     // turn 1: enters (this rotation doesn't count)
-            Commit(state, NoOuts);                                      // turn 2: rotation 1 ends, armed
+            Commit(state, NoOuts, Move(0, Corner));                     // turn 1: enters
             Assert.AreEqual(0, state.CornerTurns(0));
-            Commit(state, NoOuts); Commit(state, NoOuts);               // turns 3-4
+            Commit(state, NoOuts);                                      // turn 2: rotation 1 ends, counts
             Assert.AreEqual(1, state.CornerTurns(0));
-            Commit(state, NoOuts); Commit(state, NoOuts);               // turns 5-6
+            Commit(state, NoOuts); Commit(state, NoOuts);               // turns 3-4
             Assert.AreEqual(2, state.CornerTurns(0));
-            Assert.AreEqual(TurnOutcome.NextTurn, Commit(state, NoOuts)); // turn 7
-            Assert.AreEqual(TurnOutcome.RoundWon, Commit(state, NoOuts)); // turn 8: third full rotation
+            Assert.AreEqual(TurnOutcome.NextTurn, Commit(state, NoOuts)); // turn 5
+            Assert.AreEqual(TurnOutcome.RoundWon, Commit(state, NoOuts)); // turn 6: third rotation end
             Assert.AreEqual(0, state.RoundWinner);
             Assert.AreEqual("corner_world", state.LastTriggers.Single().AugmentId);
             Assert.AreEqual("corner_world", state.RoundDecidedBy.Single().AugmentId, "the result card names it");
@@ -102,7 +101,7 @@ namespace Alkkagi.Tests.EditMode
             Commit(state, NoOuts, Move(0, new Vector2(0f, -3.5f)));  // turn 4: P1 pushes it along the edge, out of the zone
             Assert.AreEqual(0, state.CornerTurns(0));
             Commit(state, NoOuts, Move(0, Corner));                  // turn 5: back in
-            Assert.AreEqual(7, PlayUntilRoundEnds(state, 20), "turns 6-12: armed at 6, full rotations end at 8, 10, 12");
+            Assert.AreEqual(5, PlayUntilRoundEnds(state, 20), "turns 6-10: rotations end at 6, 8, 10");
         }
 
         [Test]
@@ -126,7 +125,7 @@ namespace Alkkagi.Tests.EditMode
                 Assert.AreEqual(CommandResult.Ok, state.SkipTurn(out outcome));
                 skips++;
             }
-            Assert.AreEqual(7, skips, "turns 2-8 all timed out");
+            Assert.AreEqual(5, skips, "turns 2-6 all timed out");
             Assert.AreEqual(0, state.RoundWinner);
         }
 
@@ -136,7 +135,7 @@ namespace Alkkagi.Tests.EditMode
             var state = StartedWith("corner_world", "corner_world");
             Commit(state, NoOuts, Move(0, Corner));                  // turn 1: P0 in
             Commit(state, NoOuts, Move(2, new Vector2(3.5f, 3.5f))); // turn 2: P1 in, same rotation
-            Assert.AreEqual(6, PlayUntilRoundEnds(state, 20));       // both finish at turn 8
+            Assert.AreEqual(4, PlayUntilRoundEnds(state, 20));       // both finish at turn 6
             Assert.AreEqual(MatchPhase.RoundEnd, state.Phase);
             Assert.AreEqual(MatchState.NoPlayer, state.RoundWinner);
             Assert.AreEqual(2, state.LastTriggers.Count);
