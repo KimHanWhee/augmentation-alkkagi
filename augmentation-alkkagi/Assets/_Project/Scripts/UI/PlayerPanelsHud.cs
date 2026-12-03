@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Alkkagi.Core;
 using Alkkagi.Gameplay;
 using Alkkagi.Gameplay.Augments;
 using Alkkagi.Gameplay.Config;
@@ -77,22 +78,25 @@ namespace Alkkagi.UI
         }
 
         /// <summary>
-        /// 2 players: one tall panel per side. 3-4: two shorter ones per side, seats placed like the board
-        /// (bottom seat lower left, left seat upper left, top seat upper right, right seat lower right).
+        /// Panels sit where each seat's row appears on this screen (BoardView): bottom row lower left, left row
+        /// upper left, top row upper right, right row lower right. A screen half with a single panel gets one tall
+        /// panel (always the case for 2 players).
         /// </summary>
-        private void Layout(int players)
+        private void Layout(int players, int viewSeat)
         {
-            if (players == _laidOutFor) return;
-            _laidOutFor = players;
+            int key = players * 8 + viewSeat + 1;
+            if (key == _laidOutFor) return;
+            _laidOutFor = key;
             float up = (_compactHeight + _compactGap) * 0.5f;
+            int leftCount = 0;
+            for (int seat = 0; seat < players; seat++)
+                if (IsLeftHalf(BoardView.ScreenSide(seat, viewSeat, players))) leftCount++;
             for (int seat = 0; seat < _panels.Length; seat++)
             {
-                bool left;
-                float y;
-                bool compact = players > 2;
-                if (!compact) { left = seat == 0; y = 0f; }
-                else if (players == 3) { left = seat < 2; y = seat == 0 ? -up : seat == 1 ? up : 0f; compact = seat < 2; }
-                else { left = seat < 2; y = seat == 0 || seat == 3 ? -up : up; }
+                int side = seat < players ? BoardView.ScreenSide(seat, viewSeat, players) : 0;
+                bool left = IsLeftHalf(side);
+                bool compact = (left ? leftCount : players - leftCount) > 1;
+                float y = !compact ? 0f : side == 0 || side == 3 ? -up : up;
 
                 var rect = (RectTransform)_panels[seat].Root.transform;
                 var anchor = new Vector2(left ? 0f : 1f, 0.5f);
@@ -102,12 +106,14 @@ namespace Alkkagi.UI
             }
         }
 
+        private static bool IsLeftHalf(int screenSide) => screenSide == 0 || screenSide == 1;
+
         private void OnDisable() => _match.StateChanged -= Refresh;
 
         private void Refresh()
         {
             bool inMatch = _match.View != MatchView.Lobby && _match.View != MatchView.Connecting;
-            if (inMatch) Layout(_match.PlayerIds.Count);
+            if (inMatch) Layout(_match.PlayerIds.Count, _match.ViewSeat);
             for (int seat = 0; seat < _panels.Length; seat++)
             {
                 var panel = _panels[seat];

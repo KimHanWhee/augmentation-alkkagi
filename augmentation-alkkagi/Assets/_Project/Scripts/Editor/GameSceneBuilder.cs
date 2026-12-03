@@ -166,7 +166,9 @@ namespace Alkkagi.Editor
             float viewHeight = largest * gameConfig.CameraScale * 2f;
             Vector2 size = sprite.bounds.size;
             float scale = Mathf.Max(viewHeight / size.y, viewHeight * WidestAspect / size.x);
-            go.transform.position = new Vector3(camera.transform.position.x, camera.transform.position.y, 0f);
+            // A child of the camera so it stays upright when an online view rolls the board (BoardView).
+            go.transform.SetParent(camera.transform, false);
+            go.transform.localPosition = new Vector3(0f, 0f, -camera.transform.position.z);
             go.transform.localScale = Vector3.one * scale;
         }
 

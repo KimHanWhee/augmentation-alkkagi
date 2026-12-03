@@ -183,6 +183,22 @@ namespace Alkkagi.Gameplay
         public bool IsLocalPlayer(int playerIndex) =>
             _net != null && playerIndex >= 0 && playerIndex < _playerIds.Count && Contains(_net.LocalPlayerIds, _playerIds[playerIndex]);
 
+        /// <summary>The one seat this screen plays (online), shown at the bottom; NoViewSeat on a shared screen.</summary>
+        public int ViewSeat
+        {
+            get
+            {
+                int seat = BoardView.NoViewSeat;
+                for (int i = 0; i < _playerIds.Count; i++)
+                {
+                    if (!IsLocalPlayer(i)) continue;
+                    if (seat != BoardView.NoViewSeat) return BoardView.NoViewSeat;
+                    seat = i;
+                }
+                return seat;
+            }
+        }
+
         /// <summary>Called once by the bootstrap before Start. Pass a library to play with augments.</summary>
         public void Bind(IGameNetwork net, AugmentLibrary augmentLibrary = null)
         {
@@ -521,6 +537,7 @@ namespace Alkkagi.Gameplay
             MatchWinner = MatchState.NoPlayer;
             ApplyCharges(msg.charges);
             if (msg.boardHalfSize > 0f) _board.SetHalfSize(msg.boardHalfSize);
+            _board.SetViewSide(BoardView.ViewSide(ViewSeat, _playerIds.Count));
             var stones = new List<StoneData>(msg.stones.Count);
             foreach (var dto in msg.stones) stones.Add(FromDto(dto));
             _board.Spawn(stones);
