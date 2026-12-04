@@ -68,7 +68,28 @@ namespace Alkkagi.Editor
                 "라운드마다 한 번, 내 돌이 판 밖으로 나가면 자동 발동.\n내 돌을 모두 그 턴 전 자리로 되돌리고(상대 돌은 그대로), 다음 턴을 내가 가져옵니다.",
                 so => SetInt(so, "_chargesPerRound", 1)));
 
+            augments.Add(Make<HawaiiAugment>("hawaii", "니가 가라 하와이",
+                "라운드마다 한 번, 내 돌이 판 밖으로 나가면 자동 발동.\n그 돌과 가장 가까운 상대 돌이 대신 나가고, 내 돌은 그 자리로 옮겨집니다.",
+                so => SetInt(so, "_chargesPerRound", 1)));
+            augments.Add(Make<DomainAugment>("domain", "영역전개",
+                "조준 중 사용 · 라운드 1회\n판 위의 원하는 곳에 원형 영역을 2턴 동안 펼칩니다.\n영역 안의 상대 돌은 마찰이 3배가 되어 거의 움직이지 않아요.",
+                so =>
+                {
+                    SetInt(so, "_chargesPerRound", 1);
+                    so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
+                    SetFloat(so, "_zoneRadius", 1.2f);
+                    SetInt(so, "_zoneTurns", 2);
+                }));
+            augments.Add(Make<EnergyWaveAugment>("energy_wave", "에네르기파",
+                "조준 중 사용 · 라운드 1회\n이번 턴에는 돌을 쏘는 대신 조준한 방향으로 충격파를 날립니다.\n처음 맞은 돌을 강하게 밀어내고, 내 돌은 제자리에 있어요.",
+                so =>
+                {
+                    SetInt(so, "_chargesPerRound", 1);
+                    so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
+                }));
+
             SetObject(augments.Find(a => a.Id == "mirror"), "_crack", UiFactory.LoadSprite(CrackSpritePath));
+            SetEnum(augments.Find(a => a.Id == "domain"), "_target", (int)AugmentTarget.Point);
             // Who can be targeted is a rule, not a tuning number: applied on every build.
             SetEnum(augments.Find(a => a.Id == "freeze"), "_target", (int)AugmentTarget.AnyStone);
             // Icons come from tools/art/slice_icons.py: Art/Icons/icon_<id>.png. A missing one falls back to the name.

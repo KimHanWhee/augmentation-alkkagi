@@ -1,3 +1,4 @@
+using Alkkagi.Core;
 using Alkkagi.Core.Augments;
 using UnityEngine;
 
@@ -59,5 +60,17 @@ namespace Alkkagi.Gameplay.Augments
 
         /// <summary>One of the owner's stones just crossed the edge. Return true to keep it in play.</summary>
         public virtual bool TryRescueFromEdge(AugmentContext context, Stone own) => false;
+
+        /// <summary>
+        /// The owner released a shot this turn. Return true when the augment did something else instead
+        /// (e.g. 에네르기파); the stone itself then stays put.
+        /// </summary>
+        public virtual bool TryReplaceShot(AugmentContext context, Stone shooter, in Shot shot) => false;
+
+        /// <summary>Zones this augment leaves (영역전개): slow-down scale for opponent stones inside. 1 = no change.</summary>
+        public virtual float ZoneDampingScale => 1f;
+
+        /// <summary>Zones this augment leaves: how the circle is drawn on the board.</summary>
+        public virtual Color ZoneColor => new Color(1f, 1f, 1f, 0.2f);
     }
 }

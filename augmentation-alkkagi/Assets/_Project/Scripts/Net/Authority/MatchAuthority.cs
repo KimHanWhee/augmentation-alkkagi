@@ -447,7 +447,8 @@ namespace Alkkagi.Net.Authority
                 return;
             }
 
-            var result = _state.UseAugment(index, msg.augmentId, msg.targetStoneId);
+            var point = msg.targetX.HasValue && msg.targetY.HasValue ? new Vector2(msg.targetX.Value, msg.targetY.Value) : (Vector2?)null;
+            var result = _state.UseAugment(index, msg.augmentId, msg.targetStoneId, point);
             if (result != CommandResult.Ok)
             {
                 // NETWORK.md: refused augment use goes back to the requester only, as AUGMENT_REJECTED.
@@ -460,6 +461,8 @@ namespace Alkkagi.Net.Authority
                 playerId = playerId,
                 augmentId = msg.augmentId,
                 targetStoneId = msg.targetStoneId,
+                targetX = point?.X,
+                targetY = point?.Y,
                 chargesLeft = _state.GetLoadout(index).Find(msg.augmentId).ChargesLeft,
             });
         }
@@ -594,6 +597,14 @@ namespace Alkkagi.Net.Authority
                 deadlineMs = Room.TurnSeconds * 1000,
             };
             foreach (int skipped in _state.SkippedPlayers) msg.skippedPlayerIds.Add(_players[skipped].Id);
+            foreach (var zone in _state.Zones)
+            {
+                msg.zones.Add(new ZoneDto
+                {
+                    playerId = _players[zone.Owner].Id, augmentId = zone.AugmentId,
+                    x = zone.Center.X, y = zone.Center.Y, radius = zone.Radius,
+                });
+            }
             Broadcast(msg);
         }
 

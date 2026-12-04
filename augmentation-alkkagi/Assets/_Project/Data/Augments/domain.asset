@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e4ca4e69e27ee1648a38512de7c2461a, type: 3}
+  m_Name: domain
+  m_EditorClassIdentifier: Alkkagi.Augments::Alkkagi.Augments.DomainAugment
+  _id: domain
+  _displayName: "\uC601\uC5ED\uC804\uAC1C"
+  _description: "\uC870\uC900 \uC911 \uC0AC\uC6A9 \xB7 \uB77C\uC6B4\uB4DC 1\uD68C\n\uD310
+    \uC704\uC758 \uC6D0\uD558\uB294 \uACF3\uC5D0 \uC6D0\uD615 \uC601\uC5ED\uC744
+    2\uD134 \uB3D9\uC548 \uD3BC\uCE69\uB2C8\uB2E4.\n\uC601\uC5ED \uC548\uC758 \uC0C1\uB300
+    \uB3CC\uC740 \uB9C8\uCC30\uC774 3\uBC30\uAC00 \uB418\uC5B4 \uAC70\uC758 \uC6C0\uC9C1\uC774\uC9C0
+    \uC54A\uC544\uC694."
+  _icon: {fileID: 0}
+  _chargesPerRound: 1
+  _window: 1
+  _target: 4
+  _targetEffectId: 
+  _targetEffectTurns: 0
+  _turnEffect: 0
+  _zoneRadius: 1.2
+  _zoneTurns: 2
+  _dampingScale: 3
+  _color: {r: 0.45, g: 0.2, b: 0.75, a: 0.3}

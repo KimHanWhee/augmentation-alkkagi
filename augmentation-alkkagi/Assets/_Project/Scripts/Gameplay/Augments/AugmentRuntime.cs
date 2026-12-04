@@ -214,6 +214,16 @@ namespace Alkkagi.Gameplay.Augments
             foreach (var augment in _owned[hit.B.Owner]) augment.OnOwnStoneHit(_context, hit.B, hit.A, hit);
         }
 
+        /// <summary>An active used this turn may take the place of the shot (e.g. 에네르기파).</summary>
+        public bool TryReplaceShot(int player, Stone shooter, in Shot shot)
+        {
+            foreach (var augment in _owned[player])
+            {
+                if (UsedThisTurn(player, augment) && augment.TryReplaceShot(_context, shooter, shot)) return true;
+            }
+            return false;
+        }
+
         public void ApplyActive(int player, string augmentId, Stone target)
         {
             if (!(_library.Find(augmentId) is ActiveAugment active)) return;

@@ -72,6 +72,16 @@ namespace Alkkagi.Net
     }
 
     [Serializable]
+    public sealed class ZoneDto
+    {
+        public string playerId;
+        public string augmentId;
+        public float x;
+        public float y;
+        public float radius;
+    }
+
+    [Serializable]
     public sealed class StoneDto
     {
         public int id;
@@ -265,8 +275,11 @@ namespace Alkkagi.Net
     public sealed class UseAugmentMsg : NetMessage
     {
         public string augmentId;
-        /// <summary>Required only for augments that need a target.</summary>
+        /// <summary>Required only for augments that target a stone.</summary>
         public int? targetStoneId;
+        /// <summary>Required only for augments that target a point on the board (영역전개).</summary>
+        public float? targetX;
+        public float? targetY;
 
         public UseAugmentMsg() : base(MessageTypes.UseAugment) { }
     }
@@ -312,6 +325,8 @@ namespace Alkkagi.Net
         public string playerId;
         public string augmentId;
         public int? targetStoneId;
+        public float? targetX;
+        public float? targetY;
         public int chargesLeft;
 
         public AugmentUsedMsg() : base(MessageTypes.AugmentUsed) { }
@@ -410,6 +425,8 @@ namespace Alkkagi.Net
         public int deadlineMs;
         /// <summary>Players passed over just before this turn: none of their stones could be shot (all frozen).</summary>
         public List<string> skippedPlayerIds = new List<string>();
+        /// <summary>Every zone still on the board this turn (영역전개); replaces whatever the client showed.</summary>
+        public List<ZoneDto> zones = new List<ZoneDto>();
 
         public TurnStartMsg() : base(MessageTypes.TurnStart) { }
     }

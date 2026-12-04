@@ -33,6 +33,9 @@ namespace Alkkagi.Gameplay
         /// <summary>Gets any press before stones do (e.g. placing a stone on an empty spot). Return true to consume it.</summary>
         public System.Func<Vector2, bool> BoardClickInterceptor { get; set; }
 
+        /// <summary>Gets a released shot before the stone does (e.g. 에네르기파). Return true when it took the shot's place.</summary>
+        public System.Func<Stone, Shot, bool> ShotOverride { get; set; }
+
         /// <summary>Where the pointer is over the board while nothing is being aimed (placement preview).</summary>
         public System.Action<Vector2> PointerHover { get; set; }
 
@@ -73,7 +76,7 @@ namespace Alkkagi.Gameplay
             {
                 if (shot.IsValid)
                 {
-                    _selected.ApplyShot(shot);
+                    if (ShotOverride == null || !ShotOverride(_selected, shot)) _selected.ApplyShot(shot);
                     GameEvents.RaiseShoot(_selected, shot);
                 }
                 EndAim();
