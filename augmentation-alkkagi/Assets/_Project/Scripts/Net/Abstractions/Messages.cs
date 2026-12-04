@@ -72,6 +72,16 @@ namespace Alkkagi.Net
     }
 
     [Serializable]
+    public sealed class ZoneDto
+    {
+        public string playerId;
+        public string augmentId;
+        public float x;
+        public float y;
+        public float radius;
+    }
+
+    [Serializable]
     public sealed class StoneDto
     {
         public int id;
@@ -131,6 +141,19 @@ namespace Alkkagi.Net
     {
         public int a;
         public int b;
+    }
+
+    /// <summary>A beam an augment fired during the shot (에네르기파), so watchers can draw it too.</summary>
+    [Serializable]
+    public sealed class BeamDto
+    {
+        public string augmentId;
+        public float x1;
+        public float y1;
+        public float x2;
+        public float y2;
+        /// <summary>Whether the beam ended on a stone (impact ring and shake) or ran off the board.</summary>
+        public bool hit;
     }
 
     [Serializable]
@@ -210,6 +233,8 @@ namespace Alkkagi.Net
         public List<StoneDto> stones = new List<StoneDto>();
         /// <summary>Hits since the previous snapshot.</summary>
         public List<HitDto> hits = new List<HitDto>();
+        /// <summary>Beams fired since the previous snapshot.</summary>
+        public List<BeamDto> beams = new List<BeamDto>();
 
         public SnapshotMsg() : base(MessageTypes.Snapshot) { }
     }
@@ -265,8 +290,11 @@ namespace Alkkagi.Net
     public sealed class UseAugmentMsg : NetMessage
     {
         public string augmentId;
-        /// <summary>Required only for augments that need a target.</summary>
+        /// <summary>Required only for augments that target a stone.</summary>
         public int? targetStoneId;
+        /// <summary>Required only for augments that target a point on the board (영역전개).</summary>
+        public float? targetX;
+        public float? targetY;
 
         public UseAugmentMsg() : base(MessageTypes.UseAugment) { }
     }
@@ -280,6 +308,7 @@ namespace Alkkagi.Net
         public int tick;
         public List<StoneDto> stones = new List<StoneDto>();
         public List<HitDto> hits = new List<HitDto>();
+        public List<BeamDto> beams = new List<BeamDto>();
 
         public SnapshotRelayMsg() : base(MessageTypes.SnapshotRelay) { }
     }
@@ -312,6 +341,8 @@ namespace Alkkagi.Net
         public string playerId;
         public string augmentId;
         public int? targetStoneId;
+        public float? targetX;
+        public float? targetY;
         public int chargesLeft;
 
         public AugmentUsedMsg() : base(MessageTypes.AugmentUsed) { }
@@ -410,6 +441,8 @@ namespace Alkkagi.Net
         public int deadlineMs;
         /// <summary>Players passed over just before this turn: none of their stones could be shot (all frozen).</summary>
         public List<string> skippedPlayerIds = new List<string>();
+        /// <summary>Every zone still on the board this turn (영역전개); replaces whatever the client showed.</summary>
+        public List<ZoneDto> zones = new List<ZoneDto>();
 
         public TurnStartMsg() : base(MessageTypes.TurnStart) { }
     }

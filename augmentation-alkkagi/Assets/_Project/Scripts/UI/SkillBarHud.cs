@@ -130,6 +130,7 @@ namespace Alkkagi.UI
             {
                 case AugmentTarget.OwnStone: return "대상이 될 내 돌을 클릭하세요";
                 case AugmentTarget.AnyStone: return "대상이 될 돌을 클릭하세요";
+                case AugmentTarget.Point: return "펼칠 곳을 클릭하세요";
                 default: return "대상이 될 상대 돌을 클릭하세요";
             }
         }

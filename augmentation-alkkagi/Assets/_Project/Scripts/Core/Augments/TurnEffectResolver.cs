@@ -28,6 +28,23 @@ namespace Alkkagi.Core.Augments
             _shooter = shooter;
         }
 
+        /// <summary>
+        /// Effects resolve in this order, not in the order they were used: owners change first, so a copy is made
+        /// of the stone as it ends the turn (a stolen stone copies as the stealer's).
+        /// </summary>
+        private static readonly AugmentTurnEffect[] ResolutionOrder =
+        {
+            AugmentTurnEffect.ConvertHitStones,
+            AugmentTurnEffect.CopyOnFirstHit,
+            AugmentTurnEffect.KnockoutOrLose,
+        };
+
+        public static int OrderOf(AugmentTurnEffect effect)
+        {
+            int index = Array.IndexOf(ResolutionOrder, effect);
+            return index < 0 ? ResolutionOrder.Length : index;
+        }
+
         public void Apply(AugmentTurnEffect effect, ref int nextStoneId)
         {
             switch (effect)

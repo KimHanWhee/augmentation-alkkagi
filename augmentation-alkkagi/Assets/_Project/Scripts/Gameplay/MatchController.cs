@@ -52,6 +52,7 @@ namespace Alkkagi.Gameplay
         private float _snapshotTimer;
         // Hits simulated since the last snapshot, sent along so watchers get the same impact feedback.
         private readonly List<HitDto> _pendingHits = new List<HitDto>();
+        private readonly List<FiredBeam> _beamBuffer = new List<FiredBeam>();
         // Every touching pair of this shot, first touch order, for TURN_COMMIT.contacts.
         private readonly List<ContactDto> _turnContacts = new List<ContactDto>();
         private readonly HashSet<(int, int)> _turnContactPairs = new HashSet<(int, int)>();
@@ -301,7 +302,11 @@ namespace Alkkagi.Gameplay
             _shooter.StoneClickInterceptor = InterceptTargetClick;
             _shooter.BoardClickInterceptor = InterceptPlacementClick;
             _shooter.PointerHover = ShowPlacementPreview;
+            _shooter.ShotOverride = ReplaceShot;
         }
+
+        private bool ReplaceShot(Stone stone, Shot shot) =>
+            _augments != null && View == MatchView.Aiming && IsLocalTurn && _augments.TryReplaceShot(CurrentPlayer, stone, shot);
 
         private void OnEnable()
         {
@@ -355,6 +360,13 @@ namespace Alkkagi.Gameplay
             foreach (var s in _liveBuffer) msg.stones.Add(ToDto(s));
             msg.hits.AddRange(_pendingHits);
             _pendingHits.Clear();
+            if (_augments != null)
+            {
+                _beamBuffer.Clear();
+                _augments.TakePendingBeams(_beamBuffer);
+                foreach (var beam in _beamBuffer)
+                    msg.beams.Add(new BeamDto { augmentId = beam.AugmentId, x1 = beam.From.x, y1 = beam.From.y, x2 = beam.To.x, y2 = beam.To.y, hit = beam.Hit });
+            }
             _net.SendSnapshot(msg);
         }
 
@@ -363,6 +375,17 @@ namespace Alkkagi.Gameplay
 
         private bool InterceptPlacementClick(Vector2 world)
         {
+            if (Targeting != null && Targeting.Target == AugmentTarget.Point)
+            {
+                // Clicks anywhere off the board keep targeting open, like a click on a stone that can't be picked.
+                if (_board.IsInside(world))
+                {
+                    _net.SendUseAugment(new UseAugmentMsg { augmentId = Targeting.Id, targetX = world.x, targetY = world.y });
+                    SetTargeting(null);
+                    StateChanged?.Invoke();
+                }
+                return true;
+            }
             if (!IsLocalPlacing) return false;
             if (_board.IsFreeSpot(world)) _net.SendPlaceStone(new PlaceStoneMsg { x = world.x, y = world.y });
             else Notice?.Invoke("거기에는 놓을 수 없어요");
@@ -372,6 +395,9 @@ namespace Alkkagi.Gameplay
 
         private void ShowPlacementPreview(Vector2 world)
         {
+            if (Targeting != null && Targeting.Target == AugmentTarget.Point)
+                _board.ShowZoneGhost(world, Targeting.ZoneRadius, Targeting.ZoneColor, _board.IsInside(world));
+            else _board.HideZoneGhost();
             if (IsLocalPlacing) _board.ShowPlacementGhost(world, Placer, _board.IsFreeSpot(world));
             else _board.HidePlacementGhost();
         }
@@ -445,8 +471,8 @@ namespace Alkkagi.Gameplay
         {
             if (View != MatchView.Simulating) return;
 
-            // Hits from the last moments of the shot would otherwise never reach the watchers.
-            if (_pendingHits.Count > 0) SendSnapshot();
+            // Hits (and a beam that hit nothing, which settles at once) would otherwise never reach the watchers.
+            if (_pendingHits.Count > 0 || (_augments != null && _augments.HasPendingBeams)) SendSnapshot();
             _board.CollectTurnState(_liveBuffer, _outBuffer);
             var msg = new TurnCommitMsg();
             foreach (var s in _liveBuffer) msg.stones.Add(ToDto(s));
@@ -551,6 +577,7 @@ namespace Alkkagi.Gameplay
             var stones = new List<StoneData>(msg.stones.Count);
             foreach (var dto in msg.stones) stones.Add(FromDto(dto));
             _board.Spawn(stones);
+            _board.ClearZones();
             RememberConfirmed(stones);
             _shotUnconfirmed = false;
         }
@@ -580,6 +607,7 @@ namespace Alkkagi.Gameplay
             _turnContactPairs.Clear();
             _snapshotTimer = 0f;
             _board.SetRemoteControlled(!IsLocalTurn);
+            _board.SetZones(ZoneViews(msg.zones));
             // Stones may have gone out last turn; stat augments that depend on the count update now.
             _board.RefreshStats();
             _augments?.EndTurn();
@@ -600,6 +628,8 @@ namespace Alkkagi.Gameplay
                 GameEvents.RaiseCollision(replayed);
                 _augments?.HandleHitSeen(replayed);
             }
+            foreach (var beam in msg.beams)
+                _augments?.HandleBeamSeen(beam.augmentId, new Vector2(beam.x1, beam.y1), new Vector2(beam.x2, beam.y2), beam.hit);
             // The first snapshot is how a watcher learns the opponent has shot.
             if (View == MatchView.Aiming) SetView(MatchView.Simulating);
         }
@@ -638,10 +668,13 @@ namespace Alkkagi.Gameplay
             _augments.SetCharge(player, msg.augmentId, msg.chargesLeft);
             var target = msg.targetStoneId.HasValue ? FindStone(msg.targetStoneId.Value) : null;
             _augments.ApplyActive(player, msg.augmentId, target);
-            // Pop the name where it acted: the target, else the stone just shot (known only to the shooter).
-            var where = target != null ? target : _augments.Context.ShotStone;
             var augment = _augments.Library.Find(msg.augmentId);
-            if (augment != null) GameEvents.RaiseAugmentTriggered(augment, player, where != null ? where.Position : (Vector2?)null);
+            Vector2? point = msg.targetX.HasValue && msg.targetY.HasValue ? new Vector2(msg.targetX.Value, msg.targetY.Value) : (Vector2?)null;
+            if (point.HasValue && augment is ActiveAugment active)
+                _board.AddZone(new Board.ZoneView(player, point.Value, active.ZoneRadius, augment.ZoneDampingScale, augment.ZoneColor));
+            // Pop the name where it acted: the target or spot, else the stone just shot (known only to the shooter).
+            var where = target != null ? target.Position : point ?? (_augments.Context.ShotStone != null ? _augments.Context.ShotStone.Position : (Vector2?)null);
+            if (augment != null) GameEvents.RaiseAugmentTriggered(augment, player, where);
             StateChanged?.Invoke();
         }
 
@@ -715,6 +748,18 @@ namespace Alkkagi.Gameplay
             {
                 int player = _playerIds.IndexOf(pair.Key);
                 if (player >= 0) _augments.SetCharges(player, pair.Value);
+            }
+        }
+
+        private IEnumerable<Board.ZoneView> ZoneViews(List<ZoneDto> zones)
+        {
+            if (zones == null || _augments == null) yield break;
+            foreach (var zone in zones)
+            {
+                var augment = _augments.Library.Find(zone.augmentId);
+                if (augment == null) continue;
+                yield return new Board.ZoneView(_playerIds.IndexOf(zone.playerId), new Vector2(zone.x, zone.y), zone.radius,
+                    augment.ZoneDampingScale, augment.ZoneColor);
             }
         }
 

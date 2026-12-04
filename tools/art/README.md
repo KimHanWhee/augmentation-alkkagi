@@ -30,4 +30,9 @@ square 256px icons named `icon_<augment id>.png`. The Augment Asset builder wire
 python tools/art/slice_icons.py tools/art/source/icons_sheet.png augmentation-alkkagi/Assets/_Project/Art/Icons
 ```
 
-A new augment needs a new icon: generate it in the same style and save it as `Art/Icons/icon_<id>.png`.
+A new augment needs a new icon: generate a sheet in the same style (same prompt wording, transparent
+background) and pass its column count and ids:
+
+```
+python tools/art/slice_icons.py tools/art/source/icons_sheet_2.png augmentation-alkkagi/Assets/_Project/Art/Icons 3 hawaii,domain,energy_wave
+```

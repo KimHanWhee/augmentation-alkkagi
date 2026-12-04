@@ -95,6 +95,7 @@ namespace Alkkagi.Core
         private int _nextStoneId;
         // Actives used this turn whose effect lands when the turn is committed.
         private readonly List<AugmentDef> _turnEffects = new List<AugmentDef>();
+        private readonly List<BoardZone> _zones = new List<BoardZone>();
         // 진.보 succeeded: who is placing, and who moves after (a rewind may have claimed the next turn).
         private int _placer = NoPlayer;
         private int _afterPlacement = NoPlayer;
@@ -128,6 +129,8 @@ namespace Alkkagi.Core
         public IReadOnlyList<int> Scores => _scores;
         public IEnumerable<StoneData> Stones => _stones.Values;
         public MatchSettings Settings => _settings;
+        /// <summary>Zones augments left on the board this round (영역전개), oldest first.</summary>
+        public IReadOnlyList<BoardZone> Zones => _zones;
         /// <summary>Players passed over at the start of the current turn because none of their stones could be shot.</summary>
         public IReadOnlyList<int> SkippedPlayers => _skippedPlayers;
         /// <summary>Rule-side passives that fired during the last commit or skipped turn (for AUGMENT_TRIGGERED).</summary>
@@ -265,8 +268,12 @@ namespace Alkkagi.Core
             return CommandResult.Ok;
         }
 
-        /// <param name="targetStoneId">Required when the augment needs a target; ignored otherwise.</param>
-        public CommandResult UseAugment(int player, string augmentId, int? targetStoneId)
+        public CommandResult UseAugment(int player, string augmentId, int? targetStoneId) =>
+            UseAugment(player, augmentId, targetStoneId, null);
+
+        /// <param name="targetStoneId">Required when the augment targets a stone; ignored otherwise.</param>
+        /// <param name="targetPoint">Required when the augment targets a point on the board; ignored otherwise.</param>
+        public CommandResult UseAugment(int player, string augmentId, int? targetStoneId, Vector2? targetPoint)
         {
             if (Phase != MatchPhase.Aim && Phase != MatchPhase.Simulating) return CommandResult.WrongPhase;
             if (player != CurrentPlayer) return CommandResult.NotYourTurn;
@@ -277,7 +284,12 @@ namespace Alkkagi.Core
             if (!instance.CanUse) return CommandResult.NoCharges;
 
             StoneData target = default;
-            if (instance.Def.NeedsTarget)
+            if (instance.Def.TargetsPoint)
+            {
+                if (targetPoint == null || new BoardRules(_settings.BoardHalfSize).IsOut(targetPoint.Value))
+                    return CommandResult.InvalidTarget;
+            }
+            else if (instance.Def.NeedsTarget)
             {
                 if (targetStoneId == null || !_stones.TryGetValue(targetStoneId.Value, out target))
                     return CommandResult.InvalidTarget;
@@ -289,6 +301,8 @@ namespace Alkkagi.Core
             if (instance.Def.TurnEffect != AugmentTurnEffect.None) _turnEffects.Add(instance.Def);
             if (instance.Def.TargetEffectId != null)
                 AddEffect(target, new StoneEffect(instance.Def.TargetEffectId, Turn + instance.Def.TargetEffectTurns));
+            if (instance.Def.TargetsPoint)
+                _zones.Add(new BoardZone(player, augmentId, targetPoint.Value, instance.Def.ZoneRadius, Turn + instance.Def.ZoneTurns));
             return CommandResult.Ok;
         }
 
@@ -345,7 +359,7 @@ namespace Alkkagi.Core
             if (_turnEffects.Count > 0)
             {
                 var resolver = new TurnEffectResolver(_settings, _stones, ownerBefore, contacts, outStoneIds.ToList(), player);
-                foreach (var def in _turnEffects)
+                foreach (var def in _turnEffects.OrderBy(d => TurnEffectResolver.OrderOf(d.TurnEffect)))
                 {
                     if (def.TurnEffect == AugmentTurnEffect.KnockoutOrLose) knockoutOrLose = def;
                     else resolver.Apply(def.TurnEffect, ref _nextStoneId);
@@ -736,6 +750,7 @@ namespace Alkkagi.Core
             Turn++;
             _turnEffects.Clear();
             ExpireEffects();
+            _zones.RemoveAll(zone => zone.UntilTurn < Turn);
             Phase = MatchPhase.Aim;
         }
 
@@ -801,6 +816,7 @@ namespace Alkkagi.Core
             foreach (var stone in StoneLayout.CreateRows(_settings)) _stones.Add(stone.Id, stone);
             _nextStoneId = _stones.Count == 0 ? 0 : _stones.Keys.Max() + 1;
             _turnEffects.Clear();
+            _zones.Clear();
             _placer = NoPlayer;
             _afterPlacement = NoPlayer;
             _cornerTurns.Clear();

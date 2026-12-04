@@ -23,6 +23,8 @@ namespace Alkkagi.Core.Augments
         OpponentStone,
         OwnStone,
         AnyStone,
+        /// <summary>A spot on the board rather than a stone (e.g. a zone's center).</summary>
+        Point,
     }
 
     /// <summary>
@@ -88,11 +90,15 @@ namespace Alkkagi.Core.Augments
         public float RuleZone { get; }
         /// <summary>CornerWin: consecutive turn ends needed in a zone.</summary>
         public int RuleTurns { get; }
+        /// <summary>Point target: radius of the zone left on the board, in world units.</summary>
+        public float ZoneRadius { get; }
+        /// <summary>Point target: how many more turn ends the zone survives after the current turn.</summary>
+        public int ZoneTurns { get; }
 
         public AugmentDef(string id, AugmentKind kind, AugmentWindow window = AugmentWindow.None, int chargesPerRound = 0,
             AugmentTarget target = AugmentTarget.None, string targetEffectId = null, int targetEffectTurns = 0,
             AugmentTurnEffect turnEffect = AugmentTurnEffect.None, AugmentRule rule = AugmentRule.None,
-            float ruleZone = 0f, int ruleTurns = 0)
+            float ruleZone = 0f, int ruleTurns = 0, float zoneRadius = 0f, int zoneTurns = 0)
         {
             if (string.IsNullOrEmpty(id)) throw new ArgumentException("Augment id is required.", nameof(id));
             if (chargesPerRound < 0) throw new ArgumentOutOfRangeException(nameof(chargesPerRound));
@@ -111,6 +117,9 @@ namespace Alkkagi.Core.Augments
                 throw new ArgumentException($"Augment '{id}' needs a corner zone size and turn count.");
             if (kind == AugmentKind.Passive && turnEffect != AugmentTurnEffect.None)
                 throw new ArgumentException($"Passive augment '{id}' cannot have a turn effect.", nameof(turnEffect));
+            if (target == AugmentTarget.Point && zoneRadius <= 0f)
+                throw new ArgumentException($"Augment '{id}' targets a point but leaves no zone.", nameof(zoneRadius));
+            if (zoneTurns < 0) throw new ArgumentOutOfRangeException(nameof(zoneTurns));
 
             Id = id;
             Kind = kind;
@@ -123,8 +132,11 @@ namespace Alkkagi.Core.Augments
             Rule = rule;
             RuleZone = ruleZone;
             RuleTurns = ruleTurns;
+            ZoneRadius = zoneRadius;
+            ZoneTurns = zoneTurns;
         }
 
         public bool NeedsTarget => Target != AugmentTarget.None;
+        public bool TargetsPoint => Target == AugmentTarget.Point;
     }
 }

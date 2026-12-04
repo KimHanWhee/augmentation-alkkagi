@@ -42,6 +42,7 @@ namespace Alkkagi.Gameplay
         private readonly Dictionary<int, RemoteTarget> _remoteTargets = new Dictionary<int, RemoteTarget>();
         private readonly HashSet<int> _snapshotIds = new HashSet<int>();
         private bool _remote;
+        private Feel.CameraShake _cameraShake;
 
         private struct RemoteTarget
         {
@@ -59,10 +60,15 @@ namespace Alkkagi.Gameplay
         private readonly List<StoneData> _freeSpotBuffer = new List<StoneData>();
         // Board decorations owned by augments (corner zones); cleared when a match resets.
         private readonly List<GameObject> _augmentMarks = new List<GameObject>();
+        // Zones from actives (영역전개): drawn, and slowing opponent stones inside during the local simulation.
+        private readonly List<ZoneView> _zones = new List<ZoneView>();
+        private readonly List<GameObject> _zoneMarks = new List<GameObject>();
+        private SpriteRenderer _zoneGhost;
         public SettleState SettleState => _settle?.State ?? SettleState.Idle;
         public bool IsSimulating => SettleState == SettleState.Moving;
         public float MaxSpeed { get; private set; }
         public float HalfSize => _halfSize > 0f ? _halfSize : _gameConfig.BoardHalfSize;
+        public float StoneRadius => _physicsConfig.StoneRadius;
         // Set per match from ROUND_START; 0 until then (the config's default board).
         private float _halfSize;
         private Camera _camera;
@@ -362,6 +368,202 @@ namespace Alkkagi.Gameplay
 
         public void Freeze(Stone stone) => stone.SetFrozen(true, _frozenTint, _frozenOverlay);
 
+        /// <summary>A zone as the board needs it (영역전개): where, whose, and how it slows opponent stones.</summary>
+        public readonly struct ZoneView
+        {
+            public readonly int Owner;
+            public readonly Vector2 Center;
+            public readonly float Radius;
+            public readonly float DampingScale;
+            public readonly Color Color;
+
+            public ZoneView(int owner, Vector2 center, float radius, float dampingScale, Color color)
+            {
+                Owner = owner;
+                Center = center;
+                Radius = radius;
+                DampingScale = dampingScale;
+                Color = color;
+            }
+        }
+
+        /// <summary>Replace every zone with the authority's list (TURN_START).</summary>
+        public void SetZones(IEnumerable<ZoneView> zones)
+        {
+            ClearZones();
+            foreach (var zone in zones) AddZone(zone);
+        }
+
+        /// <summary>A zone just placed (AUGMENT_USED); it acts on this turn's shot already.</summary>
+        public void AddZone(ZoneView zone)
+        {
+            _zones.Add(zone);
+            _zoneMarks.Add(CreateCircle("Zone", zone.Center, zone.Radius, zone.Color).gameObject);
+        }
+
+        public void ClearZones()
+        {
+            _zones.Clear();
+            foreach (var mark in _zoneMarks)
+            {
+                if (mark != null) Destroy(mark);
+            }
+            _zoneMarks.Clear();
+            foreach (var stone in _stones)
+            {
+                if (!stone.IsOut) stone.SetZoneDampingScale(1f);
+            }
+        }
+
+        /// <summary>Preview of a zone under the pointer while picking where to put it.</summary>
+        public void ShowZoneGhost(Vector2 center, float radius, Color color, bool valid)
+        {
+            if (_zoneGhost == null) _zoneGhost = CreateCircle("ZoneGhost", center, radius, color);
+            _zoneGhost.transform.position = center;
+            _zoneGhost.transform.localScale = Vector3.one * (radius * 2f);
+            _zoneGhost.color = valid ? color : _ghostInvalidColor;
+            _zoneGhost.enabled = true;
+        }
+
+        public void HideZoneGhost()
+        {
+            if (_zoneGhost != null) _zoneGhost.enabled = false;
+        }
+
+        /// <summary>The point is on the board (where a zone may be centered).</summary>
+        public bool IsInside(Vector2 point) => !_rules.IsOut(point.ToNumerics());
+
+        private SpriteRenderer CreateCircle(string name, Vector2 center, float radius, Color color)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            go.transform.position = center;
+            go.transform.localScale = Vector3.one * (radius * 2f);
+            var circle = go.AddComponent<SpriteRenderer>();
+            circle.sprite = PlaceholderSprites.Circle;
+            circle.color = color;
+            // Over the board art, under the stones.
+            circle.sortingOrder = _surface.sortingOrder + 1;
+            return circle;
+        }
+
+        private float ZoneDampingFor(Stone stone)
+        {
+            float scale = 1f;
+            foreach (var zone in _zones)
+            {
+                if (zone.Owner == stone.Owner) continue;
+                if ((stone.Position - zone.Center).sqrMagnitude <= zone.Radius * zone.Radius) scale *= zone.DampingScale;
+            }
+            return scale;
+        }
+
+        /// <summary>A straight beam that fades out (에네르기파). Visual only.</summary>
+        /// <summary>
+        /// A beam that shoots out from <paramref name="from"/> to <paramref name="to"/>, then thins and fades:
+        /// a white core inside a coloured glow, a ring bursting at the muzzle, and on a hit a ring and a shake at the end.
+        /// </summary>
+        public void PlayBeam(Vector2 from, Vector2 to, bool hit, BeamLook look)
+        {
+            var root = new GameObject("Beam").transform;
+            root.SetParent(transform, false);
+            Vector2 span = to - from;
+            root.position = from;
+            root.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(span.y, span.x) * Mathf.Rad2Deg);
+            var glow = BeamLayer(root, "Glow", look.GlowColor, GhostSortingOrder);
+            var core = BeamLayer(root, "Core", look.CoreColor, GhostSortingOrder + 1);
+            StartCoroutine(AnimateBeam(root, glow, core, span.magnitude, look));
+
+            Burst(from, look.Width, look.GlowColor, look);
+            if (!hit) return;
+            StartCoroutine(AfterDelay(look.GrowSeconds, () =>
+            {
+                Burst(to, look.Width, look.CoreColor, look);
+                if (_cameraShake == null && Camera.main != null) Camera.main.TryGetComponent(out _cameraShake);
+                if (_cameraShake != null) _cameraShake.Shake(look.ShakeAmplitude, look.ShakeSeconds);
+            }));
+        }
+
+        private static SpriteRenderer BeamLayer(Transform root, string name, Color color, int order)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(root, false);
+            var renderer = go.AddComponent<SpriteRenderer>();
+            renderer.sprite = PlaceholderSprites.Square;
+            renderer.color = color;
+            renderer.sortingOrder = order;
+            return renderer;
+        }
+
+        private static System.Collections.IEnumerator AnimateBeam(Transform root, SpriteRenderer glow, SpriteRenderer core,
+            float length, BeamLook look)
+        {
+            float total = look.GrowSeconds + look.FadeSeconds;
+            for (float t = 0f; t < total; t += Time.deltaTime)
+            {
+                if (root == null) yield break;
+                // Grow: the tip races out along the aim. Fade: the beam thins to nothing in place.
+                float reach = look.GrowSeconds > 0f ? Mathf.Clamp01(t / look.GrowSeconds) : 1f;
+                float fade = t <= look.GrowSeconds || look.FadeSeconds <= 0f ? 0f : (t - look.GrowSeconds) / look.FadeSeconds;
+                float thickness = 1f - fade * fade;
+                SetBeamLayer(glow, length * reach, look.Width * thickness, look.GlowColor, 1f - fade);
+                SetBeamLayer(core, length * reach, look.Width * look.CoreWidthScale * thickness, look.CoreColor, 1f - fade);
+                yield return null;
+            }
+            if (root != null) Destroy(root.gameObject);
+        }
+
+        private static void SetBeamLayer(SpriteRenderer layer, float length, float width, Color color, float alpha)
+        {
+            layer.transform.localPosition = new Vector3(length * 0.5f, 0f, 0f);
+            layer.transform.localScale = new Vector3(length, width, 1f);
+            layer.color = new Color(color.r, color.g, color.b, color.a * alpha);
+        }
+
+        /// <summary>A ring that bursts outward from <paramref name="at"/> and fades.</summary>
+        private void Burst(Vector2 at, float size, Color color, BeamLook look)
+        {
+            var go = new GameObject("BeamBurst");
+            go.transform.SetParent(transform, false);
+            go.transform.position = at;
+            var ring = go.AddComponent<SpriteRenderer>();
+            ring.sprite = PlaceholderSprites.Ring;
+            ring.color = color;
+            ring.sortingOrder = GhostSortingOrder + 1;
+            StartCoroutine(AnimateBurst(ring, size, size * look.BurstScale, look.BurstSeconds));
+        }
+
+        private static System.Collections.IEnumerator AnimateBurst(SpriteRenderer ring, float fromSize, float toSize, float seconds)
+        {
+            Color start = ring.color;
+            for (float t = 0f; t < seconds; t += Time.deltaTime)
+            {
+                if (ring == null) yield break;
+                float k = t / seconds;
+                // Ease out: fast at first, settling as it fades.
+                float size = Mathf.Lerp(fromSize, toSize, 1f - (1f - k) * (1f - k));
+                ring.transform.localScale = new Vector3(size, size, 1f);
+                ring.color = new Color(start.r, start.g, start.b, start.a * (1f - k));
+                yield return null;
+            }
+            if (ring != null) Destroy(ring.gameObject);
+        }
+
+        private static System.Collections.IEnumerator AfterDelay(float seconds, Action action)
+        {
+            if (seconds > 0f) yield return new WaitForSeconds(seconds);
+            action();
+        }
+
+        /// <summary>Send a live stone off the board now (e.g. 니가 가라 하와이); it is reported out like any other.</summary>
+        public void KnockOut(Stone stone)
+        {
+            if (stone.IsOut || _remote) return;
+            stone.Fall(_fallDuration);
+            _outThisShot.Add(stone.Id);
+            GameEvents.RaiseStoneOut(stone);
+        }
+
         private Sprite StoneSpriteFor(int owner) =>
             owner >= 0 && owner < _stoneSprites.Length ? _stoneSprites[owner] : null;
 
@@ -431,6 +633,7 @@ namespace Alkkagi.Gameplay
                     GameEvents.RaiseStoneOut(stone);
                     continue;
                 }
+                stone.SetZoneDampingScale(ZoneDampingFor(stone));
                 maxSpeed = Mathf.Max(maxSpeed, stone.Speed);
             }
             MaxSpeed = maxSpeed;
