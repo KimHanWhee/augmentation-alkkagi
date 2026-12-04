@@ -71,7 +71,7 @@ namespace Alkkagi.Gameplay.Augments
         /// Visual only: draw a beam this augment fired (AugmentContext.FireBeam). Runs on the shooter's screen and
         /// again on every watcher's when the snapshot carrying it arrives.
         /// </summary>
-        public virtual void ShowBeam(AugmentContext context, Vector2 from, Vector2 to) { }
+        public virtual void ShowBeam(AugmentContext context, Vector2 from, Vector2 to, bool hit) { }
 
         /// <summary>Zones this augment leaves (영역전개): slow-down scale for opponent stones inside. 1 = no change.</summary>
         public virtual float ZoneDampingScale => 1f;

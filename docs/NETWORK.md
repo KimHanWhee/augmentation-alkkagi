@@ -31,7 +31,7 @@
 | `PICK_AUGMENT` | 증강 선택 | `augmentId` |
 | `REROLL_AUGMENT` | 리롤 (패배자 1회) | - |
 | `SHOOT` | 발사 (슈터) | `stoneId`, `dirX`, `dirY`, `power` |
-| `SNAPSHOT` | 시뮬레이션 중 `GameConfig.snapshotRate`(기본 20Hz) 주기 (슈터). `tick`은 턴마다 1부터 | `tick`, `stones[]` (아직 판 위에 있는 돌만), `hits[]` (직전 스냅샷 이후 돌끼리 충돌), `beams[]` (직전 스냅샷 이후 증강이 쏜 빔 `{augmentId, x1, y1, x2, y2}`, 예: 에네르기파. 받는 쪽은 그림만 그린다) |
+| `SNAPSHOT` | 시뮬레이션 중 `GameConfig.snapshotRate`(기본 20Hz) 주기 (슈터). `tick`은 턴마다 1부터 | `tick`, `stones[]` (아직 판 위에 있는 돌만), `hits[]` (직전 스냅샷 이후 돌끼리 충돌), `beams[]` (직전 스냅샷 이후 증강이 쏜 빔 `{augmentId, x1, y1, x2, y2, hit}`, `hit`은 빔이 돌에 맞고 끝났는지, 예: 에네르기파. 받는 쪽은 그림만 그린다) |
 | `TURN_COMMIT` | 전체 정지 (슈터) | `stones[]`, `outStoneIds[]`, `chargeUses[]`, `contacts[]` (이번 샷에서 맞닿은 돌 쌍, 처음 닿은 순서, 쌍마다 한 번) |
 | `USE_AUGMENT` | 액티브 사용 | `augmentId`, `targetStoneId?`, `targetX?`, `targetY?` (지점을 고르는 증강만, 예: 영역전개) |
 | `PLACE_STONE` | 진.보 성공 뒤 보너스 돌을 놓을 곳 (`PLACEMENT_START`를 받은 사람만) | `x`, `y` |

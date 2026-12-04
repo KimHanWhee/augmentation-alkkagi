@@ -152,6 +152,8 @@ namespace Alkkagi.Net
         public float y1;
         public float x2;
         public float y2;
+        /// <summary>Whether the beam ended on a stone (impact ring and shake) or ran off the board.</summary>
+        public bool hit;
     }
 
     [Serializable]

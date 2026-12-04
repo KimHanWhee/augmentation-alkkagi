@@ -36,7 +36,7 @@ namespace Alkkagi.Gameplay.Augments
         public void BumpShotCounter(Augment augment) => _runtime.BumpShotCounter(augment);
 
         /// <summary>Draw this augment's beam here and send it to the watchers with the next snapshot.</summary>
-        public void FireBeam(Augment augment, Vector2 from, Vector2 to) => _runtime.FireBeam(augment, from, to);
+        public void FireBeam(Augment augment, Vector2 from, Vector2 to, bool hit) => _runtime.FireBeam(augment, from, to, hit);
 
         /// <summary>A passive visibly fired (for the popup). Repeats within one shot are dropped so hits don't spam it.</summary>
         public void ReportTriggered(Augment augment, int owner, Vector2 at) => _runtime.ReportTriggered(augment, owner, at);
@@ -47,9 +47,11 @@ namespace Alkkagi.Gameplay.Augments
         public readonly string AugmentId;
         public readonly Vector2 From;
         public readonly Vector2 To;
+        public readonly bool Hit;
 
-        public FiredBeam(string augmentId, Vector2 from, Vector2 to)
+        public FiredBeam(string augmentId, Vector2 from, Vector2 to, bool hit)
         {
+            Hit = hit;
             AugmentId = augmentId;
             From = from;
             To = to;
@@ -136,10 +138,10 @@ namespace Alkkagi.Gameplay.Augments
             _pendingUses.Add(new ChargeUse(player, augmentId));
         }
 
-        internal void FireBeam(Augment augment, Vector2 from, Vector2 to)
+        internal void FireBeam(Augment augment, Vector2 from, Vector2 to, bool hit)
         {
-            augment.ShowBeam(_context, from, to);
-            _pendingBeams.Add(new FiredBeam(augment.Id, from, to));
+            augment.ShowBeam(_context, from, to, hit);
+            _pendingBeams.Add(new FiredBeam(augment.Id, from, to, hit));
         }
 
         /// <summary>Beams fired here since the last call, for the next SNAPSHOT.</summary>
@@ -152,10 +154,10 @@ namespace Alkkagi.Gameplay.Augments
         public bool HasPendingBeams => _pendingBeams.Count > 0;
 
         /// <summary>A beam the shooter fired, replayed on this watcher's screen.</summary>
-        public void HandleBeamSeen(string augmentId, Vector2 from, Vector2 to)
+        public void HandleBeamSeen(string augmentId, Vector2 from, Vector2 to, bool hit)
         {
             var augment = _library.Find(augmentId);
-            if (augment != null) augment.ShowBeam(_context, from, to);
+            if (augment != null) augment.ShowBeam(_context, from, to, hit);
         }
 
         internal void ReportTriggered(Augment augment, int owner, Vector2 at)

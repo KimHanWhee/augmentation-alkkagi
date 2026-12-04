@@ -11,7 +11,7 @@ namespace Alkkagi.Tests.EditMode
     /// <summary>에네르기파's beam is drawn on the shooter's screen and reaches the watchers inside the snapshot.</summary>
     public sealed class BeamRelayTests
     {
-        private static BeamDto Beam() => new BeamDto { augmentId = "energy_wave", x1 = 0f, y1 = -3f, x2 = 0f, y2 = 2.7f };
+        private static BeamDto Beam() => new BeamDto { augmentId = "energy_wave", x1 = 0f, y1 = -3f, x2 = 0f, y2 = 2.7f, hit = true };
 
         [Test]
         public void Snapshot_Beams_RoundTrip()
@@ -23,6 +23,7 @@ namespace Alkkagi.Tests.EditMode
             Assert.AreEqual("energy_wave", beam.augmentId);
             Assert.AreEqual(-3f, beam.y1);
             Assert.AreEqual(2.7f, beam.y2);
+            Assert.IsTrue(beam.hit);
         }
 
         [Test]

@@ -42,6 +42,7 @@ namespace Alkkagi.Gameplay
         private readonly Dictionary<int, RemoteTarget> _remoteTargets = new Dictionary<int, RemoteTarget>();
         private readonly HashSet<int> _snapshotIds = new HashSet<int>();
         private bool _remote;
+        private Feel.CameraShake _cameraShake;
 
         private struct RemoteTarget
         {
@@ -458,31 +459,100 @@ namespace Alkkagi.Gameplay
         }
 
         /// <summary>A straight beam that fades out (에네르기파). Visual only.</summary>
-        public void FlashBeam(Vector2 from, Vector2 to, float width, Color color, float seconds)
+        /// <summary>
+        /// A beam that shoots out from <paramref name="from"/> to <paramref name="to"/>, then thins and fades:
+        /// a white core inside a coloured glow, a ring bursting at the muzzle, and on a hit a ring and a shake at the end.
+        /// </summary>
+        public void PlayBeam(Vector2 from, Vector2 to, bool hit, BeamLook look)
         {
-            var go = new GameObject("Beam");
-            go.transform.SetParent(transform, false);
+            var root = new GameObject("Beam").transform;
+            root.SetParent(transform, false);
             Vector2 span = to - from;
-            go.transform.position = (from + to) * 0.5f;
-            go.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(span.y, span.x) * Mathf.Rad2Deg);
-            go.transform.localScale = new Vector3(span.magnitude, width, 1f);
-            var beam = go.AddComponent<SpriteRenderer>();
-            beam.sprite = PlaceholderSprites.Square;
-            beam.color = color;
-            beam.sortingOrder = GhostSortingOrder;
-            StartCoroutine(FadeOut(beam, seconds));
+            root.position = from;
+            root.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(span.y, span.x) * Mathf.Rad2Deg);
+            var glow = BeamLayer(root, "Glow", look.GlowColor, GhostSortingOrder);
+            var core = BeamLayer(root, "Core", look.CoreColor, GhostSortingOrder + 1);
+            StartCoroutine(AnimateBeam(root, glow, core, span.magnitude, look));
+
+            Burst(from, look.Width, look.GlowColor, look);
+            if (!hit) return;
+            StartCoroutine(AfterDelay(look.GrowSeconds, () =>
+            {
+                Burst(to, look.Width, look.CoreColor, look);
+                if (_cameraShake == null && Camera.main != null) Camera.main.TryGetComponent(out _cameraShake);
+                if (_cameraShake != null) _cameraShake.Shake(look.ShakeAmplitude, look.ShakeSeconds);
+            }));
         }
 
-        private static System.Collections.IEnumerator FadeOut(SpriteRenderer renderer, float seconds)
+        private static SpriteRenderer BeamLayer(Transform root, string name, Color color, int order)
         {
-            Color start = renderer.color;
-            for (float t = 0f; t < seconds; t += Time.deltaTime)
+            var go = new GameObject(name);
+            go.transform.SetParent(root, false);
+            var renderer = go.AddComponent<SpriteRenderer>();
+            renderer.sprite = PlaceholderSprites.Square;
+            renderer.color = color;
+            renderer.sortingOrder = order;
+            return renderer;
+        }
+
+        private static System.Collections.IEnumerator AnimateBeam(Transform root, SpriteRenderer glow, SpriteRenderer core,
+            float length, BeamLook look)
+        {
+            float total = look.GrowSeconds + look.FadeSeconds;
+            for (float t = 0f; t < total; t += Time.deltaTime)
             {
-                if (renderer == null) yield break;
-                renderer.color = new Color(start.r, start.g, start.b, start.a * (1f - t / seconds));
+                if (root == null) yield break;
+                // Grow: the tip races out along the aim. Fade: the beam thins to nothing in place.
+                float reach = look.GrowSeconds > 0f ? Mathf.Clamp01(t / look.GrowSeconds) : 1f;
+                float fade = t <= look.GrowSeconds || look.FadeSeconds <= 0f ? 0f : (t - look.GrowSeconds) / look.FadeSeconds;
+                float thickness = 1f - fade * fade;
+                SetBeamLayer(glow, length * reach, look.Width * thickness, look.GlowColor, 1f - fade);
+                SetBeamLayer(core, length * reach, look.Width * look.CoreWidthScale * thickness, look.CoreColor, 1f - fade);
                 yield return null;
             }
-            if (renderer != null) Destroy(renderer.gameObject);
+            if (root != null) Destroy(root.gameObject);
+        }
+
+        private static void SetBeamLayer(SpriteRenderer layer, float length, float width, Color color, float alpha)
+        {
+            layer.transform.localPosition = new Vector3(length * 0.5f, 0f, 0f);
+            layer.transform.localScale = new Vector3(length, width, 1f);
+            layer.color = new Color(color.r, color.g, color.b, color.a * alpha);
+        }
+
+        /// <summary>A ring that bursts outward from <paramref name="at"/> and fades.</summary>
+        private void Burst(Vector2 at, float size, Color color, BeamLook look)
+        {
+            var go = new GameObject("BeamBurst");
+            go.transform.SetParent(transform, false);
+            go.transform.position = at;
+            var ring = go.AddComponent<SpriteRenderer>();
+            ring.sprite = PlaceholderSprites.Ring;
+            ring.color = color;
+            ring.sortingOrder = GhostSortingOrder + 1;
+            StartCoroutine(AnimateBurst(ring, size, size * look.BurstScale, look.BurstSeconds));
+        }
+
+        private static System.Collections.IEnumerator AnimateBurst(SpriteRenderer ring, float fromSize, float toSize, float seconds)
+        {
+            Color start = ring.color;
+            for (float t = 0f; t < seconds; t += Time.deltaTime)
+            {
+                if (ring == null) yield break;
+                float k = t / seconds;
+                // Ease out: fast at first, settling as it fades.
+                float size = Mathf.Lerp(fromSize, toSize, 1f - (1f - k) * (1f - k));
+                ring.transform.localScale = new Vector3(size, size, 1f);
+                ring.color = new Color(start.r, start.g, start.b, start.a * (1f - k));
+                yield return null;
+            }
+            if (ring != null) Destroy(ring.gameObject);
+        }
+
+        private static System.Collections.IEnumerator AfterDelay(float seconds, Action action)
+        {
+            if (seconds > 0f) yield return new WaitForSeconds(seconds);
+            action();
         }
 
         /// <summary>Send a live stone off the board now (e.g. 니가 가라 하와이); it is reported out like any other.</summary>

@@ -365,7 +365,7 @@ namespace Alkkagi.Gameplay
                 _beamBuffer.Clear();
                 _augments.TakePendingBeams(_beamBuffer);
                 foreach (var beam in _beamBuffer)
-                    msg.beams.Add(new BeamDto { augmentId = beam.AugmentId, x1 = beam.From.x, y1 = beam.From.y, x2 = beam.To.x, y2 = beam.To.y });
+                    msg.beams.Add(new BeamDto { augmentId = beam.AugmentId, x1 = beam.From.x, y1 = beam.From.y, x2 = beam.To.x, y2 = beam.To.y, hit = beam.Hit });
             }
             _net.SendSnapshot(msg);
         }
@@ -629,7 +629,7 @@ namespace Alkkagi.Gameplay
                 _augments?.HandleHitSeen(replayed);
             }
             foreach (var beam in msg.beams)
-                _augments?.HandleBeamSeen(beam.augmentId, new Vector2(beam.x1, beam.y1), new Vector2(beam.x2, beam.y2));
+                _augments?.HandleBeamSeen(beam.augmentId, new Vector2(beam.x1, beam.y1), new Vector2(beam.x2, beam.y2), beam.hit);
             // The first snapshot is how a watcher learns the opponent has shot.
             if (View == MatchView.Aiming) SetView(MatchView.Simulating);
         }
