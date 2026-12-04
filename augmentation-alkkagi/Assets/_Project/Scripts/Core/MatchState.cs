@@ -454,8 +454,8 @@ namespace Alkkagi.Core
 
         /// <summary>
         /// 내가 만든 내 세상이야: called at every turn end. A "턴" here is one full rotation (every player shoots once).
-        /// A holder's stone must stay in a corner zone at every turn end; each full rotation it spends there from start
-        /// to finish counts once (the rotation it entered in doesn't). Leaving the zone or changing hands starts over.
+        /// A holder's stone must stay in a corner zone at every turn end; every rotation that ends with it there counts
+        /// once, the rotation it entered in included. Leaving the zone or changing hands starts over.
         /// Reaching the count wins the round; several holders reaching it at the same rotation end draw it.
         /// </summary>
         private TurnOutcome CountCornerTurnEnd()
@@ -481,12 +481,8 @@ namespace Alkkagi.Core
                     if (MathF.Abs(stone.Position.X) < inner || MathF.Abs(stone.Position.Y) < inner) continue;
                     var count = _cornerTurns.TryGetValue(stone.Id, out var previous) && previous.Owner == player
                         ? previous
-                        : new CornerCount(player, 0, false);
-                    if (rotationEnds)
-                    {
-                        // Only a rotation it was already in at the start counts; the first boundary just arms it.
-                        count = new CornerCount(player, count.Armed ? count.Rotations + 1 : count.Rotations, true);
-                    }
+                        : new CornerCount(player, 0);
+                    if (rotationEnds) count = new CornerCount(player, count.Rotations + 1);
                     counts[stone.Id] = count;
                     if (count.Rotations >= instance.Def.RuleTurns && !winners.Exists(w => w.Player == player))
                         winners.Add(new ChargeUse(player, instance.Def.Id));
@@ -509,18 +505,15 @@ namespace Alkkagi.Core
         {
             public int Owner { get; }
             public int Rotations { get; }
-            /// <summary>Was in the zone at a rotation boundary, so the next full rotation counts.</summary>
-            public bool Armed { get; }
 
-            public CornerCount(int owner, int rotations, bool armed)
+            public CornerCount(int owner, int rotations)
             {
                 Owner = owner;
                 Rotations = rotations;
-                Armed = armed;
             }
         }
 
-        /// <summary>Full rotations (every player shot once) the stone has spent in a corner zone, for 내가 만든 내 세상이야.</summary>
+        /// <summary>Rotations (every player shot once) that ended with the stone in a corner zone, for 내가 만든 내 세상이야.</summary>
         public int CornerTurns(int stoneId) => _cornerTurns.TryGetValue(stoneId, out var entry) ? entry.Rotations : 0;
 
         public int AliveCount(int player)

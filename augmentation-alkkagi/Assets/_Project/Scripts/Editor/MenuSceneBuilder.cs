@@ -67,7 +67,7 @@ namespace Alkkagi.Editor
             var multiPanel = UiFactory.CreateColumnPanel(root, "MultiPanel", PanelSpacing);
             Heading(multiPanel, "멀티플레이");
             var sameDevice = MenuButton(multiPanel, "SameDeviceButton", "같은 기기 (1대1)");
-            var online = MenuButton(multiPanel, "OnlineButton", "온라인 (1대1)");
+            var online = MenuButton(multiPanel, "OnlineButton", "온라인");
             backButtons.Add(MenuButton(multiPanel, "BackButton", "뒤로"));
 
             var nicknamePanel = UiFactory.CreateColumnPanel(root, "NicknamePanel", PanelSpacing);

@@ -66,6 +66,9 @@ namespace Alkkagi.Gameplay
         // Set per match from ROUND_START; 0 until then (the config's default board).
         private float _halfSize;
         private Camera _camera;
+        private const string ShadowName = "Shadow";
+        private Transform _shadow;
+        private Vector3 _shadowOffset;
 
         [Serializable]
         public struct BoardArt
@@ -79,6 +82,21 @@ namespace Alkkagi.Gameplay
         {
             _halfSize = halfSize;
             ApplyConfig();
+        }
+
+        /// <summary>Rolls the camera so that board side sits at the bottom of the screen (BoardView).</summary>
+        public void SetViewSide(int side)
+        {
+            if (_camera == null) _camera = Camera.main;
+            var roll = Quaternion.Euler(0f, 0f, BoardView.CameraAngle(side));
+            if (_camera != null) _camera.transform.rotation = roll;
+            // Keep the drop shadow falling toward the bottom right of the screen, not of the board.
+            if (_shadow == null)
+            {
+                _shadow = _surface.transform.Find(ShadowName);
+                if (_shadow != null) _shadowOffset = _shadow.localPosition;
+            }
+            if (_shadow != null) _shadow.localPosition = roll * _shadowOffset;
         }
         /// <summary>Another client is simulating this shot; stones follow its snapshots.</summary>
         public bool IsRemoteControlled => _remote;

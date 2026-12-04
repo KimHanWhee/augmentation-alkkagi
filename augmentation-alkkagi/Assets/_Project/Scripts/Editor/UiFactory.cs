@@ -164,6 +164,7 @@ namespace Alkkagi.Editor
             hint.text = placeholder;
             hint.fontSize = fontSize;
             hint.alignment = TextAlignmentOptions.Center;
+            go.AddComponent<Alkkagi.UI.WebTextInput>();
             return input;
         }
 
@@ -215,7 +216,7 @@ namespace Alkkagi.Editor
         public static void Ink(TMP_Text text) => text.color = InkColor;
 
         /// <summary>White rounded box, generated once so buttons keep crisp corners at any size.</summary>
-        private static Sprite RoundedSprite()
+        public static Sprite RoundedSprite()
         {
             var existing = AssetDatabase.LoadAssetAtPath<Sprite>(RoundedSpritePath);
             if (existing != null) return existing;

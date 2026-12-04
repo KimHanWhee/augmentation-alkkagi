@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Alkkagi.Augments::Alkkagi.Augments.KnockbackAugment
   _id: knockback
   _displayName: "\uCCA0\uAD8C"
-  _description: "\uB0B4 \uB3CC\uC5D0 \uB9DE\uC740 \uC0C1\uB300 \uB3CC\uC774 1.4\uBC30
-    \uB354 \uC138\uAC8C \uBC00\uB824\uB0A9\uB2C8\uB2E4."
+  _description: "\uC0C1\uB300 \uB3CC\uC744 \uBC00\uC5B4\uB0B4\uB294 \uD798\uC774
+    1.4\uBC30 \uAC15\uD574\uC9D1\uB2C8\uB2E4."
   _icon: {fileID: -2811461890451278685, guid: 3c35e06e0be9b37489c0034b1c7a300c, type: 3}
   _chargesPerRound: 0
   _bonusFraction: 0.4

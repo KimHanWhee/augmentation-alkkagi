@@ -28,16 +28,15 @@ namespace Alkkagi.Editor
                     so => SetFloat(so, "_massMultiplier", 1.5f)),
                 Make<StatAugment>("power_up", "강타", "발사 세기가 20% 강해집니다.",
                     so => SetFloat(so, "_impulseMultiplier", 1.2f)),
-                Make<KnockbackAugment>("knockback", "철권", "내 돌에 맞은 상대 돌이 1.4배 더 세게 밀려납니다.", null),
+                Make<KnockbackAugment>("knockback", "철권", "상대 돌을 밀어내는 힘이 1.4배 강해집니다.", null),
                 Make<CushionAugment>("cushion", "쿠션", "라운드마다 한 번, 판 밖으로 나가는 내 돌을 튕겨 돌려보냅니다.",
                     so => SetInt(so, "_chargesPerRound", 1)),
-                Make<FreezeAugment>("freeze", "멈춰!", "조준 중 사용 · 라운드 1회\n상대 돌 하나를 2턴 동안 얼립니다. 얼린 돌은 쏠 수 없고 밀리지도 않습니다.",
+                Make<FreezeAugment>("freeze", "멈춰!", "조준 중 사용 · 라운드 1회\n지정한 돌 하나(자신/상대 돌 모두 가능)를 2턴 동안 얼립니다. 얼린 돌은 쏠 수 없고 밀리지도 않습니다.",
                     so =>
                     {
                         SetInt(so, "_chargesPerRound", 1);
                         so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
-                        so.FindProperty("_target").enumValueIndex = (int)AugmentTarget.OpponentStone;
-                        so.FindProperty("_targetEffectId").stringValue = StoneEffects.Frozen;
+                                                so.FindProperty("_targetEffectId").stringValue = StoneEffects.Frozen;
                         SetInt(so, "_targetEffectTurns", 2);
                     }),
                 Make<BrakeAugment>("brake", "얼음!", "발사 후 사용 · 라운드 2회\n굴러가는 내 돌을 즉시 멈춥니다.",
@@ -54,22 +53,24 @@ namespace Alkkagi.Editor
             // Visual references are wired on every build (not tuning numbers).
             SetObject(augments[augments.Count - 1], "_auraMaterial", FlameMaterial());
             augments.Add(Make<RopeAugment>("rope", "로프 반동",
-                "내가 쏜 돌이 다른 돌에 닿기 전에는 판 밖으로 나가지 않고 튕겨 돌아옵니다.\n튕길 때마다 30% 빨라지고(최대 3번), 처음 튕긴 뒤로는 돌에 부딪힐 때까지 속도가 줄지 않아요.", null));
+                "내가 쏜 돌이 다른 돌에 닿기 전에는 판 밖으로 나가지 않고 튕겨 돌아옵니다.\n튕길 때마다 30% 빨라집니다(최대 3번). 3번 튕긴 후 속도가 점차 줄어듭니다.", null));
 
             augments.Add(Make<StealAugment>("steal", "알을 가져가",
-                "조준 중 사용 · 라운드 1회\n이번 턴에 내 돌로 맞춘 상대 돌이 턴이 끝날 때 내 돌이 됩니다.", so => ConfigureTurnEffect(so, AugmentTurnEffect.ConvertHitStones)));
+                "조준 중 사용 · 라운드 1회\n이번 턴에 내 돌로 맞춘 상대 돌이 이번 라운드 동안 내 돌이 됩니다.", so => ConfigureTurnEffect(so, AugmentTurnEffect.ConvertHitStones)));
             augments.Add(Make<TurnEffectAugment>("copy", "돌이 복사가 된다고",
                 "조준 중 사용 · 라운드 1회\n이번 턴에 내 돌이 상대 돌과 처음 부딪히면 내 돌이 하나 복사됩니다.\n상대 돌을 못 내보내면 상대 돌도 복사돼요.", so => ConfigureTurnEffect(so, AugmentTurnEffect.CopyOnFirstHit)));
 
             augments.Add(Make<TurnEffectAugment>("jinbo", "진짜 보내야 돼! 진.보!",
                 "조준 중 사용 · 라운드 1회\n이번 턴에 상대 돌을 내보내면 원하는 빈 곳에 내 돌을 하나 놓습니다.\n못 내보내면 그 라운드를 집니다.", so => ConfigureTurnEffect(so, AugmentTurnEffect.KnockoutOrLose)));
             augments.Add(Make<CornerWinAugment>("corner_world", "내가 만든 내 세상이야",
-                "내 돌이 판 모서리 구역에서 3턴을 버티면 그 라운드를 바로 이깁니다.\n(1턴 = 모두가 한 번씩 쏘는 것. 들어간 턴은 빼고, 밀려나면 처음부터)\n모서리 구역은 나에게만 보여요.", null));
+                "내 돌이 판 모서리 구역에서 3턴을 버티면 그 라운드를 바로 이깁니다.\n(들어간 턴 포함, 밀려나면 처음부터)\n모서리 구역은 나에게만 보여요.", null));
             augments.Add(Make<RewindAugment>("mirror", "깨져라, 경화수월",
                 "라운드마다 한 번, 내 돌이 판 밖으로 나가면 자동 발동.\n내 돌을 모두 그 턴 전 자리로 되돌리고(상대 돌은 그대로), 다음 턴을 내가 가져옵니다.",
                 so => SetInt(so, "_chargesPerRound", 1)));
 
             SetObject(augments.Find(a => a.Id == "mirror"), "_crack", UiFactory.LoadSprite(CrackSpritePath));
+            // Who can be targeted is a rule, not a tuning number: applied on every build.
+            SetEnum(augments.Find(a => a.Id == "freeze"), "_target", (int)AugmentTarget.AnyStone);
             // Icons come from tools/art/slice_icons.py: Art/Icons/icon_<id>.png. A missing one falls back to the name.
             foreach (var augment in augments)
             {
@@ -147,6 +148,13 @@ namespace Alkkagi.Editor
             material.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(FlameTexturePath);
             EditorUtility.SetDirty(material);
             return material;
+        }
+
+        private static void SetEnum(Augment augment, string field, int value)
+        {
+            var so = new SerializedObject(augment);
+            so.FindProperty(field).enumValueIndex = value;
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static void SetObject(Augment augment, string field, Object value)

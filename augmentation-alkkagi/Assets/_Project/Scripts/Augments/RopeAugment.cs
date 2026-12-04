@@ -19,7 +19,7 @@ namespace Alkkagi.Augments
         [Tooltip("Slow-down after the first bounce until the stone hits another, as a fraction of normal. 0 = keeps all its speed.")]
         [SerializeField, Min(0f)] private float _glideDampingScale = 0f;
         [Tooltip("After this many edge bounces without hitting anything the glide ends, so a miss still comes to rest.")]
-        [SerializeField, Min(1)] private int _maxGlideBounces = 6;
+        [SerializeField, Min(1)] private int _maxGlideBounces = 3;
 
         // Free, so it should save the stone before a charge-spending rescue like cushion.
         public override int EdgeRescuePriority => 10;

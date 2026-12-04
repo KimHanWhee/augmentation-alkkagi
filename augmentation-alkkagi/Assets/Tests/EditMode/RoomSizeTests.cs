@@ -13,7 +13,8 @@ namespace Alkkagi.Tests.EditMode
         private static readonly MatchSettings Settings = new MatchSettings(5, 2, 3f, 1.2f, 0.3f, 5f);
         // Sizes 작게 4, 보통 5, 크게 6, 아주 크게 7; automatic: 보통 for 2, 크게 for 3-4.
         private static readonly BoardSizing Sizing = new BoardSizing(new[] { 4f, 5f, 6f, 7f }, 2, 3, 0.6f, 0.6f, 3f);
-        private static readonly RoomRules Rules = new RoomRules(new[] { 0, 30 }, new[] { 0, 15 }, 0, sizing: Sizing);
+        private static readonly RoomRules Rules = new RoomRules(new[] { 0, 30 }, new[] { 0, 15 }, 0, sizing: Sizing,
+            targetScoreOptions: new[] { 3, 10, 30 });
 
         private MatchAuthority _authority;
         private List<(string to, AuthorityMessage msg)> _sent;
@@ -86,6 +87,73 @@ namespace Alkkagi.Tests.EditMode
             Assert.AreEqual(4, Last<RoomStateMsg>().settings.boardSize);
             _authority.UpdateRoomSettings("p1", new RoomSettingsMsg { boardSize = 5 });
             Assert.AreEqual(ErrorCodes.InvalidSettings, _sent.Select(s => s.msg).OfType<ErrorMsg>().Last().code);
+        }
+
+        [Test]
+        public void TargetScore_IsARoomSetting_OnlyOffersAreAllowed()
+        {
+            Create(2);
+            _authority.UpdateRoomSettings("p1", new RoomSettingsMsg { targetScore = 10 });
+            Assert.AreEqual(10, Last<RoomStateMsg>().settings.targetScore);
+            _authority.UpdateRoomSettings("p1", new RoomSettingsMsg { targetScore = 7 });
+            Assert.AreEqual(ErrorCodes.InvalidSettings, _sent.Select(s => s.msg).OfType<ErrorMsg>().Last().code);
+            _authority.UpdateRoomSettings("p1", new RoomSettingsMsg { targetScore = RoomSettings.AutoTargetScore });
+            Assert.AreEqual(RoomSettings.AutoTargetScore, Last<RoomStateMsg>().settings.targetScore);
+        }
+
+        [Test]
+        public void TargetScore_SetsWhatWinsTheMatch()
+        {
+            Create(2);
+            _authority.UpdateRoomSettings("p1", new RoomSettingsMsg { targetScore = 3 });
+            EveryoneReadyAndStart(2);
+            // 2 rounds to win by default; with a target of 3 the match goes on after two round wins.
+            for (int round = 0; round < 3; round++)
+            {
+                Assert.IsFalse(_sent.Any(s => s.msg is MatchEndMsg), $"no winner before round {round + 1}");
+                if (round > 0)
+                {
+                    _authority.Ready("p1");
+                    _authority.Ready("p2");
+                }
+                WipeOut("p1", "p2");
+            }
+            Assert.AreEqual("p1", Last<MatchEndMsg>().winnerId);
+        }
+
+        [Test]
+        public void ThreePlayers_TurnResultCarriesThePlacingOfSomeoneOut()
+        {
+            Create(3);
+            EveryoneReadyAndStart(3);
+            WipeOut("p1", "p3");
+            var result = Last<TurnResultMsg>();
+            Assert.AreEqual(3, result.ranks["p3"], "first out of three is third");
+            Assert.IsFalse(result.ranks.ContainsKey("p1"));
+            Assert.IsFalse(_sent.Any(s => s.msg is RoundEndMsg), "the round goes on for the other two");
+        }
+
+        /// <summary>The shooter knocks every stone of the victim off in one turn (waits for the shooter's turn first).</summary>
+        private void WipeOut(string shooter, string victim)
+        {
+            bool resultThisRound = _sent.FindLastIndex(s => s.msg is TurnResultMsg) > _sent.FindLastIndex(s => s.msg is RoundStartMsg);
+            var board = resultThisRound ? Last<TurnResultMsg>().stones : Last<RoundStartMsg>().stones;
+            while (Last<TurnStartMsg>().playerId != shooter)
+            {
+                string current = Last<TurnStartMsg>().playerId;
+                var own = board.First(st => st.owner == current);
+                _authority.Shoot(current, new ShootMsg { stoneId = own.id, power = 0.1f });
+                _authority.TurnCommit(current, new TurnCommitMsg { stones = board.ToList() });
+                board = Last<TurnResultMsg>().stones;
+            }
+            var mine = board.First(st => st.owner == shooter);
+            var outs = board.Where(st => st.owner == victim).ToList();
+            _authority.Shoot(shooter, new ShootMsg { stoneId = mine.id, power = 1f });
+            _authority.TurnCommit(shooter, new TurnCommitMsg
+            {
+                stones = board.Except(outs).ToList(),
+                outStoneIds = outs.Select(st => st.id).ToList(),
+            });
         }
 
         [Test]

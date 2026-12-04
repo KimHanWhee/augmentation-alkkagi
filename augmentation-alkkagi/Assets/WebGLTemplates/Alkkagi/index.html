@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>{{{ PRODUCT_NAME }}}</title>
+    <meta name="description" content="돌을 튕겨 상대 돌을 판 밖으로! 증강으로 판을 뒤집는 알까기. 친구와 2~4명이 온라인으로 함께해요.">
+    <link rel="icon" href="TemplateData/favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" sizes="192x192" href="TemplateData/icon-192.png">
+    <link rel="apple-touch-icon" href="TemplateData/apple-touch-icon.png">
+    <meta property="og:title" content="{{{ PRODUCT_NAME }}}">
+    <meta property="og:description" content="돌을 튕겨 상대 돌을 판 밖으로! 증강으로 판을 뒤집는 알까기.">
+    <meta property="og:image" content="TemplateData/icon-512.png">
+    <meta name="theme-color" content="#DDF2EE">
+    <link rel="stylesheet" href="TemplateData/style.css">
+  </head>
+  <body>
+    <div id="game">
+      <canvas id="unity-canvas" tabindex="-1"></canvas>
+      <div id="loading">
+        <img id="loading-logo" src="TemplateData/title_logo.png" alt="{{{ PRODUCT_NAME }}}">
+        <div id="loading-bar"><div id="loading-fill"></div></div>
+        <div id="loading-text">불러오는 중…</div>
+      </div>
+      <div id="banner"></div>
+    </div>
+    <script>
+      var canvas = document.querySelector("#unity-canvas");
+      var game = document.querySelector("#game");
+
+      // The UI is laid out for 16:9: keep that shape and make it as large as the window allows.
+      function fit() {
+        var w = window.innerWidth, h = window.innerHeight;
+        var aspect = 16 / 9;
+        var width = Math.min(w, h * aspect), height = width / aspect;
+        game.style.width = Math.floor(width) + "px";
+        game.style.height = Math.floor(height) + "px";
+      }
+      window.addEventListener("resize", fit);
+      fit();
+
+      function showBanner(msg, type) {
+        var banner = document.querySelector("#banner");
+        var div = document.createElement("div");
+        div.className = "banner-" + (type || "info");
+        div.innerHTML = msg;
+        banner.appendChild(div);
+        if (type !== "error") setTimeout(function () { banner.removeChild(div); }, 6000);
+      }
+
+      if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+        showBanner("마우스로 조작하는 게임이라 PC 브라우저(크롬·엣지)를 추천해요.", "warning");
+      }
+
+      var buildUrl = "Build";
+      var config = {
+        arguments: [],
+        dataUrl: buildUrl + "/{{{ DATA_FILENAME }}}",
+        frameworkUrl: buildUrl + "/{{{ FRAMEWORK_FILENAME }}}",
+#if USE_THREADS
+        workerUrl: buildUrl + "/{{{ WORKER_FILENAME }}}",
+#endif
+#if USE_WASM
+        codeUrl: buildUrl + "/{{{ CODE_FILENAME }}}",
+#endif
+#if SYMBOLS_FILENAME
+        symbolsUrl: buildUrl + "/{{{ SYMBOLS_FILENAME }}}",
+#endif
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+        productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+        productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+        showBanner: showBanner,
+      };
+
+      var script = document.createElement("script");
+      script.src = buildUrl + "/{{{ LOADER_FILENAME }}}";
+      script.onload = function () {
+        createUnityInstance(canvas, config, function (progress) {
+          document.querySelector("#loading-fill").style.width = (100 * progress) + "%";
+          document.querySelector("#loading-text").textContent = "불러오는 중… " + Math.round(100 * progress) + "%";
+        }).then(function () {
+          document.querySelector("#loading").style.display = "none";
+        }).catch(function (message) {
+          showBanner("게임을 불러오지 못했어요. 새로고침해 보세요.<br><small>" + message + "</small>", "error");
+        });
+      };
+      document.body.appendChild(script);
+    </script>
+  </body>
+</html>
