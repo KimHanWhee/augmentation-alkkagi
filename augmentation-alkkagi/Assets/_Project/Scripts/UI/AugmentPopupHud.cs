@@ -44,7 +44,7 @@ namespace Alkkagi.UI
             }
 
             var popup = _pool.Count > 0 ? _pool.Pop() : Instantiate(_template, _template.parent);
-            // Names like "멈춰!" already shout; don't double the mark.
+            // Names like "얼음!" already shout; don't double the mark.
             string name = augment.DisplayName;
             popup.GetComponentInChildren<TMP_Text>().text = name.EndsWith("!") ? name : $"{name}!";
             popup.gameObject.SetActive(true);

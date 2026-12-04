@@ -31,7 +31,7 @@ namespace Alkkagi.Editor
                 Make<KnockbackAugment>("knockback", "철권", "상대 돌을 밀어내는 힘이 1.4배 강해집니다.", null),
                 Make<CushionAugment>("cushion", "쿠션", "라운드마다 한 번, 판 밖으로 나가는 내 돌을 튕겨 돌려보냅니다.",
                     so => SetInt(so, "_chargesPerRound", 1)),
-                Make<FreezeAugment>("freeze", "멈춰!", "조준 중 사용 · 라운드 1회\n지정한 돌 하나(자신/상대 돌 모두 가능)를 2턴 동안 얼립니다. 얼린 돌은 쏠 수 없고 밀리지도 않습니다.",
+                Make<FreezeAugment>("freeze", "얼음!", "조준 중 사용 · 라운드 1회\n지정한 돌 하나(자신/상대 돌 모두 가능)를 2턴 동안 얼립니다. 얼린 돌은 쏠 수 없고 밀리지도 않습니다.",
                     so =>
                     {
                         SetInt(so, "_chargesPerRound", 1);
@@ -39,7 +39,7 @@ namespace Alkkagi.Editor
                                                 so.FindProperty("_targetEffectId").stringValue = StoneEffects.Frozen;
                         SetInt(so, "_targetEffectTurns", 2);
                     }),
-                Make<BrakeAugment>("brake", "얼음!", "발사 후 사용 · 라운드 2회\n굴러가는 내 돌을 즉시 멈춥니다.",
+                Make<BrakeAugment>("brake", "멈춰!", "발사 후 사용 · 라운드 2회\n굴러가는 내 돌을 즉시 멈춥니다.",
                     so =>
                     {
                         SetInt(so, "_chargesPerRound", 2);

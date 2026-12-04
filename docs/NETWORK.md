@@ -94,7 +94,7 @@
 | `INVALID_STONE` | 없거나, 이미 탈락했거나, 동결됐거나, 남의 돌 |
 | `INVALID_AUGMENT` | 선택지에 없거나, 보유하지 않았거나, 종류가 맞지 않는 증강 |
 | `NO_CHARGES` | 이번 라운드 남은 횟수 없음 |
-| `INVALID_TARGET` | 대상이 없거나 규칙에 맞지 않음 (예: 멈춰!를 내 돌에) |
+| `INVALID_TARGET` | 대상이 없거나 규칙에 맞지 않음 (예: 얼음!을 내 돌에) |
 | `NO_REROLLS` | 리롤 권한 없음 |
 | `NOT_HOST` | 방장만 할 수 있는 요청 (설정 변경, 시작) |
 | `NOT_READY` | 시작하려 했지만 아직 준비 안 된 사람이 있음 |
@@ -110,7 +110,7 @@
   - 보유 중인 액티브 증강인가
   - 남은 횟수 > 0 인가
   - 현재 상태가 증강의 Window(`Aim` / `Simulating`)와 맞는가
-  - `targetStoneId`가 필요한 증강이면 유효한 대상인가 (예: 멈춰!는 상대 돌)
+  - `targetStoneId`가 필요한 증강이면 유효한 대상인가 (예: 얼음!은 상대 돌)
   - 통과 시 차감 후 `AUGMENT_USED` 브로드캐스트, 실패 시 요청자에게만 `AUGMENT_REJECTED`
 - `PICK_AUGMENT`: 받은 `options[]` 안의 ID인가, 데드라인 전인가. 같은 기기에서는 아직 안 고른 플레이어 중 자리 순서가 가장 빠른 사람의 선택으로 처리
 - `TURN_COMMIT.chargeUses[]`: 해당 플레이어가 보유한 라운드 횟수제 패시브이고 남은 횟수 안인가
