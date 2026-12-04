@@ -191,6 +191,41 @@ namespace Alkkagi.Tests.EditMode
         }
 
         [Test]
+        public void CopyUsedBeforeSteal_StolenStoneStillCopiesAsMine()
+        {
+            for (int seed = 0; seed < 2000; seed++)
+            {
+                var state = new MatchState(Settings, new AugmentSetup(Catalog(), TestAugments.Rules, new Random(seed)));
+                state.StartMatch();
+                if (!state.GetOffer(0).Options.Contains("copy")) continue;
+                state.PickAugment(0, "copy");
+                state.PickAugment(1, state.GetOffer(1).Options[0]);
+                // P0 knocks out its own stones: P1 takes round 1 and P0 picks again.
+                state.Shoot(state.CurrentPlayer, state.Stones.First(s => s.Owner == state.CurrentPlayer).Id);
+                state.CommitTurn(state.CurrentPlayer, NoMoves, state.Stones.Where(s => s.Owner == 0).Select(s => s.Id).ToArray(),
+                    NoCharges, Array.Empty<StoneContact>(), out _);
+                if (state.RoundWinner != 1) continue;
+                state.StartNextRound();
+                if (!state.GetOffer(0).Options.Contains("steal")) continue;
+                state.PickAugment(0, "steal");
+                state.PickAugment(1, state.GetOffer(1).Options[0]);
+                if (state.Phase != MatchPhase.Aim || state.CurrentPlayer != 0) continue;
+
+                int mine = state.Stones.First(s => s.Owner == 0).Id;
+                int theirs = state.Stones.First(s => s.Owner == 1).Id;
+                Assert.AreEqual(CommandResult.Ok, state.UseAugment(0, "copy", null));
+                Assert.AreEqual(CommandResult.Ok, state.UseAugment(0, "steal", null));
+                Assert.AreEqual(CommandResult.Ok, Commit(state, NoOuts, new StoneContact(mine, theirs)));
+
+                Assert.AreEqual(0, Stone(state, theirs).Owner);
+                Assert.AreEqual(5, state.AliveCount(0), "own 2 + stolen 1 + copy of mine + copy of the stolen stone");
+                Assert.AreEqual(1, state.AliveCount(1));
+                return;
+            }
+            Assert.Fail("No seed gave P0 copy then steal with P0 to move");
+        }
+
+        [Test]
         public void Authority_ContactsInCommit_ShowInTurnResult()
         {
             for (int seed = 0; seed < 500; seed++)

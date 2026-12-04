@@ -345,7 +345,7 @@ namespace Alkkagi.Core
             if (_turnEffects.Count > 0)
             {
                 var resolver = new TurnEffectResolver(_settings, _stones, ownerBefore, contacts, outStoneIds.ToList(), player);
-                foreach (var def in _turnEffects)
+                foreach (var def in _turnEffects.OrderBy(d => TurnEffectResolver.OrderOf(d.TurnEffect)))
                 {
                     if (def.TurnEffect == AugmentTurnEffect.KnockoutOrLose) knockoutOrLose = def;
                     else resolver.Apply(def.TurnEffect, ref _nextStoneId);
