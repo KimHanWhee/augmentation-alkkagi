@@ -67,6 +67,7 @@ namespace Alkkagi.Gameplay
         public bool IsSimulating => SettleState == SettleState.Moving;
         public float MaxSpeed { get; private set; }
         public float HalfSize => _halfSize > 0f ? _halfSize : _gameConfig.BoardHalfSize;
+        public float StoneRadius => _physicsConfig.StoneRadius;
         // Set per match from ROUND_START; 0 until then (the config's default board).
         private float _halfSize;
         private Camera _camera;

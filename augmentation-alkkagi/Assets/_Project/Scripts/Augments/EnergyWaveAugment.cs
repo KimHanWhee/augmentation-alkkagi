@@ -31,10 +31,12 @@ namespace Alkkagi.Augments
 
             // Without a hit, the beam runs off the board.
             float reach = victim != null ? distance : context.Board.HalfSize * 2f * Mathf.Sqrt(2f);
-            context.Board.FlashBeam(shooter.Position, shooter.Position + direction * reach,
-                shooter.Radius * 2f * _beamWidthScale, _beamColor, _beamSeconds);
+            context.FireBeam(this, shooter.Position, shooter.Position + direction * reach);
             return true;
         }
+
+        public override void ShowBeam(AugmentContext context, Vector2 from, Vector2 to) =>
+            context.Board.FlashBeam(from, to, context.Board.StoneRadius * 2f * _beamWidthScale, _beamColor, _beamSeconds);
 
         /// <summary>The nearest live stone the beam (as wide as the shooter) touches, and how far along it is.</summary>
         private static Stone FirstInPath(Board board, Stone shooter, Vector2 direction, out float distance)

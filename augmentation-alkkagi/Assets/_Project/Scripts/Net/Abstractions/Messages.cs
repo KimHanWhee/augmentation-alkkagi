@@ -143,6 +143,17 @@ namespace Alkkagi.Net
         public int b;
     }
 
+    /// <summary>A beam an augment fired during the shot (에네르기파), so watchers can draw it too.</summary>
+    [Serializable]
+    public sealed class BeamDto
+    {
+        public string augmentId;
+        public float x1;
+        public float y1;
+        public float x2;
+        public float y2;
+    }
+
     [Serializable]
     public sealed class HitDto
     {
@@ -220,6 +231,8 @@ namespace Alkkagi.Net
         public List<StoneDto> stones = new List<StoneDto>();
         /// <summary>Hits since the previous snapshot.</summary>
         public List<HitDto> hits = new List<HitDto>();
+        /// <summary>Beams fired since the previous snapshot.</summary>
+        public List<BeamDto> beams = new List<BeamDto>();
 
         public SnapshotMsg() : base(MessageTypes.Snapshot) { }
     }
@@ -293,6 +306,7 @@ namespace Alkkagi.Net
         public int tick;
         public List<StoneDto> stones = new List<StoneDto>();
         public List<HitDto> hits = new List<HitDto>();
+        public List<BeamDto> beams = new List<BeamDto>();
 
         public SnapshotRelayMsg() : base(MessageTypes.SnapshotRelay) { }
     }

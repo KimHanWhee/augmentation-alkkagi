@@ -382,6 +382,7 @@ namespace Alkkagi.Net.Authority
                 var relay = new SnapshotRelayMsg { tick = msg.tick };
                 relay.stones.AddRange(msg.stones);
                 relay.hits.AddRange(msg.hits);
+                relay.beams.AddRange(msg.beams);
                 Send(other.Id, relay);
             }
         }

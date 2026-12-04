@@ -35,8 +35,25 @@ namespace Alkkagi.Gameplay.Augments
 
         public void BumpShotCounter(Augment augment) => _runtime.BumpShotCounter(augment);
 
+        /// <summary>Draw this augment's beam here and send it to the watchers with the next snapshot.</summary>
+        public void FireBeam(Augment augment, Vector2 from, Vector2 to) => _runtime.FireBeam(augment, from, to);
+
         /// <summary>A passive visibly fired (for the popup). Repeats within one shot are dropped so hits don't spam it.</summary>
         public void ReportTriggered(Augment augment, int owner, Vector2 at) => _runtime.ReportTriggered(augment, owner, at);
+    }
+
+    public readonly struct FiredBeam
+    {
+        public readonly string AugmentId;
+        public readonly Vector2 From;
+        public readonly Vector2 To;
+
+        public FiredBeam(string augmentId, Vector2 from, Vector2 to)
+        {
+            AugmentId = augmentId;
+            From = from;
+            To = to;
+        }
     }
 
     /// <summary>
@@ -51,6 +68,7 @@ namespace Alkkagi.Gameplay.Augments
         private readonly List<Augment>[] _owned;
         private readonly Dictionary<string, int>[] _charges;
         private readonly List<ChargeUse> _pendingUses = new List<ChargeUse>();
+        private readonly List<FiredBeam> _pendingBeams = new List<FiredBeam>();
         private readonly HashSet<(int, string)> _reportedThisShot = new HashSet<(int, string)>();
         // Per-shot runtime state for augment hooks (rule 3: never on the ScriptableObjects).
         private readonly HashSet<Stone> _hitThisShot = new HashSet<Stone>();
@@ -118,6 +136,28 @@ namespace Alkkagi.Gameplay.Augments
             _pendingUses.Add(new ChargeUse(player, augmentId));
         }
 
+        internal void FireBeam(Augment augment, Vector2 from, Vector2 to)
+        {
+            augment.ShowBeam(_context, from, to);
+            _pendingBeams.Add(new FiredBeam(augment.Id, from, to));
+        }
+
+        /// <summary>Beams fired here since the last call, for the next SNAPSHOT.</summary>
+        public void TakePendingBeams(List<FiredBeam> into)
+        {
+            into.AddRange(_pendingBeams);
+            _pendingBeams.Clear();
+        }
+
+        public bool HasPendingBeams => _pendingBeams.Count > 0;
+
+        /// <summary>A beam the shooter fired, replayed on this watcher's screen.</summary>
+        public void HandleBeamSeen(string augmentId, Vector2 from, Vector2 to)
+        {
+            var augment = _library.Find(augmentId);
+            if (augment != null) augment.ShowBeam(_context, from, to);
+        }
+
         internal void ReportTriggered(Augment augment, int owner, Vector2 at)
         {
             if (_reportedThisShot.Add((owner, augment.Id))) GameEvents.RaiseAugmentTriggered(augment, owner, at);
@@ -139,6 +179,7 @@ namespace Alkkagi.Gameplay.Augments
             _hitThisShot.Clear();
             _shotCounters.Clear();
             _usedThisTurn.Clear();
+            _pendingBeams.Clear();
         }
 
         /// <summary>Round-limited passives that fired since the shot, for TURN_COMMIT.chargeUses.</summary>

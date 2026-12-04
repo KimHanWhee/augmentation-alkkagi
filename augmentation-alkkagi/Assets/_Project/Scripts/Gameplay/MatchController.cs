@@ -52,6 +52,7 @@ namespace Alkkagi.Gameplay
         private float _snapshotTimer;
         // Hits simulated since the last snapshot, sent along so watchers get the same impact feedback.
         private readonly List<HitDto> _pendingHits = new List<HitDto>();
+        private readonly List<FiredBeam> _beamBuffer = new List<FiredBeam>();
         // Every touching pair of this shot, first touch order, for TURN_COMMIT.contacts.
         private readonly List<ContactDto> _turnContacts = new List<ContactDto>();
         private readonly HashSet<(int, int)> _turnContactPairs = new HashSet<(int, int)>();
@@ -359,6 +360,13 @@ namespace Alkkagi.Gameplay
             foreach (var s in _liveBuffer) msg.stones.Add(ToDto(s));
             msg.hits.AddRange(_pendingHits);
             _pendingHits.Clear();
+            if (_augments != null)
+            {
+                _beamBuffer.Clear();
+                _augments.TakePendingBeams(_beamBuffer);
+                foreach (var beam in _beamBuffer)
+                    msg.beams.Add(new BeamDto { augmentId = beam.AugmentId, x1 = beam.From.x, y1 = beam.From.y, x2 = beam.To.x, y2 = beam.To.y });
+            }
             _net.SendSnapshot(msg);
         }
 
@@ -463,8 +471,8 @@ namespace Alkkagi.Gameplay
         {
             if (View != MatchView.Simulating) return;
 
-            // Hits from the last moments of the shot would otherwise never reach the watchers.
-            if (_pendingHits.Count > 0) SendSnapshot();
+            // Hits (and a beam that hit nothing, which settles at once) would otherwise never reach the watchers.
+            if (_pendingHits.Count > 0 || (_augments != null && _augments.HasPendingBeams)) SendSnapshot();
             _board.CollectTurnState(_liveBuffer, _outBuffer);
             var msg = new TurnCommitMsg();
             foreach (var s in _liveBuffer) msg.stones.Add(ToDto(s));
@@ -620,6 +628,8 @@ namespace Alkkagi.Gameplay
                 GameEvents.RaiseCollision(replayed);
                 _augments?.HandleHitSeen(replayed);
             }
+            foreach (var beam in msg.beams)
+                _augments?.HandleBeamSeen(beam.augmentId, new Vector2(beam.x1, beam.y1), new Vector2(beam.x2, beam.y2));
             // The first snapshot is how a watcher learns the opponent has shot.
             if (View == MatchView.Aiming) SetView(MatchView.Simulating);
         }
