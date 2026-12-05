@@ -50,7 +50,7 @@ namespace Alkkagi.UI
         [SerializeField, Min(0f)] private float _compactGap = 24f;
         [Tooltip("Opponent tiles in a hidden-augment room.")]
         [SerializeField] private Color _hiddenTileColor = new Color(0.82f, 0.84f, 0.88f);
-        [Tooltip("X over a passive tile while its owner's passives are switched off (손이 맛있어야지).")]
+        [Tooltip("X over a passive tile while its owner's passives are switched off (샷이 맛있어야지).")]
         [SerializeField] private Color _offMarkColor = new Color(0.9f, 0.2f, 0.2f, 0.9f);
         [Tooltip("Faded tile under the X.")]
         [SerializeField, Range(0f, 1f)] private float _offTileAlpha = 0.45f;

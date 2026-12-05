@@ -65,7 +65,7 @@ namespace Alkkagi.UI
             var popup = _pool.Count > 0 ? _pool.Pop() : Instantiate(_template, _template.parent);
             var label = popup.GetComponentInChildren<TMP_Text>();
             label.text = text;
-            // Long names and lines (손이 맛있어야지, 돌바오) stay on one line instead of spilling out of the pill.
+            // Long names and lines (샷이 맛있어야지, 돌바오) stay on one line instead of spilling out of the pill.
             float width = Mathf.Max(_template.sizeDelta.x, label.GetPreferredValues(text).x + _horizontalPadding);
             popup.sizeDelta = new Vector2(width, _template.sizeDelta.y);
             popup.gameObject.SetActive(true);

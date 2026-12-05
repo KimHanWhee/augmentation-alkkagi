@@ -94,7 +94,7 @@ namespace Alkkagi.Gameplay
         /// <summary>Hidden-augment rooms: this seat's augments are not shown on this device.</summary>
         public bool HidesAugmentsOf(int seat) => RoomSettings.HideAugments && !IsLocalPlayer(seat);
 
-        /// <summary>The seat's passives are switched off right now (손이 맛있어야지).</summary>
+        /// <summary>The seat's passives are switched off right now (샷이 맛있어야지).</summary>
         public bool PassivesOff(int seat) => _augments != null && _augments.PassivesOff(seat);
 
         /// <summary>An augment that decided the last round, for the result card.</summary>

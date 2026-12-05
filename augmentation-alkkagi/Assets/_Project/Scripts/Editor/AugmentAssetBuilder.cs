@@ -88,7 +88,7 @@ namespace Alkkagi.Editor
                     so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
                 }));
 
-            augments.Add(Make<PassiveBlockAugment>("tasty_hand", "그건 증강이 맛있는 거잖아! 손이 맛있어야지!!!",
+            augments.Add(Make<PassiveBlockAugment>("tasty_hand", "그건 증강이 맛있는 거잖아! 샷이 맛있어야지!!!",
                 "조준 중 사용 · 라운드 1회\n2턴 동안 상대 전원의 패시브 증강 효과를 끕니다.",
                 so =>
                 {
