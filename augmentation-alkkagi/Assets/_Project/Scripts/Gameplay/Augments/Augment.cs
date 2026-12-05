@@ -79,10 +79,7 @@ namespace Alkkagi.Gameplay.Augments
         /// </summary>
         public virtual void ShowBeam(AugmentContext context, Vector2 from, Vector2 to, bool hit) { }
 
-        /// <summary>Zones this augment leaves (영역전개): slow-down scale for opponent stones inside. 1 = no change.</summary>
-        public virtual float ZoneDampingScale => 1f;
-
-        /// <summary>Zones this augment leaves: how the circle is drawn on the board.</summary>
-        public virtual Color ZoneColor => new Color(1f, 1f, 1f, 0.2f);
+        /// <summary>Zones this augment leaves (영역전개): what they do to stones inside and how they look.</summary>
+        public virtual ZoneSpec Zone => ZoneSpec.None;
     }
 }

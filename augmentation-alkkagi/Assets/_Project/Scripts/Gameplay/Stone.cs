@@ -41,6 +41,8 @@ namespace Alkkagi.Gameplay
         private float _baseDamping;
         private float _dampingScale = 1f;
         private float _zoneDampingScale = 1f;
+        private float _baseMass = 1f;
+        private float _zoneShotScale = 1f;
         private SpriteRenderer _highlight;
         private SpriteRenderer _effectOverlay;
         private Color _highlightColor;
@@ -95,6 +97,7 @@ namespace Alkkagi.Gameplay
         public void ApplyStats(StoneStats stats, PhysicsMaterial2D material)
         {
             _impulseMultiplier = stats.ImpulseMultiplier;
+            _baseMass = stats.Mass;
             _body.mass = stats.Mass;
             _baseDamping = stats.LinearDamping;
             _dampingScale = 1f;
@@ -117,11 +120,20 @@ namespace Alkkagi.Gameplay
             UpdateDamping();
         }
 
+        /// <summary>What the zones the stone sits in do to it now (영역전개): mass and the power of a shot from here.</summary>
+        public void SetZoneScales(float mass, float shot)
+        {
+            _zoneShotScale = shot;
+            float target = _baseMass * mass;
+            if (!Mathf.Approximately(_body.mass, target)) _body.mass = target;
+        }
+
         private void UpdateDamping() => _body.linearDamping = _baseDamping * _dampingScale * _zoneDampingScale;
 
         public void ApplyShot(in Shot shot)
         {
-            _body.AddForce(shot.Direction.ToUnity() * (shot.Impulse * _impulseMultiplier), ForceMode2D.Impulse);
+            // Mass from a zone would otherwise eat the extra power: the shot is scaled by it so it launches as intended.
+            _body.AddForce(shot.Direction.ToUnity() * (shot.Impulse * _impulseMultiplier * _zoneShotScale * (_body.mass / _baseMass)), ForceMode2D.Impulse);
         }
 
         /// <summary>Extra push from an augment (e.g. knockback). Frozen stones ignore it.</summary>
