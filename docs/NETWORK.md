@@ -44,7 +44,7 @@
 | `AUGMENT_OFFER` | 증강 선택 페이즈 (해당 플레이어에게만) | `playerId`, `options[]`, `canReroll`, `deadlineMs` (남은 시간 ms, 0이면 제한 없음) |
 | `AUGMENT_PICKED` | 선택 확정 | `playerId`, `augmentId` |
 | `ROUND_START` | 라운드 시작 | `round`, `boardHalfSize` (이번 매치 판 반폭, 클라는 판 그림·판 밖 판정·카메라를 맞춘다), `stones[]` (자리 순서대로 아래·왼쪽·위·오른쪽 변에 한 줄씩, 3명은 위 생략), `charges{}` |
-| `TURN_START` | 턴 시작 (시간 초과로 넘어간 턴, 쏠 돌이 없어 건너뛴 턴 포함) | `playerId`, `turn`, `deadlineMs` (쏘기까지 남은 ms, 0이면 제한 없음), `skippedPlayerIds[]` (바로 앞에서 쏠 수 있는 돌이 없어 건너뛴 플레이어. 클라는 안내 문구를 띄운다), `zones[]` (판에 남아 있는 영역 전부 `{playerId, augmentId, x, y, radius}`. 클라는 받은 목록으로 통째로 바꾼다), `passivesOff[]` (이번 턴 패시브가 꺼진 플레이어, 손이 맛있어야지. 클라는 이 목록으로 통째로 바꾼다) |
+| `TURN_START` | 턴 시작 (시간 초과로 넘어간 턴, 쏠 돌이 없어 건너뛴 턴 포함) | `playerId`, `turn`, `deadlineMs` (쏘기까지 남은 ms, 0이면 제한 없음), `skippedPlayerIds[]` (바로 앞에서 쏠 수 있는 돌이 없어 건너뛴 플레이어. 클라는 안내 문구를 띄운다), `zones[]` (판에 남아 있는 영역 전부 `{playerId, augmentId, x, y, radius}`. 클라는 받은 목록으로 통째로 바꾼다), `passivesOff[]` (이번 턴 패시브가 꺼진 플레이어, 손이 맛있어야지. 클라는 이 목록으로 통째로 바꾼다), `stacks[]` (중첩이 1 이상인 증강 전부 `{playerId, augmentId, count}`, 예: 돌바오. 클라는 받은 목록으로 통째로 바꾸고 상태칸 타일 오른쪽 아래에 숫자로 보여준다) |
 | `SNAPSHOT_RELAY` | 슈터 스냅샷 중계 (슈터를 뺀 나머지에게) | `tick`, `stones[]`, `hits[]`, `beams[]` |
 | `AUGMENT_USED` | 액티브 사용 승인 | `playerId`, `augmentId`, `targetStoneId?`, `targetX?`, `targetY?`, `borrowAugmentId?`, `chargesLeft` (`augmentId`의 남은 횟수. 지점이 있으면 클라는 그 자리에 영역을 바로 그리고 이번 샷부터 적용. `borrowAugmentId`가 있으면 그 증강이 이번 턴 동안 `playerId`의 것처럼 동작한다) |
 | `AUGMENT_REJECTED` | 액티브 사용 거절 | `augmentId`, `reason` |

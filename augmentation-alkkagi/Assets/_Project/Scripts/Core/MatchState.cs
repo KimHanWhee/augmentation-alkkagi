@@ -112,8 +112,6 @@ namespace Alkkagi.Core
         private readonly HashSet<int> _rotation = new HashSet<int>();
         // 손이 맛있어야지: per player, the last turn their passives are switched off (0 = never this round).
         private readonly int[] _passivesOffUntil;
-        // 돌바오 돌아오는 주파수: stacks built up per player since their last return.
-        private readonly int[] _returnStacks;
         // Augments that can be drawn this match: the full catalog minus whatever the room switched off.
         private AugmentCatalog _pool;
 
@@ -153,7 +151,6 @@ namespace Alkkagi.Core
             _ranks = new int[settings.PlayerCount];
             _roundPoints = new int[settings.PlayerCount];
             _passivesOffUntil = new int[settings.PlayerCount];
-            _returnStacks = new int[settings.PlayerCount];
             _loadouts = new AugmentLoadout[settings.PlayerCount];
             _offers = new AugmentOffer[settings.PlayerCount];
             for (int i = 0; i < settings.PlayerCount; i++)
@@ -814,12 +811,12 @@ namespace Alkkagi.Core
             foreach (var (player, instance) in RuleHolders(AugmentRule.ReturnChance))
             {
                 if (player != CurrentPlayer || !IsStillIn(player) || AliveCount(player) >= _settings.StonesPerPlayer) continue;
-                _returnStacks[player]++;
-                float chance = Math.Min(1f, _returnStacks[player] * instance.Def.RuleChance);
+                instance.AddStack();
+                float chance = Math.Min(1f, instance.Stacks * instance.Def.RuleChance);
                 bool returned = _augments.Random.NextDouble() < chance
                     && StonePlacement.TryFindSpot(_settings, _stones.Values, Vector2.Zero, _settings.StoneRadius, true, _settings.StoneRadius * 2f, out var spot)
                     && AddReturnedStone(player, spot);
-                if (returned) _returnStacks[player] = 0;
+                if (returned) instance.ClearStacks();
                 _triggers.Add(new AugmentTrigger(player, instance.Def.Id, failed: !returned));
             }
         }
@@ -830,9 +827,6 @@ namespace Alkkagi.Core
             _stones[id] = new StoneData(id, player, spot, Vector2.Zero, _settings.StoneRadius);
             return true;
         }
-
-        /// <summary>돌바오 stacks the player has built up (each is the asset's chance more to return a stone).</summary>
-        public int ReturnStacks(int player) => _returnStacks[player];
 
         /// <summary>
         /// A player whose remaining stones are all frozen has nothing to shoot; their turn passes at once
@@ -904,7 +898,6 @@ namespace Alkkagi.Core
             Array.Clear(_ranks, 0, _ranks.Length);
             Array.Clear(_roundPoints, 0, _roundPoints.Length);
             Array.Clear(_passivesOffUntil, 0, _passivesOffUntil.Length);
-            Array.Clear(_returnStacks, 0, _returnStacks.Length);
             _topRank = 1;
             _bottomRank = _settings.PlayerCount;
             _rotation.Clear();

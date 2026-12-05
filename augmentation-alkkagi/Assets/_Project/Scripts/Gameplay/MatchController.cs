@@ -677,6 +677,9 @@ namespace Alkkagi.Gameplay
             if (_augments != null)
             {
                 for (int seat = 0; seat < _playerIds.Count; seat++) _augments.SetPassivesOff(seat, msg.passivesOff.Contains(_playerIds[seat]));
+                var stacks = new List<(int, string, int)>(msg.stacks.Count);
+                foreach (var s in msg.stacks) stacks.Add((_playerIds.IndexOf(s.playerId), s.augmentId, s.count));
+                _augments.SetStacks(stacks);
             }
             // Stones may have gone out last turn; stat augments that depend on the count update now.
             _board.RefreshStats();

@@ -54,6 +54,8 @@ namespace Alkkagi.UI
         [SerializeField] private Color _offMarkColor = new Color(0.9f, 0.2f, 0.2f, 0.9f);
         [Tooltip("Faded tile under the X.")]
         [SerializeField, Range(0f, 1f)] private float _offTileAlpha = 0.45f;
+        [Tooltip("Bottom-right badge with the augment's stack count (돌바오).")]
+        [SerializeField] private Color _stackBadgeColor = new Color(0.23f, 0.56f, 0.82f);
 
         private sealed class Tile
         {
@@ -61,6 +63,7 @@ namespace Alkkagi.UI
             public Image Background;
             public TMP_Text Label;
             public TMP_Text Charges;
+            public TMP_Text Stacks;
             public TooltipTrigger Tooltip;
             public Image Icon;
             public TMP_Text OffMark;
@@ -186,7 +189,11 @@ namespace Alkkagi.UI
             float scale = Mathf.Min(1f, best * FitSlack / _baseCell.x);
             grid.cellSize = _baseCell * scale;
             grid.spacing = _baseSpacing * scale;
-            foreach (var tile in tiles) tile.Charges.transform.parent.localScale = Vector3.one * scale;
+            foreach (var tile in tiles)
+            {
+                tile.Charges.transform.parent.localScale = Vector3.one * scale;
+                tile.Stacks.transform.parent.localScale = Vector3.one * scale;
+            }
         }
 
         private void RefreshTiles(int seat, Panel panel)
@@ -213,6 +220,7 @@ namespace Alkkagi.UI
                     tile.Icon.enabled = false;
                     tile.Background.color = _hiddenTileColor;
                     tile.Charges.transform.parent.gameObject.SetActive(false);
+                    tile.Stacks.transform.parent.gameObject.SetActive(false);
                     continue;
                 }
                 // The icon says it at a glance; the name stays in the tooltip.
@@ -224,6 +232,9 @@ namespace Alkkagi.UI
                 int left = _match.Augments.ChargesLeft(seat, tile.Augment.Id);
                 tile.Charges.transform.parent.gameObject.SetActive(left != AugmentRuntime.Untracked);
                 tile.Charges.text = left.ToString();
+                int stacks = _match.Augments.Stacks(seat, tile.Augment.Id);
+                tile.Stacks.transform.parent.gameObject.SetActive(stacks > 0);
+                tile.Stacks.text = stacks.ToString();
                 bool off = !(tile.Augment is ActiveAugment) && _match.PassivesOff(seat);
                 tile.OffMark.enabled = off;
                 tile.Group.alpha = off ? _offTileAlpha : 1f;
@@ -245,13 +256,30 @@ namespace Alkkagi.UI
                 Icon = go.transform.Find("Icon").GetComponent<Image>(),
                 Group = go.AddComponent<CanvasGroup>(),
             };
+            tile.Stacks = CreateStackBadge(go.transform);
             tile.OffMark = CreateOffMark(go.transform, tile.Label);
             // Read live state on hover so the charge count is never stale.
             tile.Tooltip.Content = () => tile.Augment == null ? null
                 : _match.HidesAugmentsOf(tile.Seat) ? "<b>비공개 증강</b>\n이 방은 서로의 증강을 볼 수 없어요."
                 : AugmentTooltip.Describe(tile.Augment, _match.Augments.ChargesLeft(tile.Seat, tile.Augment.Id))
+                  + (tile.Stacks.transform.parent.gameObject.activeSelf ? $"\n<color=#3A8FD0>현재 {tile.Stacks.text}중첩</color>" : string.Empty)
                   + (tile.OffMark.enabled ? "\n<color=#E04848>지금은 효과가 꺼져 있어요</color>" : string.Empty);
             return tile;
+        }
+
+        /// <summary>The charge badge mirrored to the bottom-right corner, recolored, for stack counts.</summary>
+        private TMP_Text CreateStackBadge(Transform tile)
+        {
+            var charge = (RectTransform)tile.Find("ChargeBadge");
+            var badge = (RectTransform)Instantiate(charge.gameObject, tile).transform;
+            badge.name = "StackBadge";
+            badge.anchorMin = new Vector2(charge.anchorMin.x, 1f - charge.anchorMax.y);
+            badge.anchorMax = new Vector2(charge.anchorMax.x, 1f - charge.anchorMin.y);
+            badge.pivot = new Vector2(charge.pivot.x, 1f - charge.pivot.y);
+            badge.anchoredPosition = new Vector2(charge.anchoredPosition.x, -charge.anchoredPosition.y);
+            badge.GetComponent<Image>().color = _stackBadgeColor;
+            badge.gameObject.SetActive(false);
+            return badge.Find("Count").GetComponent<TMP_Text>();
         }
 
         /// <summary>A big X over the whole tile, drawn above its badge; uses the label's font so no asset is needed.</summary>

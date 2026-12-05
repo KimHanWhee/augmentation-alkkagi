@@ -604,6 +604,11 @@ namespace Alkkagi.Net.Authority
             for (int i = 0; i < _players.Count && i < _state.Settings.PlayerCount; i++)
             {
                 if (_state.PassivesOff(i)) msg.passivesOff.Add(_players[i].Id);
+                foreach (var instance in _state.GetLoadout(i).Items)
+                {
+                    if (instance.Stacks > 0)
+                        msg.stacks.Add(new StackDto { playerId = _players[i].Id, augmentId = instance.Def.Id, count = instance.Stacks });
+                }
             }
             foreach (var zone in _state.Zones)
             {

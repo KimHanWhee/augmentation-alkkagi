@@ -87,6 +87,8 @@ namespace Alkkagi.Gameplay.Augments
         private readonly List<(int player, Augment augment)> _borrowedThisTurn = new List<(int, Augment)>();
         // 손이 맛있어야지: whose passives are switched off right now. Actives keep working.
         private readonly bool[] _passivesOff;
+        // Stack counts per player and augment id, as the authority last reported them.
+        private readonly Dictionary<string, int>[] _stacks;
         private readonly AugmentContext _context;
 
         public AugmentLibrary Library => _library;
@@ -98,6 +100,8 @@ namespace Alkkagi.Gameplay.Augments
             _owned = new List<Augment>[playerCount];
             _charges = new Dictionary<string, int>[playerCount];
             _passivesOff = new bool[playerCount];
+            _stacks = new Dictionary<string, int>[playerCount];
+            for (int i = 0; i < playerCount; i++) _stacks[i] = new Dictionary<string, int>();
             for (int i = 0; i < playerCount; i++)
             {
                 _owned[i] = new List<Augment>();
@@ -114,6 +118,7 @@ namespace Alkkagi.Gameplay.Augments
             foreach (var charges in _charges) charges.Clear();
             _pendingUses.Clear();
             System.Array.Clear(_passivesOff, 0, _passivesOff.Length);
+            foreach (var stacks in _stacks) stacks.Clear();
             _context.Board.ClearAugmentMarks();
         }
 
@@ -137,6 +142,19 @@ namespace Alkkagi.Gameplay.Augments
         public bool PassivesOff(int player) => _passivesOff[player];
 
         public void SetPassivesOff(int player, bool off) => _passivesOff[player] = off;
+
+        /// <summary>Stacks the authority last reported for the player's augment (TURN_START); 0 if none.</summary>
+        public int Stacks(int player, string augmentId) => _stacks[player].TryGetValue(augmentId, out int count) ? count : 0;
+
+        /// <summary>Replaces every player's stacks with the authority's list (counts above 0 only).</summary>
+        public void SetStacks(IEnumerable<(int player, string augmentId, int count)> stacks)
+        {
+            foreach (var list in _stacks) list.Clear();
+            foreach (var (player, augmentId, count) in stacks)
+            {
+                if (player >= 0 && player < _stacks.Length) _stacks[player][augmentId] = count;
+            }
+        }
 
         internal void SwitchOffOpponentPassives(int user)
         {

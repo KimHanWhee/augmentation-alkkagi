@@ -46,6 +46,8 @@ namespace Alkkagi.Tests.EditMode
             return null;
         }
 
+        private static int Stacks(MatchState state) => state.GetLoadout(0).Items.Single(i => i.Def.Rule == AugmentRule.ReturnChance).Stacks;
+
         private static void Commit(MatchState state, params int[] outs)
         {
             int shooter = state.CurrentPlayer;
@@ -60,7 +62,7 @@ namespace Alkkagi.Tests.EditMode
             Commit(state);
             Commit(state);              // back to P0
             Assert.IsEmpty(state.LastTriggers);
-            Assert.AreEqual(0, state.ReturnStacks(0));
+            Assert.AreEqual(0, Stacks(state));
         }
 
         [Test]
@@ -74,7 +76,7 @@ namespace Alkkagi.Tests.EditMode
             Assert.AreEqual("dolbao", trigger.AugmentId);
             Assert.IsFalse(trigger.Failed);
             Assert.AreEqual(2, state.AliveCount(0));
-            Assert.AreEqual(0, state.ReturnStacks(0));
+            Assert.AreEqual(0, Stacks(state));
             var returned = state.Stones.Where(s => s.Owner == 0).OrderBy(s => s.Position.Length()).First();
             Assert.Less(returned.Position.Length(), Settings.StoneRadius * 2f + 1e-3f);
         }
@@ -86,11 +88,43 @@ namespace Alkkagi.Tests.EditMode
             Commit(state, 0);
             Commit(state);
             Assert.IsTrue(state.LastTriggers.Single().Failed);
-            Assert.AreEqual(1, state.ReturnStacks(0));
+            Assert.AreEqual(1, Stacks(state));
             Commit(state);
             Commit(state);
-            Assert.AreEqual(2, state.ReturnStacks(0));
+            Assert.AreEqual(2, Stacks(state));
             Assert.AreEqual(1, state.AliveCount(0));
+        }
+
+        [Test]
+        public void TurnStart_CarriesTheStacks()
+        {
+            for (int seed = 0; seed < 1000; seed++)
+            {
+                var authority = new MatchAuthority(Settings, Setup(seed));
+                var sent = new List<AuthorityMessage>();
+                authority.MessageSent += (_, msg) => sent.Add(msg);
+                authority.Join("p1", "A");
+                authority.Join("p2", "B");
+                authority.Ready("p1");
+                authority.Ready("p2");
+                if (!sent.OfType<AugmentOfferMsg>().First(o => o.playerId == "p1").options.Contains("dolbao_never")) continue;
+                authority.PickAugment("p1", new PickAugmentMsg { augmentId = "dolbao_never" });
+                authority.PickAugment("p2", new PickAugmentMsg { augmentId = sent.OfType<AugmentOfferMsg>().First(o => o.playerId == "p2").options[0] });
+                if (sent.OfType<TurnStartMsg>().Last().playerId != "p1") continue;
+
+                authority.Shoot("p1", new ShootMsg { stoneId = 0 });
+                var commit = new TurnCommitMsg();
+                commit.outStoneIds.Add(0);
+                authority.TurnCommit("p1", commit);
+                authority.Shoot("p2", new ShootMsg { stoneId = 2 });
+                authority.TurnCommit("p2", new TurnCommitMsg());
+                var stack = sent.OfType<TurnStartMsg>().Last().stacks.Single();
+                Assert.AreEqual("p1", stack.playerId);
+                Assert.AreEqual("dolbao_never", stack.augmentId);
+                Assert.AreEqual(1, stack.count);
+                return;
+            }
+            Assert.Fail("No seed offered dolbao_never to p1 with p1 first");
         }
 
         [Test]
@@ -120,6 +154,7 @@ namespace Alkkagi.Tests.EditMode
                 CollectionAssert.AreEqual(new[] { MessageTypes.AugmentTriggered, MessageTypes.TurnResult, MessageTypes.TurnStart },
                     sent.Select(m => m.type).ToArray());
                 Assert.AreEqual(2, ((TurnResultMsg)sent[1]).stones.Count(s => s.owner == "p1"));
+                Assert.IsEmpty(((TurnStartMsg)sent[2]).stacks);   // returned: stacks start over
                 return;
             }
             Assert.Fail("No seed offered dolbao to p1 with p1 first");
