@@ -194,8 +194,14 @@ namespace Alkkagi.Core
             Round = 0;
             RoundWinner = NoPlayer;
             MatchWinner = NoPlayer;
-            PrepareRound(firstPlayer: 0, comebackPlayer: NoPlayer);
+            PrepareRound(FirstPlayerOfMatch(), comebackPlayer: NoPlayer);
         }
+
+        /// <summary>
+        /// Round 1 opens with a random seat so the host doesn't always go first (later rounds: the last placed).
+        /// Uses the seeded augment random so a match replays the same; a rules-only state has none and keeps seat 0.
+        /// </summary>
+        private int FirstPlayerOfMatch() => _augments != null ? _augments.Random.Next(_settings.PlayerCount) : 0;
 
         /// <summary>Everyone voted to end the match early: drop it wherever it is and go back to the waiting room.</summary>
         public void AbortToLobby()

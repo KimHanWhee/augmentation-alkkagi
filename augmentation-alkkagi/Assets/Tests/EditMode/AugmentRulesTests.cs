@@ -32,9 +32,11 @@ namespace Alkkagi.Tests.EditMode
                 if (!state.GetOffer(0).Options.Contains(p0Augment) || !state.GetOffer(1).Options.Contains(p1Augment)) continue;
                 Assert.AreEqual(CommandResult.Ok, state.PickAugment(0, p0Augment));
                 Assert.AreEqual(CommandResult.Ok, state.PickAugment(1, p1Augment));
+                // Round 1's opener is random; these tests are written from P0's side.
+                if (state.CurrentPlayer != 0) continue;
                 return state;
             }
-            Assert.Fail($"No seed offered {p0Augment}/{p1Augment}");
+            Assert.Fail($"No seed offered {p0Augment}/{p1Augment} with P0 first");
             return null;
         }
 
@@ -50,6 +52,29 @@ namespace Alkkagi.Tests.EditMode
             state.StartMatch();
             Assert.AreEqual(MatchPhase.Aim, state.Phase);
             Assert.IsFalse(state.HasAugments);
+        }
+
+        [Test]
+        public void FirstRoundOpener_IsRandom_AndSameForTheSameSeed()
+        {
+            var openers = new HashSet<int>();
+            for (int seed = 0; seed < 40; seed++)
+            {
+                var a = StartedFirstRound(seed);
+                var b = StartedFirstRound(seed);
+                Assert.AreEqual(a, b);
+                openers.Add(a);
+            }
+            CollectionAssert.AreEquivalent(new[] { 0, 1 }, openers);
+        }
+
+        private static int StartedFirstRound(int seed)
+        {
+            var state = NewState(seed);
+            state.StartMatch();
+            state.PickAugment(0, state.GetOffer(0).Options[0]);
+            state.PickAugment(1, state.GetOffer(1).Options[0]);
+            return state.CurrentPlayer;
         }
 
         [Test]

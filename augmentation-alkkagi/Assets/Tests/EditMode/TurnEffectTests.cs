@@ -37,9 +37,11 @@ namespace Alkkagi.Tests.EditMode
                 if (!state.GetOffer(0).Options.Contains(p0Augment) || !state.GetOffer(1).Options.Contains(p1Augment)) continue;
                 Assert.AreEqual(CommandResult.Ok, state.PickAugment(0, p0Augment));
                 Assert.AreEqual(CommandResult.Ok, state.PickAugment(1, p1Augment));
+                // Round 1's opener is random; these tests are written from P0's side.
+                if (state.CurrentPlayer != 0) continue;
                 return state;
             }
-            Assert.Fail($"No seed offered {p0Augment}/{p1Augment}");
+            Assert.Fail($"No seed offered {p0Augment}/{p1Augment} with P0 first");
             return null;
         }
 

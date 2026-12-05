@@ -41,10 +41,12 @@ namespace Alkkagi.Tests.EditMode
                 if (!LastOffer("p1").options.Contains(p1Augment)) continue;
                 _authority.PickAugment("p1", new PickAugmentMsg { augmentId = p1Augment });
                 _authority.PickAugment("p2", new PickAugmentMsg { augmentId = LastOffer("p2").options[0] });
+                // Round 1's opener is random; these tests are written from p1's side.
+                if (Last<TurnStartMsg>().playerId != "p1") continue;
                 _sent.Clear();
                 return;
             }
-            Assert.Fail($"No seed offered {p1Augment}");
+            Assert.Fail($"No seed offered {p1Augment} with p1 first");
         }
 
         [Test]
