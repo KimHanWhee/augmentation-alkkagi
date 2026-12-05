@@ -50,6 +50,11 @@ namespace Alkkagi.Core.Augments
         CornerWin,
         /// <summary>When the owner loses a stone, all their stones go back to where they were before the turn, and they move next.</summary>
         RewindOnLoss,
+        /// <summary>
+        /// While the owner has lost stones, every one of their turn starts adds a stack; each stack is RuleChance more
+        /// chance to bring one stone back near the center (stacks then reset).
+        /// </summary>
+        ReturnChance,
     }
 
     public static class AugmentTargeting
@@ -90,6 +95,8 @@ namespace Alkkagi.Core.Augments
         public float RuleZone { get; }
         /// <summary>CornerWin: consecutive turn ends needed in a zone.</summary>
         public int RuleTurns { get; }
+        /// <summary>ReturnChance: chance (0-1) added per stack.</summary>
+        public float RuleChance { get; }
         /// <summary>Point target: radius of the zone left on the board, in world units.</summary>
         public float ZoneRadius { get; }
         /// <summary>Point target: how many more turn ends the zone survives after the current turn.</summary>
@@ -100,7 +107,7 @@ namespace Alkkagi.Core.Augments
         public AugmentDef(string id, AugmentKind kind, AugmentWindow window = AugmentWindow.None, int chargesPerRound = 0,
             AugmentTarget target = AugmentTarget.None, string targetEffectId = null, int targetEffectTurns = 0,
             AugmentTurnEffect turnEffect = AugmentTurnEffect.None, AugmentRule rule = AugmentRule.None,
-            float ruleZone = 0f, int ruleTurns = 0, float zoneRadius = 0f, int zoneTurns = 0, int suppressPassiveTurns = 0)
+            float ruleZone = 0f, int ruleTurns = 0, float zoneRadius = 0f, int zoneTurns = 0, int suppressPassiveTurns = 0, float ruleChance = 0f)
         {
             if (string.IsNullOrEmpty(id)) throw new ArgumentException("Augment id is required.", nameof(id));
             if (chargesPerRound < 0) throw new ArgumentOutOfRangeException(nameof(chargesPerRound));
@@ -117,6 +124,8 @@ namespace Alkkagi.Core.Augments
                 throw new ArgumentException($"Active augment '{id}' cannot have a passive rule.", nameof(rule));
             if (rule == AugmentRule.CornerWin && (ruleZone <= 0f || ruleTurns < 1))
                 throw new ArgumentException($"Augment '{id}' needs a corner zone size and turn count.");
+            if (rule == AugmentRule.ReturnChance && (ruleChance <= 0f || ruleChance > 1f))
+                throw new ArgumentException($"Augment '{id}' needs a chance per stack in (0, 1].", nameof(ruleChance));
             if (kind == AugmentKind.Passive && turnEffect != AugmentTurnEffect.None)
                 throw new ArgumentException($"Passive augment '{id}' cannot have a turn effect.", nameof(turnEffect));
             if (target == AugmentTarget.Point && zoneRadius <= 0f)
@@ -137,6 +146,7 @@ namespace Alkkagi.Core.Augments
             Rule = rule;
             RuleZone = ruleZone;
             RuleTurns = ruleTurns;
+            RuleChance = ruleChance;
             ZoneRadius = zoneRadius;
             ZoneTurns = zoneTurns;
             SuppressPassiveTurns = suppressPassiveTurns;

@@ -58,6 +58,12 @@ namespace Alkkagi.Gameplay.Augments
         /// </summary>
         public virtual void OnRuleTriggered(AugmentContext context, int owner, bool failed) { }
 
+        /// <summary>
+        /// OnRuleTriggered shows everything itself (돌바오's lines), so skip the usual name popup and the
+        /// "실패! 라운드를 잃었어요" notice for a failed trigger.
+        /// </summary>
+        public virtual bool ShowsOwnRuleTrigger => false;
+
         /// <summary>One of the owner's stones just crossed the edge. Return true to keep it in play.</summary>
         public virtual bool TryRescueFromEdge(AugmentContext context, Stone own) => false;
 

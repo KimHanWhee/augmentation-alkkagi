@@ -23,17 +23,36 @@ namespace Alkkagi.UI
         [SerializeField] private float _rise = 90f;
         [Tooltip("Lift above the stone so the pill doesn't cover it.")]
         [SerializeField] private float _startOffset = 60f;
+        [Tooltip("Room left and right of the text when a long line widens the pill past the template's width.")]
+        [SerializeField, Min(0f)] private float _horizontalPadding = 40f;
 
         private readonly Stack<RectTransform> _pool = new Stack<RectTransform>();
         private RectTransform _canvasRect;
 
         private void Awake() => _canvasRect = (RectTransform)GetComponentInParent<Canvas>().transform;
 
-        private void OnEnable() => GameEvents.OnAugmentTriggered += Show;
+        private void OnEnable()
+        {
+            GameEvents.OnAugmentTriggered += Show;
+            GameEvents.OnFloatingText += ShowText;
+        }
 
-        private void OnDisable() => GameEvents.OnAugmentTriggered -= Show;
+        private void OnDisable()
+        {
+            GameEvents.OnAugmentTriggered -= Show;
+            GameEvents.OnFloatingText -= ShowText;
+        }
 
         private void Show(Augment augment, int owner, Vector2? worldPosition)
+        {
+            // Names like "얼음!" already shout; don't double the mark.
+            string name = augment.DisplayName;
+            Pop(name.EndsWith("!") ? name : $"{name}!", worldPosition);
+        }
+
+        private void ShowText(string text, Vector2 worldPosition) => Pop(text, worldPosition);
+
+        private void Pop(string text, Vector2? worldPosition)
         {
             Vector2 start = _fallbackPosition;
             if (worldPosition.HasValue)
@@ -44,9 +63,11 @@ namespace Alkkagi.UI
             }
 
             var popup = _pool.Count > 0 ? _pool.Pop() : Instantiate(_template, _template.parent);
-            // Names like "얼음!" already shout; don't double the mark.
-            string name = augment.DisplayName;
-            popup.GetComponentInChildren<TMP_Text>().text = name.EndsWith("!") ? name : $"{name}!";
+            var label = popup.GetComponentInChildren<TMP_Text>();
+            label.text = text;
+            // Long names and lines (손이 맛있어야지, 돌바오) stay on one line instead of spilling out of the pill.
+            float width = Mathf.Max(_template.sizeDelta.x, label.GetPreferredValues(text).x + _horizontalPadding);
+            popup.sizeDelta = new Vector2(width, _template.sizeDelta.y);
             popup.gameObject.SetActive(true);
             popup.SetAsLastSibling();
             StartCoroutine(Animate(popup, start));

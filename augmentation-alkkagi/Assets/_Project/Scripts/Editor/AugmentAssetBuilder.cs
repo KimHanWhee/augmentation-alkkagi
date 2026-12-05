@@ -97,6 +97,9 @@ namespace Alkkagi.Editor
                     SetInt(so, "_suppressPassiveTurns", 2);
                 }));
 
+            augments.Add(Make<ReturnChanceAugment>("dolbao", "돌바오 돌아오는 주파수",
+                "내 돌 중 아웃된 돌이 있으면 내 턴마다 중첩이 쌓입니다.\n1중첩당 발동 확률이 5%씩 오르고, 발동하면 잃은 돌 하나가 판 중앙 근처로 돌아옵니다. (발동 시 중첩 초기화)", null));
+
             SetObject(augments.Find(a => a.Id == "mirror"), "_crack", UiFactory.LoadSprite(CrackSpritePath));
             SetEnum(augments.Find(a => a.Id == "domain"), "_target", (int)AugmentTarget.Point);
             // Who can be targeted is a rule, not a tuning number: applied on every build.

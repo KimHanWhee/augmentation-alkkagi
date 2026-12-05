@@ -55,7 +55,7 @@ namespace Alkkagi.Core
         }
     }
 
-    /// <summary>An augment the authority itself resolved (rewind, corner win, 진.보). Failed: it backfired (진.보 missed).</summary>
+    /// <summary>An augment the authority itself resolved (rewind, corner win, 진.보, 돌바오). Failed: it backfired (진.보 missed) or missed its roll (돌바오).</summary>
     public readonly struct AugmentTrigger
     {
         public int Player { get; }
@@ -112,6 +112,8 @@ namespace Alkkagi.Core
         private readonly HashSet<int> _rotation = new HashSet<int>();
         // 손이 맛있어야지: per player, the last turn their passives are switched off (0 = never this round).
         private readonly int[] _passivesOffUntil;
+        // 돌바오 돌아오는 주파수: stacks built up per player since their last return.
+        private readonly int[] _returnStacks;
         // Augments that can be drawn this match: the full catalog minus whatever the room switched off.
         private AugmentCatalog _pool;
 
@@ -151,6 +153,7 @@ namespace Alkkagi.Core
             _ranks = new int[settings.PlayerCount];
             _roundPoints = new int[settings.PlayerCount];
             _passivesOffUntil = new int[settings.PlayerCount];
+            _returnStacks = new int[settings.PlayerCount];
             _loadouts = new AugmentLoadout[settings.PlayerCount];
             _offers = new AugmentOffer[settings.PlayerCount];
             for (int i = 0; i < settings.PlayerCount; i++)
@@ -771,7 +774,38 @@ namespace Alkkagi.Core
             ExpireEffects();
             _zones.RemoveAll(zone => zone.UntilTurn < Turn);
             Phase = MatchPhase.Aim;
+            RollReturn();
         }
+
+        /// <summary>
+        /// 돌바오 돌아오는 주파수, at the start of the holder's own turn while they have lost stones: one more stack, then
+        /// a roll at stacks × chance. A hit brings one stone back at the free spot nearest the center and clears the stacks.
+        /// Either way it is reported (a miss as failed) so every screen can show it.
+        /// </summary>
+        private void RollReturn()
+        {
+            foreach (var (player, instance) in RuleHolders(AugmentRule.ReturnChance))
+            {
+                if (player != CurrentPlayer || !IsStillIn(player) || AliveCount(player) >= _settings.StonesPerPlayer) continue;
+                _returnStacks[player]++;
+                float chance = Math.Min(1f, _returnStacks[player] * instance.Def.RuleChance);
+                bool returned = _augments.Random.NextDouble() < chance
+                    && StonePlacement.TryFindSpot(_settings, _stones.Values, Vector2.Zero, _settings.StoneRadius, true, _settings.StoneRadius * 2f, out var spot)
+                    && AddReturnedStone(player, spot);
+                if (returned) _returnStacks[player] = 0;
+                _triggers.Add(new AugmentTrigger(player, instance.Def.Id, failed: !returned));
+            }
+        }
+
+        private bool AddReturnedStone(int player, Vector2 spot)
+        {
+            int id = _nextStoneId++;
+            _stones[id] = new StoneData(id, player, spot, Vector2.Zero, _settings.StoneRadius);
+            return true;
+        }
+
+        /// <summary>돌바오 stacks the player has built up (each is the asset's chance more to return a stone).</summary>
+        public int ReturnStacks(int player) => _returnStacks[player];
 
         /// <summary>
         /// A player whose remaining stones are all frozen has nothing to shoot; their turn passes at once
@@ -843,6 +877,7 @@ namespace Alkkagi.Core
             Array.Clear(_ranks, 0, _ranks.Length);
             Array.Clear(_roundPoints, 0, _roundPoints.Length);
             Array.Clear(_passivesOffUntil, 0, _passivesOffUntil.Length);
+            Array.Clear(_returnStacks, 0, _returnStacks.Length);
             _topRank = 1;
             _bottomRank = _settings.PlayerCount;
             _rotation.Clear();

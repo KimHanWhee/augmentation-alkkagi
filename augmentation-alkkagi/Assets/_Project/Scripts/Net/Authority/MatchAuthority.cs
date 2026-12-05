@@ -353,6 +353,8 @@ namespace Alkkagi.Net.Authority
             _state.SkipTurn(out var outcome);
             // A timed-out turn is still a turn end: a corner win can end the round here.
             BroadcastTriggers();
+            // The next turn's start can bring a stone back (돌바오) even though nothing was shot.
+            if (_state.LastTriggers.Any(t => !t.Failed)) BroadcastBoard();
             BroadcastOutcome(outcome);
         }
 

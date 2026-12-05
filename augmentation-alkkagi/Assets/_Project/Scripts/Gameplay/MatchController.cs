@@ -654,8 +654,11 @@ namespace Alkkagi.Gameplay
             var augment = _augments.Library.Find(msg.augmentId);
             if (augment == null) return;
             int owner = _playerIds.IndexOf(msg.playerId);
-            if (msg.failed) Notice?.Invoke($"{GetPlayerLabel(owner)}: {augment.DisplayName} 실패! 라운드를 잃었어요");
-            else GameEvents.RaiseAugmentTriggered(augment, owner, null);
+            if (!augment.ShowsOwnRuleTrigger)
+            {
+                if (msg.failed) Notice?.Invoke($"{GetPlayerLabel(owner)}: {augment.DisplayName} 실패! 라운드를 잃었어요");
+                else GameEvents.RaiseAugmentTriggered(augment, owner, null);
+            }
             _augments.HandleRuleTriggered(augment, owner, msg.failed);
         }
 
