@@ -14,7 +14,7 @@ namespace Alkkagi.Augments
     public sealed class ReturnChanceAugment : Augment
     {
         [Tooltip("Chance (0-1) added per stack.")]
-        [SerializeField, Range(0.01f, 1f)] private float _chancePerStack = 0.05f;
+        [SerializeField, Range(0.01f, 1f)] private float _chancePerStack = 0.075f;
         [Tooltip("Over one of the owner's stones when the roll misses.")]
         [SerializeField] private string _missText = "효과가 없었나봐요…";
         [Tooltip("Over the returned stone.")]
