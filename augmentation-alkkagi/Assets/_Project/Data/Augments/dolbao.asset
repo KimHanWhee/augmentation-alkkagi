@@ -19,7 +19,7 @@ MonoBehaviour:
     \uBC1C\uB3D9 \uD655\uB960\uC774 5%\uC529 \uC624\uB974\uACE0, \uBC1C\uB3D9\uD558\uBA74
     \uC783\uC740 \uB3CC \uD558\uB098\uAC00 \uD310 \uC911\uC559 \uADFC\uCC98\uB85C
     \uB3CC\uC544\uC635\uB2C8\uB2E4. (\uBC1C\uB3D9 \uC2DC \uC911\uCCA9 \uCD08\uAE30\uD654)"
-  _icon: {fileID: 0}
+  _icon: {fileID: 4717575614397472442, guid: 51883fa3f56e68a42977f6275eb4d497, type: 3}
   _chargesPerRound: 0
   _chancePerStack: 0.05
   _missText: "\uD6A8\uACFC\uAC00 \uC5C6\uC5C8\uB098\uBD10\uC694\u2026"
