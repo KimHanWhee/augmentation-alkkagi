@@ -295,6 +295,8 @@ namespace Alkkagi.Net
         /// <summary>Required only for augments that target a point on the board (영역전개).</summary>
         public float? targetX;
         public float? targetY;
+        /// <summary>Only with a borrowing augment (대화가 된다): the opponent's active to use this time.</summary>
+        public string borrowAugmentId;
 
         public UseAugmentMsg() : base(MessageTypes.UseAugment) { }
     }
@@ -343,6 +345,8 @@ namespace Alkkagi.Net
         public int? targetStoneId;
         public float? targetX;
         public float? targetY;
+        /// <summary>The opponent's active that acted this time (대화가 된다), or null. chargesLeft stays augmentId's.</summary>
+        public string borrowAugmentId;
         public int chargesLeft;
 
         public AugmentUsedMsg() : base(MessageTypes.AugmentUsed) { }

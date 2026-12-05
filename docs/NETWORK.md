@@ -33,7 +33,7 @@
 | `SHOOT` | 발사 (슈터) | `stoneId`, `dirX`, `dirY`, `power` |
 | `SNAPSHOT` | 시뮬레이션 중 `GameConfig.snapshotRate`(기본 20Hz) 주기 (슈터). `tick`은 턴마다 1부터 | `tick`, `stones[]` (아직 판 위에 있는 돌만), `hits[]` (직전 스냅샷 이후 돌끼리 충돌), `beams[]` (직전 스냅샷 이후 증강이 쏜 빔 `{augmentId, x1, y1, x2, y2, hit}`, `hit`은 빔이 돌에 맞고 끝났는지, 예: 에네르기파. 받는 쪽은 그림만 그린다) |
 | `TURN_COMMIT` | 전체 정지 (슈터) | `stones[]`, `outStoneIds[]`, `chargeUses[]`, `contacts[]` (이번 샷에서 맞닿은 돌 쌍, 처음 닿은 순서, 쌍마다 한 번) |
-| `USE_AUGMENT` | 액티브 사용 | `augmentId`, `targetStoneId?`, `targetX?`, `targetY?` (지점을 고르는 증강만, 예: 영역전개) |
+| `USE_AUGMENT` | 액티브 사용 | `augmentId`, `targetStoneId?`, `targetX?`, `targetY?` (지점을 고르는 증강만, 예: 영역전개), `borrowAugmentId?` (빌려 쓰는 증강만, 예: 대화가 된다. 이번에 쓸 상대의 액티브 ID) |
 | `PLACE_STONE` | 진.보 성공 뒤 보너스 돌을 놓을 곳 (`PLACEMENT_START`를 받은 사람만) | `x`, `y` |
 
 ## 권한 주체 → 클라
@@ -46,7 +46,7 @@
 | `ROUND_START` | 라운드 시작 | `round`, `boardHalfSize` (이번 매치 판 반폭, 클라는 판 그림·판 밖 판정·카메라를 맞춘다), `stones[]` (자리 순서대로 아래·왼쪽·위·오른쪽 변에 한 줄씩, 3명은 위 생략), `charges{}` |
 | `TURN_START` | 턴 시작 (시간 초과로 넘어간 턴, 쏠 돌이 없어 건너뛴 턴 포함) | `playerId`, `turn`, `deadlineMs` (쏘기까지 남은 ms, 0이면 제한 없음), `skippedPlayerIds[]` (바로 앞에서 쏠 수 있는 돌이 없어 건너뛴 플레이어. 클라는 안내 문구를 띄운다), `zones[]` (판에 남아 있는 영역 전부 `{playerId, augmentId, x, y, radius}`. 클라는 받은 목록으로 통째로 바꾼다), `passivesOff[]` (이번 턴 패시브가 꺼진 플레이어, 손이 맛있어야지. 클라는 이 목록으로 통째로 바꾼다) |
 | `SNAPSHOT_RELAY` | 슈터 스냅샷 중계 (슈터를 뺀 나머지에게) | `tick`, `stones[]`, `hits[]`, `beams[]` |
-| `AUGMENT_USED` | 액티브 사용 승인 | `playerId`, `augmentId`, `targetStoneId?`, `targetX?`, `targetY?`, `chargesLeft` (지점이 있으면 클라는 그 자리에 영역을 바로 그리고 이번 샷부터 적용) |
+| `AUGMENT_USED` | 액티브 사용 승인 | `playerId`, `augmentId`, `targetStoneId?`, `targetX?`, `targetY?`, `borrowAugmentId?`, `chargesLeft` (`augmentId`의 남은 횟수. 지점이 있으면 클라는 그 자리에 영역을 바로 그리고 이번 샷부터 적용. `borrowAugmentId`가 있으면 그 증강이 이번 턴 동안 `playerId`의 것처럼 동작한다) |
 | `AUGMENT_REJECTED` | 액티브 사용 거절 | `augmentId`, `reason` |
 | `AUGMENT_TRIGGERED` | 권한 주체가 직접 판정한 증강이 발동 (경화수월 되돌리기, 내가 만든 내 세상이야 승리, 진.보 성공·실패, 돌바오 성공·실패). `TURN_RESULT` 바로 **앞** (클라가 바뀌기 전 판 위에서 연출을 시작할 수 있게. 예: 경화수월은 돌이 사라진 판을 깨뜨린 뒤 되돌아온 돌을 보여준다), 돌 놓기 결과도 마찬가지로 그 `TURN_RESULT` 앞. 클라는 이름 팝업을 띄우고, `failed`면 실패 안내를 띄운다 | `playerId`, `augmentId`, `failed` |
 | `PLACEMENT_START` | 진.보 성공: 그 사람이 보너스 돌을 놓을 차례 (턴은 아직 안 끝남) | `playerId`, `deadlineMs` (턴 시간제한과 같은 길이, 0이면 제한 없음) |
@@ -112,6 +112,7 @@
   - 현재 상태가 증강의 Window(`Aim` / `Simulating`)와 맞는가
   - `targetStoneId`가 필요한 증강이면 유효한 대상인가 (예: 얼음!은 상대 돌)
   - 지점이 필요한 증강이면 `targetX`, `targetY`가 있고 판 안인가 (아니면 `INVALID_TARGET`). 통과하면 영역을 기록하고 만료된 영역은 턴이 넘어갈 때 지운다
+  - 빌려 쓰는 증강(대화가 된다)이면 `borrowAugmentId`가 다른 플레이어가 가진 액티브여야 하고(빌려 쓰는 증강끼리는 안 됨, 없으면 `INVALID_AUGMENT`), 시점·대상·효과 검사는 모두 빌린 증강 기준으로 한다. 차감은 `augmentId`만. 다른 증강에 `borrowAugmentId`가 오면 `INVALID_AUGMENT`
   - 패시브를 끄는 증강(손이 맛있어야지)이면 아직 순위가 안 정해진 다른 플레이어 전원의 패시브를 쓴 턴 + 에셋 턴 수만큼 끈다. 꺼진 동안 그 사람의 규칙 패시브(경화수월·모서리·돌바오)는 판정하지 않고(모서리 기록은 그대로 둠), `TURN_COMMIT.chargeUses[]`에 그 사람의 사용이 있으면 `INVALID_AUGMENT`. 클라는 `AUGMENT_USED`를 받는 즉시 끄고, 이후엔 `TURN_START.passivesOff[]`를 따른다
   - 통과 시 차감 후 `AUGMENT_USED` 브로드캐스트, 실패 시 요청자에게만 `AUGMENT_REJECTED`
 - `PICK_AUGMENT`: 받은 `options[]` 안의 ID인가, 데드라인 전인가. 같은 기기에서는 아직 안 고른 플레이어 중 자리 순서가 가장 빠른 사람의 선택으로 처리

@@ -50,7 +50,7 @@ namespace Alkkagi.UI
             Pop(name.EndsWith("!") ? name : $"{name}!", worldPosition);
         }
 
-        private void ShowText(string text, Vector2 worldPosition) => Pop(text, worldPosition);
+        private void ShowText(string text, Vector2? worldPosition) => Pop(text, worldPosition);
 
         private void Pop(string text, Vector2? worldPosition)
         {

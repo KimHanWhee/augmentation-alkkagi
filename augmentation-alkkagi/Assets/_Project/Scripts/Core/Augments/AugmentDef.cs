@@ -97,6 +97,11 @@ namespace Alkkagi.Core.Augments
         public int RuleTurns { get; }
         /// <summary>ReturnChance: chance (0-1) added per stack.</summary>
         public float RuleChance { get; }
+        /// <summary>
+        /// 대화가 된다: used together with one of an opponent's actives, which then acts as the user's for this use
+        /// (its window, target and effect). Only this augment's own charge is spent.
+        /// </summary>
+        public bool BorrowsActive { get; }
         /// <summary>Point target: radius of the zone left on the board, in world units.</summary>
         public float ZoneRadius { get; }
         /// <summary>Point target: how many more turn ends the zone survives after the current turn.</summary>
@@ -107,7 +112,7 @@ namespace Alkkagi.Core.Augments
         public AugmentDef(string id, AugmentKind kind, AugmentWindow window = AugmentWindow.None, int chargesPerRound = 0,
             AugmentTarget target = AugmentTarget.None, string targetEffectId = null, int targetEffectTurns = 0,
             AugmentTurnEffect turnEffect = AugmentTurnEffect.None, AugmentRule rule = AugmentRule.None,
-            float ruleZone = 0f, int ruleTurns = 0, float zoneRadius = 0f, int zoneTurns = 0, int suppressPassiveTurns = 0, float ruleChance = 0f)
+            float ruleZone = 0f, int ruleTurns = 0, float zoneRadius = 0f, int zoneTurns = 0, int suppressPassiveTurns = 0, float ruleChance = 0f, bool borrowsActive = false)
         {
             if (string.IsNullOrEmpty(id)) throw new ArgumentException("Augment id is required.", nameof(id));
             if (chargesPerRound < 0) throw new ArgumentOutOfRangeException(nameof(chargesPerRound));
@@ -124,6 +129,8 @@ namespace Alkkagi.Core.Augments
                 throw new ArgumentException($"Active augment '{id}' cannot have a passive rule.", nameof(rule));
             if (rule == AugmentRule.CornerWin && (ruleZone <= 0f || ruleTurns < 1))
                 throw new ArgumentException($"Augment '{id}' needs a corner zone size and turn count.");
+            if (borrowsActive && (kind != AugmentKind.Active || target != AugmentTarget.None || turnEffect != AugmentTurnEffect.None))
+                throw new ArgumentException($"Borrowing augment '{id}' must be a plain active: the borrowed one brings the effect.");
             if (rule == AugmentRule.ReturnChance && (ruleChance <= 0f || ruleChance > 1f))
                 throw new ArgumentException($"Augment '{id}' needs a chance per stack in (0, 1].", nameof(ruleChance));
             if (kind == AugmentKind.Passive && turnEffect != AugmentTurnEffect.None)
@@ -147,6 +154,7 @@ namespace Alkkagi.Core.Augments
             RuleZone = ruleZone;
             RuleTurns = ruleTurns;
             RuleChance = ruleChance;
+            BorrowsActive = borrowsActive;
             ZoneRadius = zoneRadius;
             ZoneTurns = zoneTurns;
             SuppressPassiveTurns = suppressPassiveTurns;

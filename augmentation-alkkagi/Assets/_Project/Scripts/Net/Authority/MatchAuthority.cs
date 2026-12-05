@@ -451,7 +451,7 @@ namespace Alkkagi.Net.Authority
             }
 
             var point = msg.targetX.HasValue && msg.targetY.HasValue ? new Vector2(msg.targetX.Value, msg.targetY.Value) : (Vector2?)null;
-            var result = _state.UseAugment(index, msg.augmentId, msg.targetStoneId, point);
+            var result = _state.UseAugment(index, msg.augmentId, msg.targetStoneId, point, msg.borrowAugmentId);
             if (result != CommandResult.Ok)
             {
                 // NETWORK.md: refused augment use goes back to the requester only, as AUGMENT_REJECTED.
@@ -466,6 +466,7 @@ namespace Alkkagi.Net.Authority
                 targetStoneId = msg.targetStoneId,
                 targetX = point?.X,
                 targetY = point?.Y,
+                borrowAugmentId = msg.borrowAugmentId,
                 chargesLeft = _state.GetLoadout(index).Find(msg.augmentId).ChargesLeft,
             });
         }

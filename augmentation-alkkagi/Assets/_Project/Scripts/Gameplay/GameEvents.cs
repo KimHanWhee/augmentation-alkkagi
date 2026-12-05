@@ -34,8 +34,8 @@ namespace Alkkagi.Gameplay
         public static event Action<Augments.Augment, int, Vector2?> OnAugmentTriggered;
         /// <summary>Break the screen (깨져라, 경화수월). The sprite is the crack drawn over it, or null.</summary>
         public static event Action<Sprite> OnScreenShatter;
-        /// <summary>A line of text that pops up over a spot on the board (e.g. 돌바오's lines over a stone).</summary>
-        public static event Action<string, Vector2> OnFloatingText;
+        /// <summary>A line of text that pops up over a spot on the board (e.g. 돌바오's lines over a stone); null = top center.</summary>
+        public static event Action<string, Vector2?> OnFloatingText;
 
         public static void RaiseShoot(Stone stone, Shot shot) => OnShoot?.Invoke(stone, shot);
         public static void RaiseCollision(CollisionInfo info) => OnCollision?.Invoke(info);
@@ -43,7 +43,7 @@ namespace Alkkagi.Gameplay
         public static void RaiseSettled(SettleState state) => OnSettled?.Invoke(state);
         public static void RaiseAugmentTriggered(Augments.Augment augment, int owner, Vector2? at) => OnAugmentTriggered?.Invoke(augment, owner, at);
         public static void RaiseScreenShatter(Sprite crack) => OnScreenShatter?.Invoke(crack);
-        public static void RaiseFloatingText(string text, Vector2 at) => OnFloatingText?.Invoke(text, at);
+        public static void RaiseFloatingText(string text, Vector2? at) => OnFloatingText?.Invoke(text, at);
 
         // Static events survive play sessions when domain reload is disabled; clear stale subscribers.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

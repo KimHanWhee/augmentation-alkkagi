@@ -280,46 +280,73 @@ namespace Alkkagi.Core
         public CommandResult UseAugment(int player, string augmentId, int? targetStoneId) =>
             UseAugment(player, augmentId, targetStoneId, null);
 
+        public CommandResult UseAugment(int player, string augmentId, int? targetStoneId, Vector2? targetPoint) =>
+            UseAugment(player, augmentId, targetStoneId, targetPoint, null);
+
         /// <param name="targetStoneId">Required when the augment targets a stone; ignored otherwise.</param>
         /// <param name="targetPoint">Required when the augment targets a point on the board; ignored otherwise.</param>
-        public CommandResult UseAugment(int player, string augmentId, int? targetStoneId, Vector2? targetPoint)
+        /// <param name="borrowId">
+        /// Required for a borrowing augment (대화가 된다): an opponent's active that acts for this use. Its window, target
+        /// and effect apply; only <paramref name="augmentId"/>'s charge is spent. Must be null for every other augment.
+        /// </param>
+        public CommandResult UseAugment(int player, string augmentId, int? targetStoneId, Vector2? targetPoint, string borrowId)
         {
             if (Phase != MatchPhase.Aim && Phase != MatchPhase.Simulating) return CommandResult.WrongPhase;
             if (player != CurrentPlayer) return CommandResult.NotYourTurn;
 
             var instance = _loadouts[player].Find(augmentId);
             if (instance == null || instance.Def.Kind != AugmentKind.Active) return CommandResult.InvalidAugment;
-            if (!WindowMatches(instance.Def.Window)) return CommandResult.WrongPhase;
+            AugmentDef def = instance.Def;
+            if (def.BorrowsActive)
+            {
+                def = BorrowableFrom(player, borrowId);
+                if (def == null) return CommandResult.InvalidAugment;
+            }
+            else if (borrowId != null) return CommandResult.InvalidAugment;
+            if (!WindowMatches(def.Window)) return CommandResult.WrongPhase;
             if (!instance.CanUse) return CommandResult.NoCharges;
 
             StoneData target = default;
-            if (instance.Def.TargetsPoint)
+            if (def.TargetsPoint)
             {
                 if (targetPoint == null || new BoardRules(_settings.BoardHalfSize).IsOut(targetPoint.Value))
                     return CommandResult.InvalidTarget;
             }
-            else if (instance.Def.NeedsTarget)
+            else if (def.NeedsTarget)
             {
                 if (targetStoneId == null || !_stones.TryGetValue(targetStoneId.Value, out target))
                     return CommandResult.InvalidTarget;
-                if (!AugmentTargeting.Allows(instance.Def.Target, target.Owner, player))
+                if (!AugmentTargeting.Allows(def.Target, target.Owner, player))
                     return CommandResult.InvalidTarget;
             }
 
             instance.Consume();
-            if (instance.Def.TurnEffect != AugmentTurnEffect.None) _turnEffects.Add(instance.Def);
-            if (instance.Def.TargetEffectId != null)
-                AddEffect(target, new StoneEffect(instance.Def.TargetEffectId, Turn + instance.Def.TargetEffectTurns));
-            if (instance.Def.SuppressPassiveTurns > 0)
+            if (def.TurnEffect != AugmentTurnEffect.None) _turnEffects.Add(def);
+            if (def.TargetEffectId != null)
+                AddEffect(target, new StoneEffect(def.TargetEffectId, Turn + def.TargetEffectTurns));
+            if (def.SuppressPassiveTurns > 0)
             {
                 for (int other = 0; other < _settings.PlayerCount; other++)
                 {
-                    if (other != player && IsStillIn(other)) _passivesOffUntil[other] = Turn + instance.Def.SuppressPassiveTurns;
+                    if (other != player && IsStillIn(other)) _passivesOffUntil[other] = Turn + def.SuppressPassiveTurns;
                 }
             }
-            if (instance.Def.TargetsPoint)
-                _zones.Add(new BoardZone(player, augmentId, targetPoint.Value, instance.Def.ZoneRadius, Turn + instance.Def.ZoneTurns));
+            if (def.TargetsPoint)
+                _zones.Add(new BoardZone(player, def.Id, targetPoint.Value, def.ZoneRadius, Turn + def.ZoneTurns));
             return CommandResult.Ok;
+        }
+
+        /// <summary>An active some other player owns that a borrowing augment may stand in for, or null.</summary>
+        private AugmentDef BorrowableFrom(int player, string borrowId)
+        {
+            if (borrowId == null) return null;
+            for (int other = 0; other < _loadouts.Length; other++)
+            {
+                if (other == player) continue;
+                var owned = _loadouts[other].Find(borrowId);
+                if (owned != null && owned.Def.Kind == AugmentKind.Active && !owned.Def.BorrowsActive) return owned.Def;
+            }
+            return null;
         }
 
         public CommandResult CommitTurn(int player, IReadOnlyList<StoneData> stones, IReadOnlyCollection<int> outStoneIds, out TurnOutcome outcome) =>

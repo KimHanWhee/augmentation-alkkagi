@@ -83,6 +83,8 @@ namespace Alkkagi.Gameplay.Augments
         private readonly List<Augment> _rescueOrder = new List<Augment>();
         // Actives approved this turn, for hooks that react to them later in the turn (e.g. steal's color preview).
         private readonly HashSet<(int, string)> _usedThisTurn = new HashSet<(int, string)>();
+        // 대화가 된다: opponents' actives a player borrowed this turn; their hooks run as that player's until the turn ends.
+        private readonly List<(int player, Augment augment)> _borrowedThisTurn = new List<(int, Augment)>();
         // 손이 맛있어야지: whose passives are switched off right now. Actives keep working.
         private readonly bool[] _passivesOff;
         private readonly AugmentContext _context;
@@ -148,6 +150,24 @@ namespace Alkkagi.Gameplay.Augments
         /// <summary>Whether this augment's hooks run for the player now: switched-off passives stay silent.</summary>
         private bool Works(int player, Augment augment) => !_passivesOff[player] || augment is ActiveAugment;
 
+        /// <summary>
+        /// The player's augments whose hooks run now, borrowed ones included. A fresh list: a hook may knock a stone
+        /// out and start another round of hooks while this one is still being walked.
+        /// </summary>
+        private List<Augment> Hooks(int player)
+        {
+            var hooks = new List<Augment>(_owned[player].Count + _borrowedThisTurn.Count);
+            foreach (var augment in _owned[player])
+            {
+                if (Works(player, augment)) hooks.Add(augment);
+            }
+            foreach (var (borrower, augment) in _borrowedThisTurn)
+            {
+                if (borrower == player && !hooks.Contains(augment)) hooks.Add(augment);
+            }
+            return hooks;
+        }
+
         public int ChargesLeft(int player, string augmentId) =>
             _charges[player].TryGetValue(augmentId, out int left) ? left : Untracked;
 
@@ -206,6 +226,7 @@ namespace Alkkagi.Gameplay.Augments
             _hitThisShot.Clear();
             _shotCounters.Clear();
             _usedThisTurn.Clear();
+            _borrowedThisTurn.Clear();
             _pendingBeams.Clear();
         }
 
@@ -269,14 +290,8 @@ namespace Alkkagi.Gameplay.Augments
         public void HandleHitSeen(in CollisionInfo hit)
         {
             if (hit.A == null || hit.B == null) return;
-            foreach (var augment in _owned[hit.A.Owner])
-            {
-                if (Works(hit.A.Owner, augment)) augment.OnHitSeen(_context, hit.A, hit.B);
-            }
-            foreach (var augment in _owned[hit.B.Owner])
-            {
-                if (Works(hit.B.Owner, augment)) augment.OnHitSeen(_context, hit.B, hit.A);
-            }
+            foreach (var augment in Hooks(hit.A.Owner)) augment.OnHitSeen(_context, hit.A, hit.B);
+            foreach (var augment in Hooks(hit.B.Owner)) augment.OnHitSeen(_context, hit.B, hit.A);
         }
 
         internal int ShotCounter(Augment augment) => _shotCounters.TryGetValue(augment.Id, out int n) ? n : 0;
@@ -288,24 +303,27 @@ namespace Alkkagi.Gameplay.Augments
             if (hit.A == null || hit.B == null) return;
             _hitThisShot.Add(hit.A);
             _hitThisShot.Add(hit.B);
-            foreach (var augment in _owned[hit.A.Owner])
-            {
-                if (Works(hit.A.Owner, augment)) augment.OnOwnStoneHit(_context, hit.A, hit.B, hit);
-            }
-            foreach (var augment in _owned[hit.B.Owner])
-            {
-                if (Works(hit.B.Owner, augment)) augment.OnOwnStoneHit(_context, hit.B, hit.A, hit);
-            }
+            foreach (var augment in Hooks(hit.A.Owner)) augment.OnOwnStoneHit(_context, hit.A, hit.B, hit);
+            foreach (var augment in Hooks(hit.B.Owner)) augment.OnOwnStoneHit(_context, hit.B, hit.A, hit);
         }
 
         /// <summary>An active used this turn may take the place of the shot (e.g. 에네르기파).</summary>
         public bool TryReplaceShot(int player, Stone shooter, in Shot shot)
         {
-            foreach (var augment in _owned[player])
+            foreach (var augment in Hooks(player))
             {
                 if (UsedThisTurn(player, augment) && augment.TryReplaceShot(_context, shooter, shot)) return true;
             }
             return false;
+        }
+
+        /// <summary>대화가 된다: an opponent's active acts as the player's for this turn (hooks included).</summary>
+        public void ApplyBorrowed(int player, string borrowedId, Stone target)
+        {
+            var borrowed = _library.Find(borrowedId);
+            if (borrowed == null) return;
+            _borrowedThisTurn.Add((player, borrowed));
+            ApplyActive(player, borrowedId, target);
         }
 
         public void ApplyActive(int player, string augmentId, Stone target)

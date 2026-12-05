@@ -25,6 +25,8 @@ namespace Alkkagi.Gameplay.Augments
         public bool NeedsTarget => _target != AugmentTarget.None;
         public AugmentTarget Target => _target;
         public float ZoneRadius => _zoneRadius;
+        /// <summary>대화가 된다: pressing it first asks which opponent active to borrow (MatchController.BorrowOptions).</summary>
+        public virtual bool BorrowsActive => false;
 
         public override AugmentDef ToDef() => new AugmentDef(Id, AugmentKind.Active, _window, ChargesPerRound, _target,
             string.IsNullOrEmpty(_targetEffectId) ? null : _targetEffectId, _targetEffectTurns, _turnEffect,

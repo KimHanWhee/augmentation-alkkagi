@@ -83,6 +83,10 @@ namespace Alkkagi.Gameplay
         public AugmentRuntime Augments => _augments;
         /// <summary>Active augment waiting for the player to click a target stone, or null.</summary>
         public ActiveAugment Targeting { get; private set; }
+        /// <summary>대화가 된다 pressed: waiting for the player to pick which opponent active to borrow, or null.</summary>
+        public ActiveAugment Borrowing { get; private set; }
+        // The borrowing augment behind the current Targeting (the target click then sends both), or null.
+        private ActiveAugment _borrowVia;
         /// <summary>Who is placing a bonus stone (MatchView.Placing), else MatchState.NoPlayer.</summary>
         public int Placer { get; private set; } = MatchState.NoPlayer;
         public bool IsLocalPlacing => View == MatchView.Placing && IsLocalPlayer(Placer);
@@ -273,16 +277,47 @@ namespace Alkkagi.Gameplay
         /// <summary>True when the current human player may press this active augment right now.</summary>
         public bool CanUseNow(ActiveAugment augment)
         {
-            if (_augments == null || !IsHumanTurn || Targeting != null) return false;
+            if (_augments == null || !IsHumanTurn || Targeting != null || Borrowing != null) return false;
             if (!_augments.HasCharge(CurrentPlayer, augment.Id)) return false;
-            return (augment.Window == AugmentWindow.Aim && View == MatchView.Aiming && !TurnTimeUp)
-                || (augment.Window == AugmentWindow.Simulating && View == MatchView.Simulating);
+            // A borrowing augment has no window of its own: it is usable whenever something borrowable is.
+            if (augment.BorrowsActive) return BorrowOptions().Count > 0;
+            return InWindow(augment.Window);
+        }
+
+        private bool InWindow(AugmentWindow window) =>
+            (window == AugmentWindow.Aim && View == MatchView.Aiming && !TurnTimeUp)
+            || (window == AugmentWindow.Simulating && View == MatchView.Simulating);
+
+        /// <summary>
+        /// 대화가 된다: opponents' actives the current player could borrow right now (usable in this window), one per
+        /// kind. Shown even in hidden-augment rooms: borrowing means looking at what they have.
+        /// </summary>
+        public List<ActiveAugment> BorrowOptions()
+        {
+            var options = new List<ActiveAugment>();
+            if (_augments == null || CurrentPlayer < 0) return options;
+            for (int seat = 0; seat < _playerIds.Count; seat++)
+            {
+                if (seat == CurrentPlayer) continue;
+                foreach (var augment in _augments.Owned(seat))
+                {
+                    if (augment is ActiveAugment active && !active.BorrowsActive && InWindow(active.Window) && !options.Contains(active))
+                        options.Add(active);
+                }
+            }
+            return options;
         }
 
         /// <summary>Use now, or start picking a target first if the augment needs one.</summary>
         public void UseAugment(ActiveAugment augment)
         {
             if (!CanUseNow(augment)) return;
+            if (augment.BorrowsActive)
+            {
+                Borrowing = augment;
+                StateChanged?.Invoke();
+                return;
+            }
             if (augment.NeedsTarget)
             {
                 SetTargeting(augment);
@@ -292,9 +327,30 @@ namespace Alkkagi.Gameplay
             _net.SendUseAugment(new UseAugmentMsg { augmentId = augment.Id });
         }
 
+        /// <summary>The opponent active picked while borrowing: use it now, or pick its target first.</summary>
+        public void Borrow(ActiveAugment borrowed)
+        {
+            var via = Borrowing;
+            if (via == null || !BorrowOptions().Contains(borrowed)) return;
+            Borrowing = null;
+            if (borrowed.NeedsTarget)
+            {
+                SetTargeting(borrowed);
+                _borrowVia = via;
+            }
+            else _net.SendUseAugment(new UseAugmentMsg { augmentId = via.Id, borrowAugmentId = borrowed.Id });
+            StateChanged?.Invoke();
+        }
+
+        /// <summary>The request for the augment waiting for a target, borrowed or not.</summary>
+        private UseAugmentMsg TargetedUse() => _borrowVia != null
+            ? new UseAugmentMsg { augmentId = _borrowVia.Id, borrowAugmentId = Targeting.Id }
+            : new UseAugmentMsg { augmentId = Targeting.Id };
+
         public void CancelTargeting()
         {
-            if (Targeting == null) return;
+            if (Targeting == null && Borrowing == null) return;
+            Borrowing = null;
             SetTargeting(null);
             StateChanged?.Invoke();
         }
@@ -374,7 +430,7 @@ namespace Alkkagi.Gameplay
         }
 
         private bool CanSelect(Stone stone) =>
-            View == MatchView.Aiming && IsHumanTurn && !TurnTimeUp && Targeting == null && stone.Owner == CurrentPlayer && !stone.IsFrozen;
+            View == MatchView.Aiming && IsHumanTurn && !TurnTimeUp && Targeting == null && Borrowing == null && stone.Owner == CurrentPlayer && !stone.IsFrozen;
 
         private bool InterceptPlacementClick(Vector2 world)
         {
@@ -383,7 +439,10 @@ namespace Alkkagi.Gameplay
                 // Clicks anywhere off the board keep targeting open, like a click on a stone that can't be picked.
                 if (_board.IsInside(world))
                 {
-                    _net.SendUseAugment(new UseAugmentMsg { augmentId = Targeting.Id, targetX = world.x, targetY = world.y });
+                    var use = TargetedUse();
+                    use.targetX = world.x;
+                    use.targetY = world.y;
+                    _net.SendUseAugment(use);
                     SetTargeting(null);
                     StateChanged?.Invoke();
                 }
@@ -417,7 +476,9 @@ namespace Alkkagi.Gameplay
             // A click on a stone that isn't a valid target just keeps targeting open.
             if (IsValidTarget(stone))
             {
-                _net.SendUseAugment(new UseAugmentMsg { augmentId = Targeting.Id, targetStoneId = stone.Id });
+                var use = TargetedUse();
+                use.targetStoneId = stone.Id;
+                _net.SendUseAugment(use);
                 SetTargeting(null);
                 StateChanged?.Invoke();
             }
@@ -431,6 +492,8 @@ namespace Alkkagi.Gameplay
         private void SetTargeting(ActiveAugment augment)
         {
             Targeting = augment;
+            _borrowVia = null;
+            if (augment == null) Borrowing = null;
             _board.HighlightTargets(augment != null ? (Predicate<Stone>)IsValidTarget : null);
         }
 
@@ -677,14 +740,20 @@ namespace Alkkagi.Gameplay
             int player = _playerIds.IndexOf(msg.playerId);
             _augments.SetCharge(player, msg.augmentId, msg.chargesLeft);
             var target = msg.targetStoneId.HasValue ? FindStone(msg.targetStoneId.Value) : null;
-            _augments.ApplyActive(player, msg.augmentId, target);
-            var augment = _augments.Library.Find(msg.augmentId);
+            // Borrowed (대화가 된다): the opponent's active is the one that acts, zone and popup included.
+            bool borrowed = !string.IsNullOrEmpty(msg.borrowAugmentId);
+            if (borrowed) _augments.ApplyBorrowed(player, msg.borrowAugmentId, target);
+            else _augments.ApplyActive(player, msg.augmentId, target);
+            var augment = _augments.Library.Find(borrowed ? msg.borrowAugmentId : msg.augmentId);
             Vector2? point = msg.targetX.HasValue && msg.targetY.HasValue ? new Vector2(msg.targetX.Value, msg.targetY.Value) : (Vector2?)null;
             if (point.HasValue && augment is ActiveAugment active)
                 _board.AddZone(new Board.ZoneView(player, point.Value, active.ZoneRadius, augment.ZoneDampingScale, augment.ZoneColor));
             // Pop the name where it acted: the target or spot, else the stone just shot (known only to the shooter).
             var where = target != null ? target.Position : point ?? (_augments.Context.ShotStone != null ? _augments.Context.ShotStone.Position : (Vector2?)null);
-            if (augment != null) GameEvents.RaiseAugmentTriggered(augment, player, where);
+            var via = borrowed ? _augments.Library.Find(msg.augmentId) : null;
+            if (via != null && augment != null)
+                GameEvents.RaiseFloatingText($"{via.DisplayName}: {augment.DisplayName}", where);
+            else if (augment != null) GameEvents.RaiseAugmentTriggered(augment, player, where);
             StateChanged?.Invoke();
         }
 
