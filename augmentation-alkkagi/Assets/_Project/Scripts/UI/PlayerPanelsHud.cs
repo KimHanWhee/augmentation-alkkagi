@@ -34,6 +34,7 @@ namespace Alkkagi.UI
         }
 
         private const int MaxPips = 10;
+        private const float FitSlack = 0.995f;
 
         [SerializeField] private MatchController _match;
         [SerializeField] private GameConfig _gameConfig;
@@ -70,6 +71,9 @@ namespace Alkkagi.UI
         private Vector2 _fullSize;
         private float _sideMargin;
         private int _laidOutFor = -1;
+        // Authored tile size and gap, before FitTiles shrinks them.
+        private Vector2 _baseCell;
+        private Vector2 _baseSpacing;
 
         private void Awake()
         {
@@ -154,11 +158,37 @@ namespace Alkkagi.UI
             return _builder.ToString();
         }
 
+        /// <summary>
+        /// Shrinks tiles (and their gaps and badges) just enough that every picked augment stays inside the panel;
+        /// never grows them past the authored size.
+        /// </summary>
+        private void FitTiles(Panel panel, List<Tile> tiles, int count)
+        {
+            var grid = panel.TileGrid.GetComponent<GridLayoutGroup>();
+            if (_baseCell == Vector2.zero) { _baseCell = grid.cellSize; _baseSpacing = grid.spacing; }
+            Vector2 area = ((RectTransform)panel.TileGrid).rect.size;
+            float gap = _baseSpacing.x / _baseCell.x;
+            float best = 0f;
+            for (int cols = 1; cols <= Mathf.Max(1, count); cols++)
+            {
+                int rows = Mathf.CeilToInt(count / (float)cols);
+                float byWidth = area.x / (cols + (cols - 1) * gap);
+                float byHeight = rows > 0 ? area.y / (rows + (rows - 1) * gap) : float.MaxValue;
+                best = Mathf.Max(best, Mathf.Min(byWidth, byHeight));
+            }
+            // A hair under the exact fit, or GridLayoutGroup's own column count can round down and wrap a row.
+            float scale = Mathf.Min(1f, best * FitSlack / _baseCell.x);
+            grid.cellSize = _baseCell * scale;
+            grid.spacing = _baseSpacing * scale;
+            foreach (var tile in tiles) tile.Charges.transform.parent.localScale = Vector3.one * scale;
+        }
+
         private void RefreshTiles(int seat, Panel panel)
         {
             var tiles = _tiles[seat];
             IReadOnlyList<Augment> owned = _match.Augments != null ? _match.Augments.Owned(seat) : Array.Empty<Augment>();
             while (tiles.Count < owned.Count) tiles.Add(CreateTile(panel.TileGrid, seat));
+            FitTiles(panel, tiles, owned.Count);
 
             for (int i = 0; i < tiles.Count; i++)
             {
