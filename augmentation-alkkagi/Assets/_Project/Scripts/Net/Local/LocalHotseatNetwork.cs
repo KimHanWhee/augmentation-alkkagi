@@ -40,6 +40,8 @@ namespace Alkkagi.Net.Local
         public event Action<MatchEndMsg> OnMatchEnd;
         public event Action<ErrorMsg> OnError;
         public event Action<EndVoteStateMsg> OnEndVote { add { } remove { } }
+        // Everyone sees the same screen; there is nobody to send an emote to.
+        public event Action<EmoteMsg> OnEmote { add { } remove { } }
 
         public IReadOnlyList<string> LocalPlayerIds => PlayerIds;
 
@@ -82,6 +84,8 @@ namespace Alkkagi.Net.Local
             _authority.EndVote(PlayerIds[0], agree);
             Pump();
         }
+
+        public void SendEmote(string emoteId) { }
 
         public void SendPickAugment(string augmentId)
         {

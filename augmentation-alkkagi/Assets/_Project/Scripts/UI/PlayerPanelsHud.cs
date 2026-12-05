@@ -130,6 +130,9 @@ namespace Alkkagi.UI
 
         private void OnDisable() => _match.StateChanged -= Refresh;
 
+        /// <summary>The seat's panel card; it moves with the layout, so anything parented to it follows.</summary>
+        public RectTransform PanelRect(int seat) => (RectTransform)_panels[seat].Root.transform;
+
         private void Refresh()
         {
             bool inMatch = _match.View != MatchView.Lobby && _match.View != MatchView.Connecting;

@@ -28,6 +28,7 @@
 | `ROOM_SETTINGS` | 대기방에서 방장만. 설정 전체를 한 번에 교체. 바뀌면 다른 사람의 준비가 풀린다 | `turnSeconds`, `pickSeconds`, `disabledAugments[]`, `hideAugments` (상대 칸 증강 숨기기, 화면 표시만), `boardSize` (0 자동: 2명 보통·3~4명 크게, 1~4 작게·보통·크게·아주 크게), `targetScore` (매치 우승 점수, 0 자동 = 라운드 승리 수 × (인원−1), 그 외는 허용 목록 값만) |
 | `START_MATCH` | 대기방에서 방장만. 2명 이상이고 나머지 전원이 준비됐을 때. 지금 방에 있는 인원(2~4)으로 매치를 만든다 | - |
 | `END_VOTE` | 매치 중(대기방 밖) 온라인만. 열린 투표가 없으면 `agree=true`로 제안, 있으면 찬성/반대 | `agree` (기본 `true`) |
+| `SEND_EMOTE` | 매치 중(대기방 밖) 온라인만. 언제든(턴 무관) | `emoteId` (`thumbs` / `laugh` / `angry` / `beg` / `snicker`) |
 | `PICK_AUGMENT` | 증강 선택 | `augmentId` |
 | `REROLL_AUGMENT` | 리롤 (패배자 1회) | - |
 | `SHOOT` | 발사 (슈터) | `stoneId`, `dirX`, `dirY`, `power` |
@@ -55,6 +56,7 @@
 | `MATCH_END` | 매치 종료 | `winnerId`, `score{}` |
 | `ERROR` | 잘못된 요청 | `code`, `message` |
 | `END_VOTE_STATE` | 종료 투표가 열림·바뀜·닫힘 | `proposerId`, `agreed[]`, `outcome` (`PENDING` / `PASSED` / `REJECTED` / `EXPIRED`), `deadlineMs` (PENDING일 때 남은 ms) |
+| `EMOTE` | 누군가 이모지를 보냄. 모두의 화면에서 보낸 사람 상태창 옆 말풍선에 표시 | `playerId`, `emoteId` |
 
 ## 객체
 ```json
@@ -135,6 +137,7 @@
   - 돌바오 돌아오는 주파수: 보유자의 차례가 시작될 때(건너뛴 차례 포함) 그 사람 돌이 라운드 시작 개수보다 적으면 중첩 +1, 중첩 × 에셋 확률로 판정. 성공하면 판 중앙에서 가장 가까운 빈 곳(경화수월 빈 자리 찾기와 같은 방식)에 새 id로 돌을 만들고 중첩을 0으로. 결과는 성공·실패 모두 `AUGMENT_TRIGGERED`(실패는 `failed`, 라운드와 무관). 직전 커밋의 `TURN_RESULT`에 돌아온 돌이 들어 있고, 시간 초과로 넘어간 턴이면 `AUGMENT_TRIGGERED` 뒤에 `TURN_RESULT`를 따로 보낸다. 패시브가 꺼진 동안엔 판정하지 않는다
 - 대기방이 있는 건 온라인뿐이다. 같은 기기에서는 전원 `READY`로 바로 시작하고 시간제한이 없다
 - `END_VOTE`: 첫 찬성이 투표를 연다(제안자 = 찬성 1표). 이미 답한 사람의 재투표, 열린 투표 없이 반대는 무시. 한 명이라도 반대하면 `REJECTED`, `GameConfig.endVoteSeconds`(기본 20초) 안에 전원이 답하지 않으면 `EXPIRED`, 전원 찬성이면 `PASSED` 뒤 매치를 버리고 `ROOM_STATE(inLobby=true)`로 대기방 복귀. 투표 중에도 게임은 계속된다
+- `SEND_EMOTE`: 매치 중(온라인, 대기방 밖)에만 받는다. 목록에 없는 `emoteId`, 같은 사람이 직전 이모지로부터 `GameConfig.emoteCooldownSeconds`(기본 1.5초) 안에 또 보낸 것은 에러 없이 버린다(보낸 사람이 고칠 게 없음). 통과하면 `EMOTE`를 모두에게 브로드캐스트
 
 ## 시퀀스 (1턴)
 ```

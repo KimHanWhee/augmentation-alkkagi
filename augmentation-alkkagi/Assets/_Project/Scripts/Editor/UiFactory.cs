@@ -284,7 +284,7 @@ namespace Alkkagi.Editor
             image.type = Image.Type.Sliced;
         }
 
-        private static void AddOutline(GameObject go, Color color, Vector2 distance)
+        public static void AddOutline(GameObject go, Color color, Vector2 distance)
         {
             var outline = go.AddComponent<Outline>();
             outline.effectColor = color;

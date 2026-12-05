@@ -174,6 +174,7 @@ Lobby → AugmentSelect → RoundStart
   - WebSocket: 서버
   - UGS: 방장 클라이언트
 - 메시지 스펙: `NETWORK.md`
+- 이모지 (온라인만, M5): 화면 왼쪽 아래 버튼 → 5개가 펼쳐짐 (따봉 `thumbs` · 푸하하 `laugh` · 화남 `angry` · 제발 `beg` · 낄낄 `snicker`). 턴과 상관없이 매치 중 언제든. 모두의 화면에서 보낸 사람 상태창 옆(판 쪽)에 말풍선으로 톡 튀어나와 2.5초 뒤 사라진다. 도배 방지: 같은 사람은 1.5초에 한 번 (`GameConfig`). 그림은 Scenario로 하얀 알 캐릭터 표정을 한 장에 그려 자름 (`Art/Emotes/emote_<id>.png`)
 
 ## 7. 연출
 - 가장자리에서 아슬아슬할 때 슬로모

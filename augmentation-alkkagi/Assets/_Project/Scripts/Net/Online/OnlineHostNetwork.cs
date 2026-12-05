@@ -42,6 +42,7 @@ namespace Alkkagi.Net.Online
         public event Action<MatchEndMsg> OnMatchEnd;
         public event Action<ErrorMsg> OnError;
         public event Action<EndVoteStateMsg> OnEndVote;
+        public event Action<EmoteMsg> OnEmote;
         public event Action<string> OnConnectionLost;
 
         public IReadOnlyList<string> LocalPlayerIds => _localIds;
@@ -76,6 +77,7 @@ namespace Alkkagi.Net.Online
         public void SendRoomSettings(RoomSettingsMsg msg) => Act(() => _authority.UpdateRoomSettings(HostPlayerId, msg));
         public void SendStartMatch() => Act(() => _authority.StartMatch(HostPlayerId));
         public void SendEndVote(bool agree) => Act(() => _authority.EndVote(HostPlayerId, agree));
+        public void SendEmote(string emoteId) => Act(() => _authority.Emote(HostPlayerId, emoteId));
         public void SendPickAugment(string augmentId) => Act(() => _authority.PickAugment(HostPlayerId, new PickAugmentMsg { augmentId = augmentId }));
         public void SendReroll() => Act(() => _authority.RerollAugment(HostPlayerId));
         public void SendShoot(ShootMsg msg) => Act(() => _authority.Shoot(HostPlayerId, msg));
@@ -123,6 +125,7 @@ namespace Alkkagi.Net.Online
                 case RoomSettingsMsg m: _authority.UpdateRoomSettings(player, m); break;
                 case StartMatchMsg _: _authority.StartMatch(player); break;
                 case EndVoteMsg m: _authority.EndVote(player, m.agree); break;
+                case SendEmoteMsg m: _authority.Emote(player, m.emoteId); break;
                 case PickAugmentMsg m: _authority.PickAugment(player, m); break;
                 case RerollAugmentMsg _: _authority.RerollAugment(player); break;
                 case ShootMsg m: _authority.Shoot(player, m); break;
@@ -225,6 +228,7 @@ namespace Alkkagi.Net.Online
                 case MatchEndMsg m: OnMatchEnd?.Invoke(m); break;
                 case ErrorMsg m: OnError?.Invoke(m); break;
                 case EndVoteStateMsg m: OnEndVote?.Invoke(m); break;
+                case EmoteMsg m: OnEmote?.Invoke(m); break;
             }
         }
     }

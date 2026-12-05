@@ -115,6 +115,26 @@ namespace Alkkagi.Tests.EditMode
         }
 
         [Test]
+        public void Emotes_FromEitherSide_ReachBothScreens()
+        {
+            var hostSaw = new List<string>();
+            var guestSaw = new List<string>();
+            _host.OnEmote += m => hostSaw.Add(m.playerId + ":" + m.emoteId);
+            _guest.OnEmote += m => guestSaw.Add(m.playerId + ":" + m.emoteId);
+            JoinBoth();
+            Start();
+
+            _guest.SendEmote(EmoteIds.Beg);
+            Flush();
+            _host.SendEmote(EmoteIds.Snicker);
+            Flush();
+
+            var expected = new[] { "p2:beg", "p1:snicker" };
+            CollectionAssert.AreEqual(expected, hostSaw);
+            CollectionAssert.AreEqual(expected, guestSaw);
+        }
+
+        [Test]
         public void MatchStarts_WhenHostStarts_AfterGuestIsReady()
         {
             var starts = new List<string>();

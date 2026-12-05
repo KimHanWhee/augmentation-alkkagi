@@ -244,10 +244,17 @@ namespace Alkkagi.Gameplay
             _net.OnSnapshot += HandleSnapshot;
             _net.OnConnectionLost += HandleConnectionLost;
             _net.OnEndVote += HandleEndVote;
+            _net.OnEmote += HandleEmote;
         }
 
         /// <summary>Lobby: start. Round over: next round. Match over: rematch.</summary>
         public void Ready() => _net.SendReady();
+
+        /// <summary>Someone sent an emote: their seat and the EmoteIds value.</summary>
+        public event Action<int, string> EmoteReceived;
+
+        /// <summary>Online only; everyone sees it by this player's panel once the host echoes it.</summary>
+        public void SendEmote(string emoteId) => _net.SendEmote(emoteId);
 
         /// <summary>Propose ending the match, or answer the open vote.</summary>
         public void VoteEndMatch(bool agree) => _net.SendEndVote(agree);
@@ -400,6 +407,7 @@ namespace Alkkagi.Gameplay
             _net.OnSnapshot -= HandleSnapshot;
             _net.OnConnectionLost -= HandleConnectionLost;
             _net.OnEndVote -= HandleEndVote;
+            _net.OnEmote -= HandleEmote;
         }
 
         private void Update()
@@ -604,6 +612,13 @@ namespace Alkkagi.Gameplay
             if (open) _endVoteDeadlineAt = Time.time + msg.deadlineMs / 1000f;
             if (!open) EndVoteClosed?.Invoke(msg.outcome);
             StateChanged?.Invoke();
+        }
+
+        private void HandleEmote(EmoteMsg msg)
+        {
+            if (!Accept(msg)) return;
+            int seat = _playerIds.IndexOf(msg.playerId);
+            if (seat >= 0) EmoteReceived?.Invoke(seat, msg.emoteId);
         }
 
         private void HandleAugmentOffer(AugmentOfferMsg msg)

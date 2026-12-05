@@ -32,6 +32,7 @@ namespace Alkkagi.Net.Online
         public event Action<MatchEndMsg> OnMatchEnd;
         public event Action<ErrorMsg> OnError;
         public event Action<EndVoteStateMsg> OnEndVote;
+        public event Action<EmoteMsg> OnEmote;
         public event Action<string> OnConnectionLost;
 
         /// <summary>Empty until the host's first ROOM_STATE tells us our seat.</summary>
@@ -61,6 +62,7 @@ namespace Alkkagi.Net.Online
         public void SendRoomSettings(RoomSettingsMsg msg) => Send(msg);
         public void SendStartMatch() => Send(new StartMatchMsg());
         public void SendEndVote(bool agree) => Send(new EndVoteMsg { agree = agree });
+        public void SendEmote(string emoteId) => Send(new SendEmoteMsg { emoteId = emoteId });
         public void SendPickAugment(string augmentId) => Send(new PickAugmentMsg { augmentId = augmentId });
         public void SendReroll() => Send(new RerollAugmentMsg());
         public void SendShoot(ShootMsg msg) => Send(msg);
@@ -116,6 +118,7 @@ namespace Alkkagi.Net.Online
                 case RoundEndMsg m: OnRoundEnd?.Invoke(m); break;
                 case MatchEndMsg m: OnMatchEnd?.Invoke(m); break;
                 case EndVoteStateMsg m: OnEndVote?.Invoke(m); break;
+                case EmoteMsg m: OnEmote?.Invoke(m); break;
                 case ErrorMsg m:
                     OnError?.Invoke(m);
                     if (m.code == ErrorCodes.RoomFull) _joined?.TrySetException(new InvalidOperationException("방이 가득 찼습니다."));
