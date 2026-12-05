@@ -367,8 +367,14 @@ namespace Alkkagi.Net.Authority
             if (Room.TurnSeconds <= 0) return;
             _turnElapsed += deltaSeconds;
             if (_turnElapsed < Room.TurnSeconds) return;
+            PassTurn();
+        }
+
+        /// <summary>The aiming player's turn ends without a shot (out of time, or nothing left to shoot).</summary>
+        private void PassTurn()
+        {
             _state.SkipTurn(out var outcome);
-            // A timed-out turn is still a turn end: a corner win can end the round here.
+            // A passed turn is still a turn end: a corner win can end the round here.
             BroadcastTriggers();
             // The next turn's start can bring a stone back (돌바오) even though nothing was shot.
             if (_state.LastTriggers.Any(t => !t.Failed)) BroadcastBoard();
@@ -486,6 +492,8 @@ namespace Alkkagi.Net.Authority
                 borrowAugmentId = msg.borrowAugmentId,
                 chargesLeft = _state.GetLoadout(index).Find(msg.augmentId).ChargesLeft,
             });
+            // Freezing your own last stone leaves nothing to shoot; don't wait out the timer (or forever).
+            if (_state.Phase == MatchPhase.Aim && !_state.CurrentPlayerCanShoot) PassTurn();
         }
 
         public void TurnCommit(string playerId, TurnCommitMsg msg)

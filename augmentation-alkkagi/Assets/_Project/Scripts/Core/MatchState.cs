@@ -852,6 +852,12 @@ namespace Alkkagi.Core
             return TurnOutcome.NextTurn;
         }
 
+        /// <summary>
+        /// False when every stone the current player has left is frozen, e.g. after freezing their own last one
+        /// (얼음!): the turn has nothing left to do and should pass like a timed-out one.
+        /// </summary>
+        public bool CurrentPlayerCanShoot => HasShootableStone(CurrentPlayer);
+
         private bool HasShootableStone(int player)
         {
             foreach (var stone in _stones.Values)
