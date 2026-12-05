@@ -353,6 +353,8 @@ namespace Alkkagi.Net.Authority
             _state.SkipTurn(out var outcome);
             // A timed-out turn is still a turn end: a corner win can end the round here.
             BroadcastTriggers();
+            // The next turn's start can bring a stone back (돌바오) even though nothing was shot.
+            if (_state.LastTriggers.Any(t => !t.Failed)) BroadcastBoard();
             BroadcastOutcome(outcome);
         }
 
@@ -449,7 +451,7 @@ namespace Alkkagi.Net.Authority
             }
 
             var point = msg.targetX.HasValue && msg.targetY.HasValue ? new Vector2(msg.targetX.Value, msg.targetY.Value) : (Vector2?)null;
-            var result = _state.UseAugment(index, msg.augmentId, msg.targetStoneId, point);
+            var result = _state.UseAugment(index, msg.augmentId, msg.targetStoneId, point, msg.borrowAugmentId);
             if (result != CommandResult.Ok)
             {
                 // NETWORK.md: refused augment use goes back to the requester only, as AUGMENT_REJECTED.
@@ -464,6 +466,7 @@ namespace Alkkagi.Net.Authority
                 targetStoneId = msg.targetStoneId,
                 targetX = point?.X,
                 targetY = point?.Y,
+                borrowAugmentId = msg.borrowAugmentId,
                 chargesLeft = _state.GetLoadout(index).Find(msg.augmentId).ChargesLeft,
             });
         }
@@ -598,6 +601,15 @@ namespace Alkkagi.Net.Authority
                 deadlineMs = Room.TurnSeconds * 1000,
             };
             foreach (int skipped in _state.SkippedPlayers) msg.skippedPlayerIds.Add(_players[skipped].Id);
+            for (int i = 0; i < _players.Count && i < _state.Settings.PlayerCount; i++)
+            {
+                if (_state.PassivesOff(i)) msg.passivesOff.Add(_players[i].Id);
+                foreach (var instance in _state.GetLoadout(i).Items)
+                {
+                    if (instance.Stacks > 0)
+                        msg.stacks.Add(new StackDto { playerId = _players[i].Id, augmentId = instance.Def.Id, count = instance.Stacks });
+                }
+            }
             foreach (var zone in _state.Zones)
             {
                 msg.zones.Add(new ZoneDto

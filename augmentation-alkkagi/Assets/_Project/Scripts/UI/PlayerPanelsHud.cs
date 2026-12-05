@@ -34,6 +34,7 @@ namespace Alkkagi.UI
         }
 
         private const int MaxPips = 10;
+        private const float FitSlack = 0.995f;
 
         [SerializeField] private MatchController _match;
         [SerializeField] private GameConfig _gameConfig;
@@ -49,6 +50,12 @@ namespace Alkkagi.UI
         [SerializeField, Min(0f)] private float _compactGap = 24f;
         [Tooltip("Opponent tiles in a hidden-augment room.")]
         [SerializeField] private Color _hiddenTileColor = new Color(0.82f, 0.84f, 0.88f);
+        [Tooltip("X over a passive tile while its owner's passives are switched off (손이 맛있어야지).")]
+        [SerializeField] private Color _offMarkColor = new Color(0.9f, 0.2f, 0.2f, 0.9f);
+        [Tooltip("Faded tile under the X.")]
+        [SerializeField, Range(0f, 1f)] private float _offTileAlpha = 0.45f;
+        [Tooltip("Bottom-right badge with the augment's stack count (돌바오).")]
+        [SerializeField] private Color _stackBadgeColor = new Color(0.23f, 0.56f, 0.82f);
 
         private sealed class Tile
         {
@@ -56,8 +63,11 @@ namespace Alkkagi.UI
             public Image Background;
             public TMP_Text Label;
             public TMP_Text Charges;
+            public TMP_Text Stacks;
             public TooltipTrigger Tooltip;
             public Image Icon;
+            public TMP_Text OffMark;
+            public CanvasGroup Group;
             public Augment Augment;
             public int Seat;
         }
@@ -70,6 +80,9 @@ namespace Alkkagi.UI
         private Vector2 _fullSize;
         private float _sideMargin;
         private int _laidOutFor = -1;
+        // Authored tile size and gap, before FitTiles shrinks them.
+        private Vector2 _baseCell;
+        private Vector2 _baseSpacing;
 
         private void Awake()
         {
@@ -154,11 +167,41 @@ namespace Alkkagi.UI
             return _builder.ToString();
         }
 
+        /// <summary>
+        /// Shrinks tiles (and their gaps and badges) just enough that every picked augment stays inside the panel;
+        /// never grows them past the authored size.
+        /// </summary>
+        private void FitTiles(Panel panel, List<Tile> tiles, int count)
+        {
+            var grid = panel.TileGrid.GetComponent<GridLayoutGroup>();
+            if (_baseCell == Vector2.zero) { _baseCell = grid.cellSize; _baseSpacing = grid.spacing; }
+            Vector2 area = ((RectTransform)panel.TileGrid).rect.size;
+            float gap = _baseSpacing.x / _baseCell.x;
+            float best = 0f;
+            for (int cols = 1; cols <= Mathf.Max(1, count); cols++)
+            {
+                int rows = Mathf.CeilToInt(count / (float)cols);
+                float byWidth = area.x / (cols + (cols - 1) * gap);
+                float byHeight = rows > 0 ? area.y / (rows + (rows - 1) * gap) : float.MaxValue;
+                best = Mathf.Max(best, Mathf.Min(byWidth, byHeight));
+            }
+            // A hair under the exact fit, or GridLayoutGroup's own column count can round down and wrap a row.
+            float scale = Mathf.Min(1f, best * FitSlack / _baseCell.x);
+            grid.cellSize = _baseCell * scale;
+            grid.spacing = _baseSpacing * scale;
+            foreach (var tile in tiles)
+            {
+                tile.Charges.transform.parent.localScale = Vector3.one * scale;
+                tile.Stacks.transform.parent.localScale = Vector3.one * scale;
+            }
+        }
+
         private void RefreshTiles(int seat, Panel panel)
         {
             var tiles = _tiles[seat];
             IReadOnlyList<Augment> owned = _match.Augments != null ? _match.Augments.Owned(seat) : Array.Empty<Augment>();
             while (tiles.Count < owned.Count) tiles.Add(CreateTile(panel.TileGrid, seat));
+            FitTiles(panel, tiles, owned.Count);
 
             for (int i = 0; i < tiles.Count; i++)
             {
@@ -168,6 +211,8 @@ namespace Alkkagi.UI
                 if (!visible) continue;
 
                 tile.Augment = owned[i];
+                tile.OffMark.enabled = false;
+                tile.Group.alpha = 1f;
                 if (_match.HidesAugmentsOf(seat))
                 {
                     // Only how many they picked shows; kind and charges would give the augment away.
@@ -175,6 +220,7 @@ namespace Alkkagi.UI
                     tile.Icon.enabled = false;
                     tile.Background.color = _hiddenTileColor;
                     tile.Charges.transform.parent.gameObject.SetActive(false);
+                    tile.Stacks.transform.parent.gameObject.SetActive(false);
                     continue;
                 }
                 // The icon says it at a glance; the name stays in the tooltip.
@@ -186,6 +232,12 @@ namespace Alkkagi.UI
                 int left = _match.Augments.ChargesLeft(seat, tile.Augment.Id);
                 tile.Charges.transform.parent.gameObject.SetActive(left != AugmentRuntime.Untracked);
                 tile.Charges.text = left.ToString();
+                int stacks = _match.Augments.Stacks(seat, tile.Augment.Id);
+                tile.Stacks.transform.parent.gameObject.SetActive(stacks > 0);
+                tile.Stacks.text = stacks.ToString();
+                bool off = !(tile.Augment is ActiveAugment) && _match.PassivesOff(seat);
+                tile.OffMark.enabled = off;
+                tile.Group.alpha = off ? _offTileAlpha : 1f;
             }
         }
 
@@ -202,12 +254,57 @@ namespace Alkkagi.UI
                 Charges = go.transform.Find("ChargeBadge/Count").GetComponent<TMP_Text>(),
                 Tooltip = go.AddComponent<TooltipTrigger>(),
                 Icon = go.transform.Find("Icon").GetComponent<Image>(),
+                Group = go.AddComponent<CanvasGroup>(),
             };
+            tile.Stacks = CreateStackBadge(go.transform);
+            tile.OffMark = CreateOffMark(go.transform, tile.Label);
             // Read live state on hover so the charge count is never stale.
             tile.Tooltip.Content = () => tile.Augment == null ? null
                 : _match.HidesAugmentsOf(tile.Seat) ? "<b>비공개 증강</b>\n이 방은 서로의 증강을 볼 수 없어요."
-                : AugmentTooltip.Describe(tile.Augment, _match.Augments.ChargesLeft(tile.Seat, tile.Augment.Id));
+                : AugmentTooltip.Describe(tile.Augment, _match.Augments.ChargesLeft(tile.Seat, tile.Augment.Id))
+                  + (tile.Stacks.transform.parent.gameObject.activeSelf ? $"\n<color=#3A8FD0>현재 {tile.Stacks.text}중첩</color>" : string.Empty)
+                  + (tile.OffMark.enabled ? "\n<color=#E04848>지금은 효과가 꺼져 있어요</color>" : string.Empty);
             return tile;
+        }
+
+        /// <summary>The charge badge mirrored to the bottom-right corner, recolored, for stack counts.</summary>
+        private TMP_Text CreateStackBadge(Transform tile)
+        {
+            var charge = (RectTransform)tile.Find("ChargeBadge");
+            var badge = (RectTransform)Instantiate(charge.gameObject, tile).transform;
+            badge.name = "StackBadge";
+            badge.anchorMin = new Vector2(charge.anchorMin.x, 1f - charge.anchorMax.y);
+            badge.anchorMax = new Vector2(charge.anchorMax.x, 1f - charge.anchorMin.y);
+            badge.pivot = new Vector2(charge.pivot.x, 1f - charge.pivot.y);
+            badge.anchoredPosition = new Vector2(charge.anchoredPosition.x, -charge.anchoredPosition.y);
+            badge.GetComponent<Image>().color = _stackBadgeColor;
+            badge.gameObject.SetActive(false);
+            return badge.Find("Count").GetComponent<TMP_Text>();
+        }
+
+        /// <summary>A big X over the whole tile, drawn above its badge; uses the label's font so no asset is needed.</summary>
+        private TMP_Text CreateOffMark(Transform tile, TMP_Text style)
+        {
+            var go = new GameObject("OffMark", typeof(RectTransform));
+            var rect = (RectTransform)go.transform;
+            rect.SetParent(tile, false);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            var mark = go.AddComponent<TextMeshProUGUI>();
+            mark.font = style.font;
+            mark.text = "X";
+            mark.fontStyle = FontStyles.Bold;
+            mark.enableAutoSizing = true;
+            mark.fontSizeMin = 1f;
+            mark.fontSizeMax = 1000f;
+            mark.alignment = TextAlignmentOptions.Center;
+            mark.color = _offMarkColor;
+            mark.raycastTarget = false;
+            // A nested group that ignores the tile's fade keeps the X fully visible.
+            go.AddComponent<CanvasGroup>().ignoreParentGroups = true;
+            mark.enabled = false;
+            return mark;
         }
     }
 }

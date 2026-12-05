@@ -7,6 +7,8 @@ namespace Alkkagi.Core.Augments
     {
         public AugmentDef Def { get; }
         public int ChargesLeft { get; private set; }
+        /// <summary>Stacks built up this round (e.g. 돌바오's return chance); 0 for augments that don't stack.</summary>
+        public int Stacks { get; private set; }
 
         public bool TracksCharges => Def.ChargesPerRound > 0;
         public bool CanUse => !TracksCharges || ChargesLeft > 0;
@@ -22,7 +24,15 @@ namespace Alkkagi.Core.Augments
             if (TracksCharges) ChargesLeft--;
         }
 
-        internal void Recharge() => ChargesLeft = Def.ChargesPerRound;
+        internal void AddStack() => Stacks++;
+        internal void ClearStacks() => Stacks = 0;
+
+        /// <summary>A new round: charges come back and stacks start over.</summary>
+        internal void Recharge()
+        {
+            ChargesLeft = Def.ChargesPerRound;
+            Stacks = 0;
+        }
     }
 
     /// <summary>Augments one player has collected this match, in pick order.</summary>

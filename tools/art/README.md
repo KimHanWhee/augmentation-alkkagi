@@ -36,3 +36,6 @@ background) and pass its column count and ids:
 ```
 python tools/art/slice_icons.py tools/art/source/icons_sheet_2.png augmentation-alkkagi/Assets/_Project/Art/Icons 3 hawaii,domain,energy_wave
 ```
+
+Later sheets so far: `icons_sheet_2.png` (hawaii, domain, energy_wave) and `icons_sheet_3.png`
+(dolbao, talk, tasty_hand), both 3 columns.

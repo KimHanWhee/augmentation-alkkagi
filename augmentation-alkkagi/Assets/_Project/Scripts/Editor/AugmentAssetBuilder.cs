@@ -61,7 +61,7 @@ namespace Alkkagi.Editor
                 "조준 중 사용 · 라운드 1회\n이번 턴에 내 돌이 상대 돌과 처음 부딪히면 내 돌이 하나 복사됩니다.\n상대 돌을 못 내보내면 상대 돌도 복사돼요.", so => ConfigureTurnEffect(so, AugmentTurnEffect.CopyOnFirstHit)));
 
             augments.Add(Make<TurnEffectAugment>("jinbo", "진짜 보내야 돼! 진.보!",
-                "조준 중 사용 · 라운드 1회\n이번 턴에 상대 돌을 내보내면 원하는 빈 곳에 내 돌을 하나 놓습니다.\n못 내보내면 그 라운드를 집니다.", so => ConfigureTurnEffect(so, AugmentTurnEffect.KnockoutOrLose)));
+                "조준 중 사용 · 라운드 1회\n이번 턴에 상대 돌을 내보내면 원하는 빈 곳에 내 돌을 하나 놓습니다.\n못 내보내면 그 라운드를 패배합니다.", so => ConfigureTurnEffect(so, AugmentTurnEffect.KnockoutOrLose)));
             augments.Add(Make<CornerWinAugment>("corner_world", "내가 만든 내 세상이야",
                 "내 돌이 판 모서리 구역에서 3턴을 버티면 그 라운드를 바로 이깁니다.\n(들어간 턴 포함, 밀려나면 처음부터)\n모서리 구역은 나에게만 보여요.", null));
             augments.Add(Make<RewindAugment>("mirror", "깨져라, 경화수월",
@@ -82,6 +82,25 @@ namespace Alkkagi.Editor
                 }));
             augments.Add(Make<EnergyWaveAugment>("energy_wave", "에네르기파",
                 "조준 중 사용 · 라운드 1회\n이번 턴에는 돌을 쏘는 대신 조준한 방향으로 충격파를 날립니다.\n처음 맞은 돌을 강하게 밀어내고, 내 돌은 제자리에 있어요.",
+                so =>
+                {
+                    SetInt(so, "_chargesPerRound", 1);
+                    so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
+                }));
+
+            augments.Add(Make<PassiveBlockAugment>("tasty_hand", "그건 증강이 맛있는 거잖아! 손이 맛있어야지!!!",
+                "조준 중 사용 · 라운드 1회\n2턴 동안 상대 전원의 패시브 증강 효과를 끕니다.",
+                so =>
+                {
+                    SetInt(so, "_chargesPerRound", 1);
+                    so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
+                    SetInt(so, "_suppressPassiveTurns", 2);
+                }));
+
+            augments.Add(Make<ReturnChanceAugment>("dolbao", "돌바오 돌아오는 주파수",
+                "내 돌 중 아웃된 돌이 있으면 내 턴마다 중첩이 쌓입니다.\n1중첩당 발동 확률이 7.5%씩 오르고, 발동하면 잃은 돌 하나가 판 중앙 근처로 돌아옵니다. (발동 시 중첩 초기화)", null));
+            augments.Add(Make<BorrowAugment>("talk", "대화가 된다 대화가 돼",
+                "라운드 1회\n상대가 가진 액티브 증강을 하나 골라 빌려 씁니다.\n빌린 증강의 사용 시점·대상을 그대로 따르고, 상대의 남은 횟수는 줄지 않아요.",
                 so =>
                 {
                     SetInt(so, "_chargesPerRound", 1);

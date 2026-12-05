@@ -55,7 +55,7 @@ namespace Alkkagi.Core
         }
     }
 
-    /// <summary>An augment the authority itself resolved (rewind, corner win, 진.보). Failed: it backfired (진.보 missed).</summary>
+    /// <summary>An augment the authority itself resolved (rewind, corner win, 진.보, 돌바오). Failed: it backfired (진.보 missed) or missed its roll (돌바오).</summary>
     public readonly struct AugmentTrigger
     {
         public int Player { get; }
@@ -110,6 +110,8 @@ namespace Alkkagi.Core
         private int _bottomRank;
         // Players who have taken a turn in the current rotation (corner counting: a rotation = everyone still in shot once).
         private readonly HashSet<int> _rotation = new HashSet<int>();
+        // 손이 맛있어야지: per player, the last turn their passives are switched off (0 = never this round).
+        private readonly int[] _passivesOffUntil;
         // Augments that can be drawn this match: the full catalog minus whatever the room switched off.
         private AugmentCatalog _pool;
 
@@ -148,6 +150,7 @@ namespace Alkkagi.Core
             _scores = new int[settings.PlayerCount];
             _ranks = new int[settings.PlayerCount];
             _roundPoints = new int[settings.PlayerCount];
+            _passivesOffUntil = new int[settings.PlayerCount];
             _loadouts = new AugmentLoadout[settings.PlayerCount];
             _offers = new AugmentOffer[settings.PlayerCount];
             for (int i = 0; i < settings.PlayerCount; i++)
@@ -159,6 +162,9 @@ namespace Alkkagi.Core
         }
 
         public AugmentLoadout GetLoadout(int player) => _loadouts[player];
+
+        /// <summary>The player's passives are switched off this turn (손이 맛있어야지): rules skip them, clients too.</summary>
+        public bool PassivesOff(int player) => _passivesOffUntil[player] >= Turn;
 
         /// <summary>The player's offer for the current selection phase.</summary>
         public AugmentOffer GetOffer(int player) => _offers[player];
@@ -271,39 +277,73 @@ namespace Alkkagi.Core
         public CommandResult UseAugment(int player, string augmentId, int? targetStoneId) =>
             UseAugment(player, augmentId, targetStoneId, null);
 
+        public CommandResult UseAugment(int player, string augmentId, int? targetStoneId, Vector2? targetPoint) =>
+            UseAugment(player, augmentId, targetStoneId, targetPoint, null);
+
         /// <param name="targetStoneId">Required when the augment targets a stone; ignored otherwise.</param>
         /// <param name="targetPoint">Required when the augment targets a point on the board; ignored otherwise.</param>
-        public CommandResult UseAugment(int player, string augmentId, int? targetStoneId, Vector2? targetPoint)
+        /// <param name="borrowId">
+        /// Required for a borrowing augment (대화가 된다): an opponent's active that acts for this use. Its window, target
+        /// and effect apply; only <paramref name="augmentId"/>'s charge is spent. Must be null for every other augment.
+        /// </param>
+        public CommandResult UseAugment(int player, string augmentId, int? targetStoneId, Vector2? targetPoint, string borrowId)
         {
             if (Phase != MatchPhase.Aim && Phase != MatchPhase.Simulating) return CommandResult.WrongPhase;
             if (player != CurrentPlayer) return CommandResult.NotYourTurn;
 
             var instance = _loadouts[player].Find(augmentId);
             if (instance == null || instance.Def.Kind != AugmentKind.Active) return CommandResult.InvalidAugment;
-            if (!WindowMatches(instance.Def.Window)) return CommandResult.WrongPhase;
+            AugmentDef def = instance.Def;
+            if (def.BorrowsActive)
+            {
+                def = BorrowableFrom(player, borrowId);
+                if (def == null) return CommandResult.InvalidAugment;
+            }
+            else if (borrowId != null) return CommandResult.InvalidAugment;
+            if (!WindowMatches(def.Window)) return CommandResult.WrongPhase;
             if (!instance.CanUse) return CommandResult.NoCharges;
 
             StoneData target = default;
-            if (instance.Def.TargetsPoint)
+            if (def.TargetsPoint)
             {
                 if (targetPoint == null || new BoardRules(_settings.BoardHalfSize).IsOut(targetPoint.Value))
                     return CommandResult.InvalidTarget;
             }
-            else if (instance.Def.NeedsTarget)
+            else if (def.NeedsTarget)
             {
                 if (targetStoneId == null || !_stones.TryGetValue(targetStoneId.Value, out target))
                     return CommandResult.InvalidTarget;
-                if (!AugmentTargeting.Allows(instance.Def.Target, target.Owner, player))
+                if (!AugmentTargeting.Allows(def.Target, target.Owner, player))
                     return CommandResult.InvalidTarget;
             }
 
             instance.Consume();
-            if (instance.Def.TurnEffect != AugmentTurnEffect.None) _turnEffects.Add(instance.Def);
-            if (instance.Def.TargetEffectId != null)
-                AddEffect(target, new StoneEffect(instance.Def.TargetEffectId, Turn + instance.Def.TargetEffectTurns));
-            if (instance.Def.TargetsPoint)
-                _zones.Add(new BoardZone(player, augmentId, targetPoint.Value, instance.Def.ZoneRadius, Turn + instance.Def.ZoneTurns));
+            if (def.TurnEffect != AugmentTurnEffect.None) _turnEffects.Add(def);
+            if (def.TargetEffectId != null)
+                AddEffect(target, new StoneEffect(def.TargetEffectId, Turn + def.TargetEffectTurns));
+            if (def.SuppressPassiveTurns > 0)
+            {
+                for (int other = 0; other < _settings.PlayerCount; other++)
+                {
+                    if (other != player && IsStillIn(other)) _passivesOffUntil[other] = Turn + def.SuppressPassiveTurns;
+                }
+            }
+            if (def.TargetsPoint)
+                _zones.Add(new BoardZone(player, def.Id, targetPoint.Value, def.ZoneRadius, Turn + def.ZoneTurns));
             return CommandResult.Ok;
+        }
+
+        /// <summary>An active some other player owns that a borrowing augment may stand in for, or null.</summary>
+        private AugmentDef BorrowableFrom(int player, string borrowId)
+        {
+            if (borrowId == null) return null;
+            for (int other = 0; other < _loadouts.Length; other++)
+            {
+                if (other == player) continue;
+                var owned = _loadouts[other].Find(borrowId);
+                if (owned != null && owned.Def.Kind == AugmentKind.Active && !owned.Def.BorrowsActive) return owned.Def;
+            }
+            return null;
         }
 
         public CommandResult CommitTurn(int player, IReadOnlyList<StoneData> stones, IReadOnlyCollection<int> outStoneIds, out TurnOutcome outcome) =>
@@ -459,6 +499,7 @@ namespace Alkkagi.Core
             if (_augments == null) yield break;
             for (int player = 0; player < _loadouts.Length; player++)
             {
+                if (PassivesOff(player)) continue;
                 foreach (var instance in _loadouts[player].Items)
                 {
                     if (instance.Def.Rule == rule) yield return (player, instance);
@@ -475,6 +516,11 @@ namespace Alkkagi.Core
         private TurnOutcome CountCornerTurnEnd()
         {
             var counts = new Dictionary<int, CornerCount>();
+            // Switched-off holders neither gain nor lose progress until their passives come back.
+            foreach (var pair in _cornerTurns)
+            {
+                if (PassivesOff(pair.Value.Owner)) counts[pair.Key] = pair.Value;
+            }
             var winners = new List<ChargeUse>();
             _rotation.Add(CurrentPlayer);
             bool rotationEnds = true;
@@ -546,7 +592,7 @@ namespace Alkkagi.Core
             var pending = new Dictionary<AugmentInstance, int>();
             foreach (var use in uses)
             {
-                if (use.Player < 0 || use.Player >= _loadouts.Length) return CommandResult.InvalidAugment;
+                if (use.Player < 0 || use.Player >= _loadouts.Length || PassivesOff(use.Player)) return CommandResult.InvalidAugment;
                 var instance = _loadouts[use.Player].Find(use.AugmentId);
                 if (instance == null || instance.Def.Kind != AugmentKind.Passive || !instance.TracksCharges)
                     return CommandResult.InvalidAugment;
@@ -752,6 +798,34 @@ namespace Alkkagi.Core
             ExpireEffects();
             _zones.RemoveAll(zone => zone.UntilTurn < Turn);
             Phase = MatchPhase.Aim;
+            RollReturn();
+        }
+
+        /// <summary>
+        /// 돌바오 돌아오는 주파수, at the start of the holder's own turn while they have lost stones: one more stack, then
+        /// a roll at stacks × chance. A hit brings one stone back at the free spot nearest the center and clears the stacks.
+        /// Either way it is reported (a miss as failed) so every screen can show it.
+        /// </summary>
+        private void RollReturn()
+        {
+            foreach (var (player, instance) in RuleHolders(AugmentRule.ReturnChance))
+            {
+                if (player != CurrentPlayer || !IsStillIn(player) || AliveCount(player) >= _settings.StonesPerPlayer) continue;
+                instance.AddStack();
+                float chance = Math.Min(1f, instance.Stacks * instance.Def.RuleChance);
+                bool returned = _augments.Random.NextDouble() < chance
+                    && StonePlacement.TryFindSpot(_settings, _stones.Values, Vector2.Zero, _settings.StoneRadius, true, _settings.StoneRadius * 2f, out var spot)
+                    && AddReturnedStone(player, spot);
+                if (returned) instance.ClearStacks();
+                _triggers.Add(new AugmentTrigger(player, instance.Def.Id, failed: !returned));
+            }
+        }
+
+        private bool AddReturnedStone(int player, Vector2 spot)
+        {
+            int id = _nextStoneId++;
+            _stones[id] = new StoneData(id, player, spot, Vector2.Zero, _settings.StoneRadius);
+            return true;
         }
 
         /// <summary>
@@ -823,6 +897,7 @@ namespace Alkkagi.Core
             _roundDecidedBy.Clear();
             Array.Clear(_ranks, 0, _ranks.Length);
             Array.Clear(_roundPoints, 0, _roundPoints.Length);
+            Array.Clear(_passivesOffUntil, 0, _passivesOffUntil.Length);
             _topRank = 1;
             _bottomRank = _settings.PlayerCount;
             _rotation.Clear();

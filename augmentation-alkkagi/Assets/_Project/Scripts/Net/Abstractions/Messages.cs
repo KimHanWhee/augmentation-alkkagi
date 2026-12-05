@@ -71,6 +71,15 @@ namespace Alkkagi.Net
         protected AuthorityMessage(string type) : base(type) { }
     }
 
+    /// <summary>Stacks one player's augment has built up (돌바오); only counts above 0 are sent.</summary>
+    [Serializable]
+    public sealed class StackDto
+    {
+        public string playerId;
+        public string augmentId;
+        public int count;
+    }
+
     [Serializable]
     public sealed class ZoneDto
     {
@@ -295,6 +304,8 @@ namespace Alkkagi.Net
         /// <summary>Required only for augments that target a point on the board (영역전개).</summary>
         public float? targetX;
         public float? targetY;
+        /// <summary>Only with a borrowing augment (대화가 된다): the opponent's active to use this time.</summary>
+        public string borrowAugmentId;
 
         public UseAugmentMsg() : base(MessageTypes.UseAugment) { }
     }
@@ -343,6 +354,8 @@ namespace Alkkagi.Net
         public int? targetStoneId;
         public float? targetX;
         public float? targetY;
+        /// <summary>The opponent's active that acted this time (대화가 된다), or null. chargesLeft stays augmentId's.</summary>
+        public string borrowAugmentId;
         public int chargesLeft;
 
         public AugmentUsedMsg() : base(MessageTypes.AugmentUsed) { }
@@ -443,6 +456,10 @@ namespace Alkkagi.Net
         public List<string> skippedPlayerIds = new List<string>();
         /// <summary>Every zone still on the board this turn (영역전개); replaces whatever the client showed.</summary>
         public List<ZoneDto> zones = new List<ZoneDto>();
+        /// <summary>Players whose passive augments are switched off this turn (손이 맛있어야지).</summary>
+        public List<string> passivesOff = new List<string>();
+        /// <summary>Every augment stack count above 0 this turn (돌바오); replaces whatever the client showed.</summary>
+        public List<StackDto> stacks = new List<StackDto>();
 
         public TurnStartMsg() : base(MessageTypes.TurnStart) { }
     }

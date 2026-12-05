@@ -549,6 +549,9 @@ namespace Alkkagi.Gameplay
             if (ring != null) Destroy(ring.gameObject);
         }
 
+        /// <summary>Run something a little later (e.g. once a TURN_RESULT that is on its way has landed).</summary>
+        public void RunAfter(float seconds, Action action) => StartCoroutine(AfterDelay(seconds, action));
+
         private static System.Collections.IEnumerator AfterDelay(float seconds, Action action)
         {
             if (seconds > 0f) yield return new WaitForSeconds(seconds);
