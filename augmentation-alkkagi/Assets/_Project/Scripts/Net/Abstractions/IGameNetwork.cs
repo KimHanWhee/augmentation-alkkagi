@@ -26,6 +26,8 @@ namespace Alkkagi.Net
         event Action<ErrorMsg> OnError;
         /// <summary>An end-match vote opened, changed, or closed (online only).</summary>
         event Action<EndVoteStateMsg> OnEndVote;
+        /// <summary>Someone sent an emote (online only).</summary>
+        event Action<EmoteMsg> OnEmote;
         /// <summary>The link to the authority or the other player is gone; the reason is player-facing text.</summary>
         event Action<string> OnConnectionLost;
 
@@ -54,5 +56,7 @@ namespace Alkkagi.Net
         void SendSnapshot(SnapshotMsg msg);
         void SendUseAugment(UseAugmentMsg msg);
         void SendPlaceStone(PlaceStoneMsg msg);
+        /// <summary>Online only; a no-op on one device. Spam is dropped by the authority.</summary>
+        void SendEmote(string emoteId);
     }
 }

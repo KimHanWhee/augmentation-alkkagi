@@ -110,7 +110,7 @@ namespace Alkkagi.Core
         private int _bottomRank;
         // Players who have taken a turn in the current rotation (corner counting: a rotation = everyone still in shot once).
         private readonly HashSet<int> _rotation = new HashSet<int>();
-        // 손이 맛있어야지: per player, the last turn their passives are switched off (0 = never this round).
+        // 샷이 맛있어야지: per player, the last turn their passives are switched off (0 = never this round).
         private readonly int[] _passivesOffUntil;
         // Augments that can be drawn this match: the full catalog minus whatever the room switched off.
         private AugmentCatalog _pool;
@@ -163,7 +163,7 @@ namespace Alkkagi.Core
 
         public AugmentLoadout GetLoadout(int player) => _loadouts[player];
 
-        /// <summary>The player's passives are switched off this turn (손이 맛있어야지): rules skip them, clients too.</summary>
+        /// <summary>The player's passives are switched off this turn (샷이 맛있어야지): rules skip them, clients too.</summary>
         public bool PassivesOff(int player) => _passivesOffUntil[player] >= Turn;
 
         /// <summary>The player's offer for the current selection phase.</summary>
@@ -194,8 +194,14 @@ namespace Alkkagi.Core
             Round = 0;
             RoundWinner = NoPlayer;
             MatchWinner = NoPlayer;
-            PrepareRound(firstPlayer: 0, comebackPlayer: NoPlayer);
+            PrepareRound(FirstPlayerOfMatch(), comebackPlayer: NoPlayer);
         }
+
+        /// <summary>
+        /// Round 1 opens with a random seat so the host doesn't always go first (later rounds: the last placed).
+        /// Uses the seeded augment random so a match replays the same; a rules-only state has none and keeps seat 0.
+        /// </summary>
+        private int FirstPlayerOfMatch() => _augments != null ? _augments.Random.Next(_settings.PlayerCount) : 0;
 
         /// <summary>Everyone voted to end the match early: drop it wherever it is and go back to the waiting room.</summary>
         public void AbortToLobby()

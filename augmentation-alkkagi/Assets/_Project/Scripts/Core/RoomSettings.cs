@@ -65,12 +65,18 @@ namespace Alkkagi.Core
         public BoardSizing Sizing { get; }
         /// <summary>Target scores the host can pick besides automatic (RoomSettings.AutoTargetScore).</summary>
         public IReadOnlyList<int> TargetScoreOptions { get; }
+        /// <summary>A player's emotes closer together than this are dropped (spam guard).</summary>
+        public float EmoteCooldownSeconds { get; }
 
         public const float DefaultEndVoteSeconds = 20f;
+        public const float DefaultEmoteCooldownSeconds = 1.5f;
 
         public RoomRules(IReadOnlyList<int> turnSecondOptions, IReadOnlyList<int> pickSecondOptions, int minEnabledAugments,
-            float endVoteSeconds = DefaultEndVoteSeconds, BoardSizing sizing = null, IReadOnlyList<int> targetScoreOptions = null)
+            float endVoteSeconds = DefaultEndVoteSeconds, BoardSizing sizing = null, IReadOnlyList<int> targetScoreOptions = null,
+            float emoteCooldownSeconds = DefaultEmoteCooldownSeconds)
         {
+            if (emoteCooldownSeconds < 0f) throw new ArgumentOutOfRangeException(nameof(emoteCooldownSeconds));
+            EmoteCooldownSeconds = emoteCooldownSeconds;
             TargetScoreOptions = (targetScoreOptions ?? Array.Empty<int>()).ToArray();
             if (TargetScoreOptions.Any(score => score < 1)) throw new ArgumentOutOfRangeException(nameof(targetScoreOptions));
             Sizing = sizing ?? BoardSizing.Fixed;

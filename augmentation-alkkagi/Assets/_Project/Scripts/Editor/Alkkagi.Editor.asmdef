@@ -7,6 +7,7 @@
         "Alkkagi.Augments",
         "Alkkagi.UI",
         "Alkkagi.Bootstrap",
+        "Alkkagi.Net.Abstractions",
         "UnityEngine.UI",
         "Unity.InputSystem",
         "Unity.RenderPipelines.Universal.Runtime",

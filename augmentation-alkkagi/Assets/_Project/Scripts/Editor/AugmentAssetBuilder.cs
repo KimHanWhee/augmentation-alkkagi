@@ -72,12 +72,12 @@ namespace Alkkagi.Editor
                 "라운드마다 한 번, 내 돌이 판 밖으로 나가면 자동 발동.\n그 돌과 가장 가까운 상대 돌이 대신 나가고, 내 돌은 그 자리로 옮겨집니다.",
                 so => SetInt(so, "_chargesPerRound", 1)));
             augments.Add(Make<DomainAugment>("domain", "영역전개",
-                "조준 중 사용 · 라운드 1회\n판 위의 원하는 곳에 원형 영역을 2턴 동안 펼칩니다.\n영역 안의 상대 돌은 마찰이 3배가 되어 거의 움직이지 않아요.",
+                "조준 중 사용 · 라운드 1회\n판 위의 원하는 곳에 내 영역을 2턴 동안 펼칩니다.\n영역 안에서 내 돌은 더 세게 쏘고 더 묵직해지며, 상대가 쏠 때 영역 안의 상대 돌은 느려져요.",
                 so =>
                 {
                     SetInt(so, "_chargesPerRound", 1);
                     so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
-                    SetFloat(so, "_zoneRadius", 1.2f);
+                    SetFloat(so, "_zoneRadius", 1.8f);
                     SetInt(so, "_zoneTurns", 2);
                 }));
             augments.Add(Make<EnergyWaveAugment>("energy_wave", "에네르기파",
@@ -88,7 +88,7 @@ namespace Alkkagi.Editor
                     so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
                 }));
 
-            augments.Add(Make<PassiveBlockAugment>("tasty_hand", "그건 증강이 맛있는 거잖아! 손이 맛있어야지!!!",
+            augments.Add(Make<PassiveBlockAugment>("tasty_hand", "그건 증강이 맛있는 거잖아! 샷이 맛있어야지!!!",
                 "조준 중 사용 · 라운드 1회\n2턴 동안 상대 전원의 패시브 증강 효과를 끕니다.",
                 so =>
                 {
@@ -109,6 +109,7 @@ namespace Alkkagi.Editor
 
             SetObject(augments.Find(a => a.Id == "mirror"), "_crack", UiFactory.LoadSprite(CrackSpritePath));
             SetEnum(augments.Find(a => a.Id == "domain"), "_target", (int)AugmentTarget.Point);
+            SetObject(augments.Find(a => a.Id == "domain"), "_circle", UiFactory.LoadWorldSprite(ZoneSpritePath));
             // Who can be targeted is a rule, not a tuning number: applied on every build.
             SetEnum(augments.Find(a => a.Id == "freeze"), "_target", (int)AugmentTarget.AnyStone);
             // Icons come from tools/art/slice_icons.py: Art/Icons/icon_<id>.png. A missing one falls back to the name.
@@ -172,6 +173,7 @@ namespace Alkkagi.Editor
 
         public const string FlameMaterialPath = "Assets/_Project/Art/Effects/FlameParticle.mat";
         private const string FlameTexturePath = "Assets/_Project/Art/Effects/effect_flame.png";
+        private const string ZoneSpritePath = "Assets/_Project/Art/Effects/effect_zone.png";
         private const string CrackSpritePath = "Assets/_Project/Art/Effects/effect_crack.png";
         private const string IconFolder = "Assets/_Project/Art/Icons";
         // URP 2D unlit sprite shader: referenced by an asset, so it ships in builds (Shader.Find at runtime would not).

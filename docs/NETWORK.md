@@ -28,6 +28,7 @@
 | `ROOM_SETTINGS` | 대기방에서 방장만. 설정 전체를 한 번에 교체. 바뀌면 다른 사람의 준비가 풀린다 | `turnSeconds`, `pickSeconds`, `disabledAugments[]`, `hideAugments` (상대 칸 증강 숨기기, 화면 표시만), `boardSize` (0 자동: 2명 보통·3~4명 크게, 1~4 작게·보통·크게·아주 크게), `targetScore` (매치 우승 점수, 0 자동 = 라운드 승리 수 × (인원−1), 그 외는 허용 목록 값만) |
 | `START_MATCH` | 대기방에서 방장만. 2명 이상이고 나머지 전원이 준비됐을 때. 지금 방에 있는 인원(2~4)으로 매치를 만든다 | - |
 | `END_VOTE` | 매치 중(대기방 밖) 온라인만. 열린 투표가 없으면 `agree=true`로 제안, 있으면 찬성/반대 | `agree` (기본 `true`) |
+| `SEND_EMOTE` | 매치 중(대기방 밖) 온라인만. 언제든(턴 무관) | `emoteId` (`thumbs` / `laugh` / `angry` / `beg` / `snicker`) |
 | `PICK_AUGMENT` | 증강 선택 | `augmentId` |
 | `REROLL_AUGMENT` | 리롤 (패배자 1회) | - |
 | `SHOOT` | 발사 (슈터) | `stoneId`, `dirX`, `dirY`, `power` |
@@ -44,7 +45,7 @@
 | `AUGMENT_OFFER` | 증강 선택 페이즈 (해당 플레이어에게만) | `playerId`, `options[]`, `canReroll`, `deadlineMs` (남은 시간 ms, 0이면 제한 없음) |
 | `AUGMENT_PICKED` | 선택 확정 | `playerId`, `augmentId` |
 | `ROUND_START` | 라운드 시작 | `round`, `boardHalfSize` (이번 매치 판 반폭, 클라는 판 그림·판 밖 판정·카메라를 맞춘다), `stones[]` (자리 순서대로 아래·왼쪽·위·오른쪽 변에 한 줄씩, 3명은 위 생략), `charges{}` |
-| `TURN_START` | 턴 시작 (시간 초과로 넘어간 턴, 쏠 돌이 없어 건너뛴 턴 포함) | `playerId`, `turn`, `deadlineMs` (쏘기까지 남은 ms, 0이면 제한 없음), `skippedPlayerIds[]` (바로 앞에서 쏠 수 있는 돌이 없어 건너뛴 플레이어. 클라는 안내 문구를 띄운다), `zones[]` (판에 남아 있는 영역 전부 `{playerId, augmentId, x, y, radius}`. 클라는 받은 목록으로 통째로 바꾼다), `passivesOff[]` (이번 턴 패시브가 꺼진 플레이어, 손이 맛있어야지. 클라는 이 목록으로 통째로 바꾼다), `stacks[]` (중첩이 1 이상인 증강 전부 `{playerId, augmentId, count}`, 예: 돌바오. 클라는 받은 목록으로 통째로 바꾸고 상태칸 타일 오른쪽 아래에 숫자로 보여준다) |
+| `TURN_START` | 턴 시작 (시간 초과로 넘어간 턴, 쏠 돌이 없어 건너뛴 턴 포함) | `playerId`, `turn`, `deadlineMs` (쏘기까지 남은 ms, 0이면 제한 없음), `skippedPlayerIds[]` (바로 앞에서 쏠 수 있는 돌이 없어 건너뛴 플레이어. 클라는 안내 문구를 띄운다), `zones[]` (판에 남아 있는 영역 전부 `{playerId, augmentId, x, y, radius}`. 클라는 받은 목록으로 통째로 바꾼다), `passivesOff[]` (이번 턴 패시브가 꺼진 플레이어, 샷이 맛있어야지. 클라는 이 목록으로 통째로 바꾼다), `stacks[]` (중첩이 1 이상인 증강 전부 `{playerId, augmentId, count}`, 예: 돌바오. 클라는 받은 목록으로 통째로 바꾸고 상태칸 타일 오른쪽 아래에 숫자로 보여준다) |
 | `SNAPSHOT_RELAY` | 슈터 스냅샷 중계 (슈터를 뺀 나머지에게) | `tick`, `stones[]`, `hits[]`, `beams[]` |
 | `AUGMENT_USED` | 액티브 사용 승인 | `playerId`, `augmentId`, `targetStoneId?`, `targetX?`, `targetY?`, `borrowAugmentId?`, `chargesLeft` (`augmentId`의 남은 횟수. 지점이 있으면 클라는 그 자리에 영역을 바로 그리고 이번 샷부터 적용. `borrowAugmentId`가 있으면 그 증강이 이번 턴 동안 `playerId`의 것처럼 동작한다) |
 | `AUGMENT_REJECTED` | 액티브 사용 거절 | `augmentId`, `reason` |
@@ -55,6 +56,7 @@
 | `MATCH_END` | 매치 종료 | `winnerId`, `score{}` |
 | `ERROR` | 잘못된 요청 | `code`, `message` |
 | `END_VOTE_STATE` | 종료 투표가 열림·바뀜·닫힘 | `proposerId`, `agreed[]`, `outcome` (`PENDING` / `PASSED` / `REJECTED` / `EXPIRED`), `deadlineMs` (PENDING일 때 남은 ms) |
+| `EMOTE` | 누군가 이모지를 보냄. 모두의 화면에서 보낸 사람 상태창 옆 말풍선에 표시 | `playerId`, `emoteId` |
 
 ## 객체
 ```json
@@ -113,7 +115,7 @@
   - `targetStoneId`가 필요한 증강이면 유효한 대상인가 (예: 얼음!은 상대 돌)
   - 지점이 필요한 증강이면 `targetX`, `targetY`가 있고 판 안인가 (아니면 `INVALID_TARGET`). 통과하면 영역을 기록하고 만료된 영역은 턴이 넘어갈 때 지운다
   - 빌려 쓰는 증강(대화가 된다)이면 `borrowAugmentId`가 다른 플레이어가 가진 액티브여야 하고(빌려 쓰는 증강끼리는 안 됨, 없으면 `INVALID_AUGMENT`), 시점·대상·효과 검사는 모두 빌린 증강 기준으로 한다. 차감은 `augmentId`만. 다른 증강에 `borrowAugmentId`가 오면 `INVALID_AUGMENT`
-  - 패시브를 끄는 증강(손이 맛있어야지)이면 아직 순위가 안 정해진 다른 플레이어 전원의 패시브를 쓴 턴 + 에셋 턴 수만큼 끈다. 꺼진 동안 그 사람의 규칙 패시브(경화수월·모서리·돌바오)는 판정하지 않고(모서리 기록은 그대로 둠), `TURN_COMMIT.chargeUses[]`에 그 사람의 사용이 있으면 `INVALID_AUGMENT`. 클라는 `AUGMENT_USED`를 받는 즉시 끄고, 이후엔 `TURN_START.passivesOff[]`를 따른다
+  - 패시브를 끄는 증강(샷이 맛있어야지)이면 아직 순위가 안 정해진 다른 플레이어 전원의 패시브를 쓴 턴 + 에셋 턴 수만큼 끈다. 꺼진 동안 그 사람의 규칙 패시브(경화수월·모서리·돌바오)는 판정하지 않고(모서리 기록은 그대로 둠), `TURN_COMMIT.chargeUses[]`에 그 사람의 사용이 있으면 `INVALID_AUGMENT`. 클라는 `AUGMENT_USED`를 받는 즉시 끄고, 이후엔 `TURN_START.passivesOff[]`를 따른다
   - 통과 시 차감 후 `AUGMENT_USED` 브로드캐스트, 실패 시 요청자에게만 `AUGMENT_REJECTED`
 - `PICK_AUGMENT`: 받은 `options[]` 안의 ID인가, 데드라인 전인가. 같은 기기에서는 아직 안 고른 플레이어 중 자리 순서가 가장 빠른 사람의 선택으로 처리
 - `TURN_COMMIT.chargeUses[]`: 해당 플레이어가 보유한 라운드 횟수제 패시브이고 남은 횟수 안인가
@@ -135,6 +137,7 @@
   - 돌바오 돌아오는 주파수: 보유자의 차례가 시작될 때(건너뛴 차례 포함) 그 사람 돌이 라운드 시작 개수보다 적으면 중첩 +1, 중첩 × 에셋 확률로 판정. 성공하면 판 중앙에서 가장 가까운 빈 곳(경화수월 빈 자리 찾기와 같은 방식)에 새 id로 돌을 만들고 중첩을 0으로. 결과는 성공·실패 모두 `AUGMENT_TRIGGERED`(실패는 `failed`, 라운드와 무관). 직전 커밋의 `TURN_RESULT`에 돌아온 돌이 들어 있고, 시간 초과로 넘어간 턴이면 `AUGMENT_TRIGGERED` 뒤에 `TURN_RESULT`를 따로 보낸다. 패시브가 꺼진 동안엔 판정하지 않는다
 - 대기방이 있는 건 온라인뿐이다. 같은 기기에서는 전원 `READY`로 바로 시작하고 시간제한이 없다
 - `END_VOTE`: 첫 찬성이 투표를 연다(제안자 = 찬성 1표). 이미 답한 사람의 재투표, 열린 투표 없이 반대는 무시. 한 명이라도 반대하면 `REJECTED`, `GameConfig.endVoteSeconds`(기본 20초) 안에 전원이 답하지 않으면 `EXPIRED`, 전원 찬성이면 `PASSED` 뒤 매치를 버리고 `ROOM_STATE(inLobby=true)`로 대기방 복귀. 투표 중에도 게임은 계속된다
+- `SEND_EMOTE`: 매치 중(온라인, 대기방 밖)에만 받는다. 목록에 없는 `emoteId`, 같은 사람이 직전 이모지로부터 `GameConfig.emoteCooldownSeconds`(기본 1.5초) 안에 또 보낸 것은 에러 없이 버린다(보낸 사람이 고칠 게 없음). 통과하면 `EMOTE`를 모두에게 브로드캐스트
 
 ## 시퀀스 (1턴)
 ```

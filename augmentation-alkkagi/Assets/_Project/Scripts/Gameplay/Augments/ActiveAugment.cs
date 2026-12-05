@@ -18,7 +18,7 @@ namespace Alkkagi.Gameplay.Augments
         [SerializeField, Min(0f)] private float _zoneRadius;
         [Tooltip("Point target: turn ends the zone survives after the current turn.")]
         [SerializeField, Min(0)] private int _zoneTurns;
-        [Tooltip("Turn ends every opponent's passives stay off after the current turn (손이 맛있어야지). 0 = none.")]
+        [Tooltip("Turn ends every opponent's passives stay off after the current turn (샷이 맛있어야지). 0 = none.")]
         [SerializeField, Min(0)] private int _suppressPassiveTurns;
 
         public AugmentWindow Window => _window;

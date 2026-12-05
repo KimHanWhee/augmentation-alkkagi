@@ -9,7 +9,7 @@ using NUnit.Framework;
 
 namespace Alkkagi.Tests.EditMode
 {
-    /// <summary>그건 증강이 맛있는 거잖아! 손이 맛있어야지!!!: every opponent's passives go quiet for 2 turns.</summary>
+    /// <summary>그건 증강이 맛있는 거잖아! 샷이 맛있어야지!!!: every opponent's passives go quiet for 2 turns.</summary>
     public class PassiveBlockTests
     {
         // 2 stones each: P0 owns 0 and 1, P1 owns 2 and 3.

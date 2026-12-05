@@ -85,7 +85,7 @@ namespace Alkkagi.Gameplay.Augments
         private readonly HashSet<(int, string)> _usedThisTurn = new HashSet<(int, string)>();
         // 대화가 된다: opponents' actives a player borrowed this turn; their hooks run as that player's until the turn ends.
         private readonly List<(int player, Augment augment)> _borrowedThisTurn = new List<(int, Augment)>();
-        // 손이 맛있어야지: whose passives are switched off right now. Actives keep working.
+        // 샷이 맛있어야지: whose passives are switched off right now. Actives keep working.
         private readonly bool[] _passivesOff;
         // Stack counts per player and augment id, as the authority last reported them.
         private readonly Dictionary<string, int>[] _stacks;

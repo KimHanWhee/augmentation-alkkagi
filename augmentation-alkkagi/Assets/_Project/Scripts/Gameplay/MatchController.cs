@@ -94,7 +94,7 @@ namespace Alkkagi.Gameplay
         /// <summary>Hidden-augment rooms: this seat's augments are not shown on this device.</summary>
         public bool HidesAugmentsOf(int seat) => RoomSettings.HideAugments && !IsLocalPlayer(seat);
 
-        /// <summary>The seat's passives are switched off right now (손이 맛있어야지).</summary>
+        /// <summary>The seat's passives are switched off right now (샷이 맛있어야지).</summary>
         public bool PassivesOff(int seat) => _augments != null && _augments.PassivesOff(seat);
 
         /// <summary>An augment that decided the last round, for the result card.</summary>
@@ -244,10 +244,17 @@ namespace Alkkagi.Gameplay
             _net.OnSnapshot += HandleSnapshot;
             _net.OnConnectionLost += HandleConnectionLost;
             _net.OnEndVote += HandleEndVote;
+            _net.OnEmote += HandleEmote;
         }
 
         /// <summary>Lobby: start. Round over: next round. Match over: rematch.</summary>
         public void Ready() => _net.SendReady();
+
+        /// <summary>Someone sent an emote: their seat and the EmoteIds value.</summary>
+        public event Action<int, string> EmoteReceived;
+
+        /// <summary>Online only; everyone sees it by this player's panel once the host echoes it.</summary>
+        public void SendEmote(string emoteId) => _net.SendEmote(emoteId);
 
         /// <summary>Propose ending the match, or answer the open vote.</summary>
         public void VoteEndMatch(bool agree) => _net.SendEndVote(agree);
@@ -400,6 +407,7 @@ namespace Alkkagi.Gameplay
             _net.OnSnapshot -= HandleSnapshot;
             _net.OnConnectionLost -= HandleConnectionLost;
             _net.OnEndVote -= HandleEndVote;
+            _net.OnEmote -= HandleEmote;
         }
 
         private void Update()
@@ -458,7 +466,7 @@ namespace Alkkagi.Gameplay
         private void ShowPlacementPreview(Vector2 world)
         {
             if (Targeting != null && Targeting.Target == AugmentTarget.Point)
-                _board.ShowZoneGhost(world, Targeting.ZoneRadius, Targeting.ZoneColor, _board.IsInside(world));
+                _board.ShowZoneGhost(world, Targeting.ZoneRadius, Targeting.Zone, CurrentPlayer, _board.IsInside(world));
             else _board.HideZoneGhost();
             if (IsLocalPlacing) _board.ShowPlacementGhost(world, Placer, _board.IsFreeSpot(world));
             else _board.HidePlacementGhost();
@@ -606,6 +614,13 @@ namespace Alkkagi.Gameplay
             StateChanged?.Invoke();
         }
 
+        private void HandleEmote(EmoteMsg msg)
+        {
+            if (!Accept(msg)) return;
+            int seat = _playerIds.IndexOf(msg.playerId);
+            if (seat >= 0) EmoteReceived?.Invoke(seat, msg.emoteId);
+        }
+
         private void HandleAugmentOffer(AugmentOfferMsg msg)
         {
             if (!Accept(msg)) return;
@@ -673,6 +688,7 @@ namespace Alkkagi.Gameplay
             _turnContactPairs.Clear();
             _snapshotTimer = 0f;
             _board.SetRemoteControlled(!IsLocalTurn);
+            _board.TurnPlayer = CurrentPlayer;
             _board.SetZones(ZoneViews(msg.zones));
             if (_augments != null)
             {
@@ -750,7 +766,7 @@ namespace Alkkagi.Gameplay
             var augment = _augments.Library.Find(borrowed ? msg.borrowAugmentId : msg.augmentId);
             Vector2? point = msg.targetX.HasValue && msg.targetY.HasValue ? new Vector2(msg.targetX.Value, msg.targetY.Value) : (Vector2?)null;
             if (point.HasValue && augment is ActiveAugment active)
-                _board.AddZone(new Board.ZoneView(player, point.Value, active.ZoneRadius, augment.ZoneDampingScale, augment.ZoneColor));
+                _board.AddZone(new Board.ZoneView(player, point.Value, active.ZoneRadius, augment.Zone));
             // Pop the name where it acted: the target or spot, else the stone just shot (known only to the shooter).
             var where = target != null ? target.Position : point ?? (_augments.Context.ShotStone != null ? _augments.Context.ShotStone.Position : (Vector2?)null);
             var via = borrowed ? _augments.Library.Find(msg.augmentId) : null;
@@ -840,8 +856,7 @@ namespace Alkkagi.Gameplay
             {
                 var augment = _augments.Library.Find(zone.augmentId);
                 if (augment == null) continue;
-                yield return new Board.ZoneView(_playerIds.IndexOf(zone.playerId), new Vector2(zone.x, zone.y), zone.radius,
-                    augment.ZoneDampingScale, augment.ZoneColor);
+                yield return new Board.ZoneView(_playerIds.IndexOf(zone.playerId), new Vector2(zone.x, zone.y), zone.radius, augment.Zone);
             }
         }
 

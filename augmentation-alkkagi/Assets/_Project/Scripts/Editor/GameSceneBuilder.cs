@@ -2,6 +2,7 @@ using Alkkagi.Bootstrap;
 using Alkkagi.Gameplay;
 using Alkkagi.Gameplay.Config;
 using Alkkagi.Gameplay.Feel;
+using Alkkagi.Net;
 using Alkkagi.UI;
 using TMPro;
 using UnityEditor;
@@ -263,6 +264,7 @@ namespace Alkkagi.Editor
             // Sibling order is draw order: panels and skills under the pick overlay, menus above, tooltip on top.
             CreatePlayerPanels(canvas.transform, match, gameConfig);
             CreateSkillBar(canvas.transform, match);
+            CreateEmotes(canvas.transform, match);
             CreateAugmentHud(canvas.transform, match);
             CreateAugmentPopups(canvas.transform, Camera.main);
             CreateInGameMenu(canvas.transform, match);
@@ -944,6 +946,94 @@ namespace Alkkagi.Editor
             so.FindProperty("_cancelTargetButton").objectReferenceValue = cancel;
             so.FindProperty("_hintText").objectReferenceValue = hint;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // ---- Emotes (online) ----
+
+        private const string EmoteArtFolder = "Assets/_Project/Art/Emotes/";
+        private static readonly Vector2 EmoteButtonSize = new Vector2(110f, 110f);
+        private const float EmoteIconInset = 10f;
+        private const float EmoteSpacing = 12f;
+        private static readonly Vector2 EmoteBubbleSize = new Vector2(150f, 150f);
+        private static readonly Vector2 EmoteBubbleIconSize = new Vector2(124f, 124f);
+        private static readonly Vector2 EmoteTailSize = new Vector2(30f, 30f);
+        private static readonly Vector2 EmoteOutlineDistance = new Vector2(3f, -3f);
+
+        private static void CreateEmotes(Transform canvas, MatchController match)
+        {
+            var icons = new Sprite[EmoteIds.All.Count];
+            for (int i = 0; i < icons.Length; i++) icons[i] = LoadWholeSprite(EmoteArtFolder + "emote_" + EmoteIds.All[i] + ".png");
+
+            var open = UiFactory.CreateButton(canvas, "EmoteButton", string.Empty, EmoteButtonSize, ButtonFontSize);
+            UiFactory.Anchor((RectTransform)open.transform, Vector2.zero, new Vector2(24f, 24f), EmoteButtonSize);
+            AddIcon(open.transform, icons[0], EmoteButtonSize - Vector2.one * EmoteIconInset * 2f);
+
+            var tray = UiFactory.CreateRoundedImage(canvas, "EmoteTray", UiFactory.CardColor);
+            float trayWidth = icons.Length * (EmoteButtonSize.x + EmoteSpacing) + EmoteSpacing;
+            var traySize = new Vector2(trayWidth, EmoteButtonSize.y + EmoteSpacing * 2f);
+            // Opens upward over the empty bottom of the left panel, clear of the skill bar.
+            UiFactory.Anchor(tray.rectTransform, Vector2.zero, new Vector2(24f - EmoteSpacing, 24f + EmoteButtonSize.y + EmoteSpacing), traySize);
+            var buttons = new Button[icons.Length];
+            for (int i = 0; i < icons.Length; i++)
+            {
+                var image = UiFactory.CreateRoundedImage(tray.transform, "Emote_" + EmoteIds.All[i], Color.white);
+                UiFactory.Anchor(image.rectTransform, new Vector2(0f, 0.5f),
+                    new Vector2(EmoteSpacing + i * (EmoteButtonSize.x + EmoteSpacing), 0f), EmoteButtonSize);
+                buttons[i] = image.gameObject.AddComponent<Button>();
+                buttons[i].targetGraphic = image;
+                AddIcon(image.transform, icons[i], EmoteButtonSize - Vector2.one * EmoteIconInset);
+            }
+
+            // Bubble template: cloned under each sender's panel at runtime. Never catches clicks over the board.
+            var bubble = UiFactory.CreateRect(canvas, "EmoteBubbleTemplate");
+            bubble.sizeDelta = EmoteBubbleSize;
+            var group = bubble.gameObject.AddComponent<CanvasGroup>();
+            group.blocksRaycasts = false;
+            group.interactable = false;
+            var tail = UiFactory.CreateImage(bubble, "Tail", Color.white);
+            UiFactory.Anchor(tail.rectTransform, new Vector2(0f, 0.72f), Vector2.zero, EmoteTailSize);
+            tail.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            tail.rectTransform.localEulerAngles = new Vector3(0f, 0f, 45f);
+            UiFactory.AddOutline(tail.gameObject, UiFactory.InkColor, EmoteOutlineDistance);
+            var card = UiFactory.CreateRoundedImage(bubble, "Card", Color.white);
+            UiFactory.Stretch(card.rectTransform);
+            UiFactory.AddOutline(card.gameObject, UiFactory.InkColor, EmoteOutlineDistance);
+            AddIcon(bubble, icons[0], EmoteBubbleIconSize);
+            foreach (var graphic in bubble.GetComponentsInChildren<Graphic>()) graphic.raycastTarget = false;
+            bubble.gameObject.SetActive(false);
+
+            var hud = canvas.gameObject.AddComponent<EmoteHud>();
+            var so = new SerializedObject(hud);
+            so.FindProperty("_match").objectReferenceValue = match;
+            so.FindProperty("_panels").objectReferenceValue = canvas.GetComponent<PlayerPanelsHud>();
+            so.FindProperty("_openButton").objectReferenceValue = open;
+            so.FindProperty("_tray").objectReferenceValue = tray.gameObject;
+            SetArray(so, "_emoteButtons", buttons);
+            SetArray(so, "_icons", icons);
+            so.FindProperty("_bubbleTemplate").objectReferenceValue = bubble;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // The 2D importer may auto-slice a transparent PNG into pieces; an emote must stay one sprite.
+        private static Sprite LoadWholeSprite(string path)
+        {
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            if (importer.spriteImportMode != SpriteImportMode.Single)
+            {
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.SaveAndReimport();
+            }
+            return UiFactory.LoadSprite(path);
+        }
+
+        private static Image AddIcon(Transform parent, Sprite sprite, Vector2 size)
+        {
+            var icon = UiFactory.CreateImage(parent, "Icon", Color.white);
+            icon.sprite = sprite;
+            icon.preserveAspect = true;
+            icon.raycastTarget = false;
+            UiFactory.Anchor(icon.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, size);
+            return icon;
         }
 
         // ---- In-game menu and end vote ----

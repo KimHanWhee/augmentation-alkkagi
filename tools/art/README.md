@@ -39,3 +39,12 @@ python tools/art/slice_icons.py tools/art/source/icons_sheet_2.png augmentation-
 
 Later sheets so far: `icons_sheet_2.png` (hawaii, domain, energy_wave) and `icons_sheet_3.png`
 (dolbao, talk, tasty_hand), both 3 columns.
+
+## Zone circle (영역전개)
+`source/zone_circle_raw.png` is the Scenario output (white circle with navy outlines, transparent). It is
+resized to 512px into `Art/Effects/effect_zone.png`; the game tints it with the zone owner's stone color.
+
+## Emotes
+`source/emotes_sheet.png` is the Scenario output: five white go-stone faces in one row on a transparent background
+(thumbs, laugh, angry, beg, snicker). Each is cut on the empty columns between them, trimmed to its visible
+pixels, padded square and saved at 256px as `Art/Emotes/emote_<id>.png`.

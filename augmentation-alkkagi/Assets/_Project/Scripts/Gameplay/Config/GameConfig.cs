@@ -60,6 +60,8 @@ namespace Alkkagi.Gameplay.Config
         [SerializeField, Min(0)] private int _turnWarningSeconds = 5;
         [Tooltip("Seconds an end-match vote stays open before it lapses.")]
         [SerializeField, Min(1f)] private float _endVoteSeconds = 20f;
+        [Tooltip("Online: a player's emotes closer together than this are dropped by the host.")]
+        [SerializeField, Min(0f)] private float _emoteCooldownSeconds = 1.5f;
         [Tooltip("The host cannot switch off augments below this many.")]
         [SerializeField, Min(0)] private int _minEnabledAugments = 5;
         [Tooltip("Target scores the host can pick besides 자동 (rounds to win x (players - 1)).")]
@@ -103,7 +105,8 @@ namespace Alkkagi.Gameplay.Config
             new AugmentRules(_augmentOptions, _comebackOptions, _comebackRerolls, _maxActiveAugments);
 
         public RoomRules ToRoomRules() =>
-            new RoomRules(_turnSecondOptions, _pickSecondOptions, _minEnabledAugments, _endVoteSeconds, ToBoardSizing(), _targetScoreOptions);
+            new RoomRules(_turnSecondOptions, _pickSecondOptions, _minEnabledAugments, _endVoteSeconds, ToBoardSizing(), _targetScoreOptions,
+                _emoteCooldownSeconds);
 
         public IReadOnlyList<int> TargetScoreOptions => _targetScoreOptions;
 

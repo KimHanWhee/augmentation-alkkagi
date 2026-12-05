@@ -32,6 +32,9 @@ namespace Alkkagi.Net.Authority
         private string _voteProposer;
         private readonly Dictionary<string, bool> _votes = new Dictionary<string, bool>();
         private float _voteElapsed;
+        // Seconds since this authority started, for the emote spam guard.
+        private float _clock;
+        private readonly Dictionary<string, float> _lastEmoteAt = new Dictionary<string, float>();
 
         /// <summary>Current waiting-room settings: timers and the augment pool.</summary>
         public RoomSettings Room { get; private set; }
@@ -234,6 +237,19 @@ namespace Alkkagi.Net.Authority
             ResolveVote();
         }
 
+        /// <summary>
+        /// Online only, while a match runs: everyone sees the sender's emote. Unknown emotes and ones sent within the
+        /// cooldown of the sender's last are dropped silently; there is nothing for the sender to fix.
+        /// </summary>
+        public void Emote(string playerId, string emoteId)
+        {
+            if (Find(playerId) == null || !HasWaitingRoom || _state.Phase == MatchPhase.Lobby) return;
+            if (!EmoteIds.All.Contains(emoteId)) return;
+            if (_lastEmoteAt.TryGetValue(playerId, out float last) && _clock - last < _roomRules.EmoteCooldownSeconds) return;
+            _lastEmoteAt[playerId] = _clock;
+            Broadcast(new EmoteMsg { playerId = playerId, emoteId = emoteId });
+        }
+
         private void ResolveVote()
         {
             if (_votes.ContainsValue(false)) CloseVote(EndVoteOutcomes.Rejected);
@@ -289,6 +305,7 @@ namespace Alkkagi.Net.Authority
         /// <summary>Advance authority timers. Hosts call this every frame.</summary>
         public void Tick(float deltaSeconds)
         {
+            _clock += deltaSeconds;
             TickVote(deltaSeconds);
             if (_state.Phase == MatchPhase.Aim) TickTurn(deltaSeconds);
             else if (_state.Phase == MatchPhase.Placing) TickPlacement(deltaSeconds);

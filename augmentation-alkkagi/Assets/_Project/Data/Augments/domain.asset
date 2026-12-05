@@ -15,10 +15,11 @@ MonoBehaviour:
   _id: domain
   _displayName: "\uC601\uC5ED\uC804\uAC1C"
   _description: "\uC870\uC900 \uC911 \uC0AC\uC6A9 \xB7 \uB77C\uC6B4\uB4DC 1\uD68C\n\uD310
-    \uC704\uC758 \uC6D0\uD558\uB294 \uACF3\uC5D0 \uC6D0\uD615 \uC601\uC5ED\uC744
-    2\uD134 \uB3D9\uC548 \uD3BC\uCE69\uB2C8\uB2E4.\n\uC601\uC5ED \uC548\uC758 \uC0C1\uB300
-    \uB3CC\uC740 \uB9C8\uCC30\uC774 3\uBC30\uAC00 \uB418\uC5B4 \uAC70\uC758 \uC6C0\uC9C1\uC774\uC9C0
-    \uC54A\uC544\uC694."
+    \uC704\uC758 \uC6D0\uD558\uB294 \uACF3\uC5D0 \uB0B4 \uC601\uC5ED\uC744 2\uD134
+    \uB3D9\uC548 \uD3BC\uCE69\uB2C8\uB2E4.\n\uC601\uC5ED \uC548\uC5D0\uC11C \uB0B4
+    \uB3CC\uC740 \uB354 \uC138\uAC8C \uC3D8\uACE0 \uB354 \uBB35\uC9C1\uD574\uC9C0\uBA70,
+    \uC0C1\uB300\uAC00 \uC3E0 \uB54C \uC601\uC5ED \uC548\uC758 \uC0C1\uB300 \uB3CC\uC740
+    \uB290\uB824\uC838\uC694."
   _icon: {fileID: 8722331156811352440, guid: 7e2aa9efd0eda574b823457810bfd0b2, type: 3}
   _chargesPerRound: 1
   _window: 1
@@ -26,7 +27,13 @@ MonoBehaviour:
   _targetEffectId: 
   _targetEffectTurns: 0
   _turnEffect: 0
-  _zoneRadius: 1.2
+  _zoneRadius: 1.8
   _zoneTurns: 2
-  _dampingScale: 3
-  _color: {r: 0.45, g: 0.2, b: 0.75, a: 0.3}
+  _suppressPassiveTurns: 0
+  _ownShotScale: 1.3
+  _ownMassScale: 1.5
+  _enemyDampingScale: 2.5
+  _circle: {fileID: 21300000, guid: 53b66f505af72e14eac9e3c95508b1ef, type: 3}
+  _fillAlpha: 0.18
+  _spinDegreesPerSecond: 12
+  _growSeconds: 0.35

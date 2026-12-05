@@ -21,6 +21,7 @@ namespace Alkkagi.Net
         public const string TurnCommit = "TURN_COMMIT";
         public const string UseAugment = "USE_AUGMENT";
         public const string PlaceStone = "PLACE_STONE";
+        public const string SendEmote = "SEND_EMOTE";
 
         public const string RoomState = "ROOM_STATE";
         public const string AugmentOffer = "AUGMENT_OFFER";
@@ -35,6 +36,19 @@ namespace Alkkagi.Net
         public const string RoundEnd = "ROUND_END";
         public const string MatchEnd = "MATCH_END";
         public const string Error = "ERROR";
+        public const string Emote = "EMOTE";
+    }
+
+    /// <summary>The emotes a player can send (docs/NETWORK.md). Anything else is ignored by the authority.</summary>
+    public static class EmoteIds
+    {
+        public const string Thumbs = "thumbs";
+        public const string Laugh = "laugh";
+        public const string Angry = "angry";
+        public const string Beg = "beg";
+        public const string Snicker = "snicker";
+
+        public static readonly IReadOnlyList<string> All = new[] { Thumbs, Laugh, Angry, Beg, Snicker };
     }
 
     public static class ErrorCodes
@@ -227,6 +241,16 @@ namespace Alkkagi.Net
         public EndVoteMsg() : base(MessageTypes.EndVote) { }
     }
 
+    /// <summary>Show an emote over the sender's panel on every screen (online, any time during a match).</summary>
+    [Serializable]
+    public sealed class SendEmoteMsg : NetMessage
+    {
+        /// <summary>One of EmoteIds.</summary>
+        public string emoteId;
+
+        public SendEmoteMsg() : base(MessageTypes.SendEmote) { }
+    }
+
     /// <summary>Host only: start once every other player is ready.</summary>
     [Serializable]
     public sealed class StartMatchMsg : NetMessage
@@ -409,6 +433,16 @@ namespace Alkkagi.Net
         public RoomStateMsg() : base(MessageTypes.RoomState) { }
     }
 
+    /// <summary>Someone sent an emote; every screen shows it by their panel.</summary>
+    [Serializable]
+    public sealed class EmoteMsg : AuthorityMessage
+    {
+        public string playerId;
+        public string emoteId;
+
+        public EmoteMsg() : base(MessageTypes.Emote) { }
+    }
+
     public static class EndVoteOutcomes
     {
         public const string Pending = "PENDING";
@@ -456,7 +490,7 @@ namespace Alkkagi.Net
         public List<string> skippedPlayerIds = new List<string>();
         /// <summary>Every zone still on the board this turn (영역전개); replaces whatever the client showed.</summary>
         public List<ZoneDto> zones = new List<ZoneDto>();
-        /// <summary>Players whose passive augments are switched off this turn (손이 맛있어야지).</summary>
+        /// <summary>Players whose passive augments are switched off this turn (샷이 맛있어야지).</summary>
         public List<string> passivesOff = new List<string>();
         /// <summary>Every augment stack count above 0 this turn (돌바오); replaces whatever the client showed.</summary>
         public List<StackDto> stacks = new List<StackDto>();

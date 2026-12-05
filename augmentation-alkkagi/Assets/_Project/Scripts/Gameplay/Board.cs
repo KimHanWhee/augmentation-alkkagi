@@ -63,7 +63,7 @@ namespace Alkkagi.Gameplay
         // Zones from actives (영역전개): drawn, and slowing opponent stones inside during the local simulation.
         private readonly List<ZoneView> _zones = new List<ZoneView>();
         private readonly List<GameObject> _zoneMarks = new List<GameObject>();
-        private SpriteRenderer _zoneGhost;
+        private GameObject _zoneGhost;
         public SettleState SettleState => _settle?.State ?? SettleState.Idle;
         public bool IsSimulating => SettleState == SettleState.Moving;
         public float MaxSpeed { get; private set; }
@@ -368,37 +368,57 @@ namespace Alkkagi.Gameplay
 
         public void Freeze(Stone stone) => stone.SetFrozen(true, _frozenTint, _frozenOverlay);
 
-        /// <summary>A zone as the board needs it (영역전개): where, whose, and how it slows opponent stones.</summary>
+        /// <summary>A zone as the board needs it (영역전개): where, whose, and what it does (from the augment).</summary>
         public readonly struct ZoneView
         {
             public readonly int Owner;
             public readonly Vector2 Center;
             public readonly float Radius;
-            public readonly float DampingScale;
-            public readonly Color Color;
+            public readonly ZoneSpec Spec;
 
-            public ZoneView(int owner, Vector2 center, float radius, float dampingScale, Color color)
+            public ZoneView(int owner, Vector2 center, float radius, ZoneSpec spec)
             {
                 Owner = owner;
                 Center = center;
                 Radius = radius;
-                DampingScale = dampingScale;
-                Color = color;
+                Spec = spec;
             }
+
+            public bool Contains(Vector2 point) => (point - Center).sqrMagnitude <= Radius * Radius;
         }
 
-        /// <summary>Replace every zone with the authority's list (TURN_START).</summary>
+        /// <summary>Whose shot is being simulated here; zones slow opponents only on an opponent's turn.</summary>
+        public int TurnPlayer { get; set; } = -1;
+
+        /// <summary>Replace every zone with the authority's list (TURN_START). Ones already shown stay as they are.</summary>
         public void SetZones(IEnumerable<ZoneView> zones)
         {
-            ClearZones();
-            foreach (var zone in zones) AddZone(zone);
+            var keep = new List<ZoneView>(zones);
+            for (int i = _zones.Count - 1; i >= 0; i--)
+            {
+                int same = keep.FindIndex(z => SameZone(z, _zones[i]));
+                if (same >= 0)
+                {
+                    keep.RemoveAt(same);
+                    continue;
+                }
+                if (_zoneMarks[i] != null) Destroy(_zoneMarks[i]);
+                _zones.RemoveAt(i);
+                _zoneMarks.RemoveAt(i);
+            }
+            foreach (var zone in keep) AddZone(zone);
+            ResetZoneScales();
         }
+
+        // TURN_START repeats every live zone; matching keeps its spin and avoids popping it in again each turn.
+        private static bool SameZone(ZoneView a, ZoneView b) =>
+            a.Owner == b.Owner && (a.Center - b.Center).sqrMagnitude < 1e-4f && Mathf.Approximately(a.Radius, b.Radius);
 
         /// <summary>A zone just placed (AUGMENT_USED); it acts on this turn's shot already.</summary>
         public void AddZone(ZoneView zone)
         {
             _zones.Add(zone);
-            _zoneMarks.Add(CreateCircle("Zone", zone.Center, zone.Radius, zone.Color).gameObject);
+            _zoneMarks.Add(CreateZoneMark(zone.Center, zone.Radius, zone.Spec, _gameConfig.GetPlayerColor(zone.Owner), "Zone", true));
         }
 
         public void ClearZones()
@@ -409,29 +429,67 @@ namespace Alkkagi.Gameplay
                 if (mark != null) Destroy(mark);
             }
             _zoneMarks.Clear();
+            ResetZoneScales();
+        }
+
+        private void ResetZoneScales()
+        {
             foreach (var stone in _stones)
             {
-                if (!stone.IsOut) stone.SetZoneDampingScale(1f);
+                if (stone.IsOut) continue;
+                stone.SetZoneDampingScale(1f);
+                stone.SetZoneScales(1f, 1f);
             }
         }
 
-        /// <summary>Preview of a zone under the pointer while picking where to put it.</summary>
-        public void ShowZoneGhost(Vector2 center, float radius, Color color, bool valid)
+        /// <summary>Preview of a zone under the pointer while picking where to put it, in the picker's color.</summary>
+        public void ShowZoneGhost(Vector2 center, float radius, ZoneSpec spec, int owner, bool valid)
         {
-            if (_zoneGhost == null) _zoneGhost = CreateCircle("ZoneGhost", center, radius, color);
+            if (_zoneGhost == null) _zoneGhost = CreateZoneMark(center, radius, spec, Color.white, "ZoneGhost", false);
             _zoneGhost.transform.position = center;
             _zoneGhost.transform.localScale = Vector3.one * (radius * 2f);
-            _zoneGhost.color = valid ? color : _ghostInvalidColor;
-            _zoneGhost.enabled = true;
+            var tint = valid ? _gameConfig.GetPlayerColor(owner) : _ghostInvalidColor;
+            foreach (var renderer in _zoneGhost.GetComponentsInChildren<SpriteRenderer>())
+                renderer.color = new Color(tint.r, tint.g, tint.b, renderer.color.a);
+            _zoneGhost.SetActive(true);
         }
 
         public void HideZoneGhost()
         {
-            if (_zoneGhost != null) _zoneGhost.enabled = false;
+            if (_zoneGhost != null) _zoneGhost.SetActive(false);
         }
 
         /// <summary>The point is on the board (where a zone may be centered).</summary>
         public bool IsInside(Vector2 point) => !_rules.IsOut(point.ToNumerics());
+
+        /// <summary>A disc in the owner's color with the circle art over it (turning, popping in when placed).</summary>
+        private GameObject CreateZoneMark(Vector2 center, float radius, ZoneSpec spec, Color tint, string name, bool animate)
+        {
+            var root = new GameObject(name);
+            root.transform.SetParent(transform, false);
+            root.transform.position = center;
+            root.transform.localScale = Vector3.one * (radius * 2f);
+
+            var fill = CreateCircle("Fill", center, 0.5f, new Color(tint.r, tint.g, tint.b, spec.FillAlpha));
+            fill.transform.SetParent(root.transform, false);
+            fill.transform.localPosition = Vector3.zero;
+            fill.transform.localScale = Vector3.one;
+
+            Transform ring = null;
+            if (spec.Sprite != null)
+            {
+                var go = new GameObject("Ring");
+                go.transform.SetParent(root.transform, false);
+                var art = go.AddComponent<SpriteRenderer>();
+                art.sprite = spec.Sprite;
+                art.color = new Color(tint.r, tint.g, tint.b, 1f);
+                art.sortingOrder = _surface.sortingOrder + 2;
+                // The art is imported 1 unit wide, the size of the root's unit circle.
+                ring = go.transform;
+            }
+            if (animate) root.AddComponent<ZoneMark>().Init(ring, radius * 2f, spec.SpinDegreesPerSecond, spec.GrowSeconds);
+            return root;
+        }
 
         private SpriteRenderer CreateCircle(string name, Vector2 center, float radius, Color color)
         {
@@ -447,15 +505,23 @@ namespace Alkkagi.Gameplay
             return circle;
         }
 
-        private float ZoneDampingFor(Stone stone)
+        /// <summary>The zones the stone sits in, applied to it: owner's zones make it heavier and its shots stronger,
+        /// others' slow it down while one of its opponents (not its owner) is shooting.</summary>
+        private void ApplyZones(Stone stone)
         {
-            float scale = 1f;
+            float damping = 1f, mass = 1f, shot = 1f;
             foreach (var zone in _zones)
             {
-                if (zone.Owner == stone.Owner) continue;
-                if ((stone.Position - zone.Center).sqrMagnitude <= zone.Radius * zone.Radius) scale *= zone.DampingScale;
+                if (!zone.Contains(stone.Position)) continue;
+                if (zone.Owner == stone.Owner)
+                {
+                    mass *= zone.Spec.OwnMass;
+                    shot *= zone.Spec.OwnShot;
+                }
+                else if (TurnPlayer != stone.Owner) damping *= zone.Spec.EnemyDamping;
             }
-            return scale;
+            stone.SetZoneDampingScale(damping);
+            stone.SetZoneScales(mass, shot);
         }
 
         /// <summary>A straight beam that fades out (에네르기파). Visual only.</summary>
@@ -636,7 +702,7 @@ namespace Alkkagi.Gameplay
                     GameEvents.RaiseStoneOut(stone);
                     continue;
                 }
-                stone.SetZoneDampingScale(ZoneDampingFor(stone));
+                ApplyZones(stone);
                 maxSpeed = Mathf.Max(maxSpeed, stone.Speed);
             }
             MaxSpeed = maxSpeed;
