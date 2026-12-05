@@ -50,6 +50,10 @@ namespace Alkkagi.UI
         [SerializeField, Min(0f)] private float _compactGap = 24f;
         [Tooltip("Opponent tiles in a hidden-augment room.")]
         [SerializeField] private Color _hiddenTileColor = new Color(0.82f, 0.84f, 0.88f);
+        [Tooltip("X over a passive tile while its owner's passives are switched off (손이 맛있어야지).")]
+        [SerializeField] private Color _offMarkColor = new Color(0.9f, 0.2f, 0.2f, 0.9f);
+        [Tooltip("Faded tile under the X.")]
+        [SerializeField, Range(0f, 1f)] private float _offTileAlpha = 0.45f;
 
         private sealed class Tile
         {
@@ -59,6 +63,8 @@ namespace Alkkagi.UI
             public TMP_Text Charges;
             public TooltipTrigger Tooltip;
             public Image Icon;
+            public TMP_Text OffMark;
+            public CanvasGroup Group;
             public Augment Augment;
             public int Seat;
         }
@@ -198,6 +204,8 @@ namespace Alkkagi.UI
                 if (!visible) continue;
 
                 tile.Augment = owned[i];
+                tile.OffMark.enabled = false;
+                tile.Group.alpha = 1f;
                 if (_match.HidesAugmentsOf(seat))
                 {
                     // Only how many they picked shows; kind and charges would give the augment away.
@@ -216,6 +224,9 @@ namespace Alkkagi.UI
                 int left = _match.Augments.ChargesLeft(seat, tile.Augment.Id);
                 tile.Charges.transform.parent.gameObject.SetActive(left != AugmentRuntime.Untracked);
                 tile.Charges.text = left.ToString();
+                bool off = !(tile.Augment is ActiveAugment) && _match.PassivesOff(seat);
+                tile.OffMark.enabled = off;
+                tile.Group.alpha = off ? _offTileAlpha : 1f;
             }
         }
 
@@ -232,12 +243,40 @@ namespace Alkkagi.UI
                 Charges = go.transform.Find("ChargeBadge/Count").GetComponent<TMP_Text>(),
                 Tooltip = go.AddComponent<TooltipTrigger>(),
                 Icon = go.transform.Find("Icon").GetComponent<Image>(),
+                Group = go.AddComponent<CanvasGroup>(),
             };
+            tile.OffMark = CreateOffMark(go.transform, tile.Label);
             // Read live state on hover so the charge count is never stale.
             tile.Tooltip.Content = () => tile.Augment == null ? null
                 : _match.HidesAugmentsOf(tile.Seat) ? "<b>비공개 증강</b>\n이 방은 서로의 증강을 볼 수 없어요."
-                : AugmentTooltip.Describe(tile.Augment, _match.Augments.ChargesLeft(tile.Seat, tile.Augment.Id));
+                : AugmentTooltip.Describe(tile.Augment, _match.Augments.ChargesLeft(tile.Seat, tile.Augment.Id))
+                  + (tile.OffMark.enabled ? "\n<color=#E04848>지금은 효과가 꺼져 있어요</color>" : string.Empty);
             return tile;
+        }
+
+        /// <summary>A big X over the whole tile, drawn above its badge; uses the label's font so no asset is needed.</summary>
+        private TMP_Text CreateOffMark(Transform tile, TMP_Text style)
+        {
+            var go = new GameObject("OffMark", typeof(RectTransform));
+            var rect = (RectTransform)go.transform;
+            rect.SetParent(tile, false);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            var mark = go.AddComponent<TextMeshProUGUI>();
+            mark.font = style.font;
+            mark.text = "X";
+            mark.fontStyle = FontStyles.Bold;
+            mark.enableAutoSizing = true;
+            mark.fontSizeMin = 1f;
+            mark.fontSizeMax = 1000f;
+            mark.alignment = TextAlignmentOptions.Center;
+            mark.color = _offMarkColor;
+            mark.raycastTarget = false;
+            // A nested group that ignores the tile's fade keeps the X fully visible.
+            go.AddComponent<CanvasGroup>().ignoreParentGroups = true;
+            mark.enabled = false;
+            return mark;
         }
     }
 }

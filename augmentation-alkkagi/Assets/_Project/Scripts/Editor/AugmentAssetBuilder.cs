@@ -61,7 +61,7 @@ namespace Alkkagi.Editor
                 "조준 중 사용 · 라운드 1회\n이번 턴에 내 돌이 상대 돌과 처음 부딪히면 내 돌이 하나 복사됩니다.\n상대 돌을 못 내보내면 상대 돌도 복사돼요.", so => ConfigureTurnEffect(so, AugmentTurnEffect.CopyOnFirstHit)));
 
             augments.Add(Make<TurnEffectAugment>("jinbo", "진짜 보내야 돼! 진.보!",
-                "조준 중 사용 · 라운드 1회\n이번 턴에 상대 돌을 내보내면 원하는 빈 곳에 내 돌을 하나 놓습니다.\n못 내보내면 그 라운드를 집니다.", so => ConfigureTurnEffect(so, AugmentTurnEffect.KnockoutOrLose)));
+                "조준 중 사용 · 라운드 1회\n이번 턴에 상대 돌을 내보내면 원하는 빈 곳에 내 돌을 하나 놓습니다.\n못 내보내면 그 라운드를 패배합니다.", so => ConfigureTurnEffect(so, AugmentTurnEffect.KnockoutOrLose)));
             augments.Add(Make<CornerWinAugment>("corner_world", "내가 만든 내 세상이야",
                 "내 돌이 판 모서리 구역에서 3턴을 버티면 그 라운드를 바로 이깁니다.\n(들어간 턴 포함, 밀려나면 처음부터)\n모서리 구역은 나에게만 보여요.", null));
             augments.Add(Make<RewindAugment>("mirror", "깨져라, 경화수월",
@@ -86,6 +86,15 @@ namespace Alkkagi.Editor
                 {
                     SetInt(so, "_chargesPerRound", 1);
                     so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
+                }));
+
+            augments.Add(Make<PassiveBlockAugment>("tasty_hand", "그건 증강이 맛있는 거잖아! 손이 맛있어야지!!!",
+                "조준 중 사용 · 라운드 1회\n2턴 동안 상대 전원의 패시브 증강 효과를 끕니다.",
+                so =>
+                {
+                    SetInt(so, "_chargesPerRound", 1);
+                    so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
+                    SetInt(so, "_suppressPassiveTurns", 2);
                 }));
 
             SetObject(augments.Find(a => a.Id == "mirror"), "_crack", UiFactory.LoadSprite(CrackSpritePath));

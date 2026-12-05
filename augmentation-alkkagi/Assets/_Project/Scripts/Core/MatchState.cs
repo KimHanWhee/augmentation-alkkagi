@@ -110,6 +110,8 @@ namespace Alkkagi.Core
         private int _bottomRank;
         // Players who have taken a turn in the current rotation (corner counting: a rotation = everyone still in shot once).
         private readonly HashSet<int> _rotation = new HashSet<int>();
+        // 손이 맛있어야지: per player, the last turn their passives are switched off (0 = never this round).
+        private readonly int[] _passivesOffUntil;
         // Augments that can be drawn this match: the full catalog minus whatever the room switched off.
         private AugmentCatalog _pool;
 
@@ -148,6 +150,7 @@ namespace Alkkagi.Core
             _scores = new int[settings.PlayerCount];
             _ranks = new int[settings.PlayerCount];
             _roundPoints = new int[settings.PlayerCount];
+            _passivesOffUntil = new int[settings.PlayerCount];
             _loadouts = new AugmentLoadout[settings.PlayerCount];
             _offers = new AugmentOffer[settings.PlayerCount];
             for (int i = 0; i < settings.PlayerCount; i++)
@@ -159,6 +162,9 @@ namespace Alkkagi.Core
         }
 
         public AugmentLoadout GetLoadout(int player) => _loadouts[player];
+
+        /// <summary>The player's passives are switched off this turn (손이 맛있어야지): rules skip them, clients too.</summary>
+        public bool PassivesOff(int player) => _passivesOffUntil[player] >= Turn;
 
         /// <summary>The player's offer for the current selection phase.</summary>
         public AugmentOffer GetOffer(int player) => _offers[player];
@@ -301,6 +307,13 @@ namespace Alkkagi.Core
             if (instance.Def.TurnEffect != AugmentTurnEffect.None) _turnEffects.Add(instance.Def);
             if (instance.Def.TargetEffectId != null)
                 AddEffect(target, new StoneEffect(instance.Def.TargetEffectId, Turn + instance.Def.TargetEffectTurns));
+            if (instance.Def.SuppressPassiveTurns > 0)
+            {
+                for (int other = 0; other < _settings.PlayerCount; other++)
+                {
+                    if (other != player && IsStillIn(other)) _passivesOffUntil[other] = Turn + instance.Def.SuppressPassiveTurns;
+                }
+            }
             if (instance.Def.TargetsPoint)
                 _zones.Add(new BoardZone(player, augmentId, targetPoint.Value, instance.Def.ZoneRadius, Turn + instance.Def.ZoneTurns));
             return CommandResult.Ok;
@@ -459,6 +472,7 @@ namespace Alkkagi.Core
             if (_augments == null) yield break;
             for (int player = 0; player < _loadouts.Length; player++)
             {
+                if (PassivesOff(player)) continue;
                 foreach (var instance in _loadouts[player].Items)
                 {
                     if (instance.Def.Rule == rule) yield return (player, instance);
@@ -475,6 +489,11 @@ namespace Alkkagi.Core
         private TurnOutcome CountCornerTurnEnd()
         {
             var counts = new Dictionary<int, CornerCount>();
+            // Switched-off holders neither gain nor lose progress until their passives come back.
+            foreach (var pair in _cornerTurns)
+            {
+                if (PassivesOff(pair.Value.Owner)) counts[pair.Key] = pair.Value;
+            }
             var winners = new List<ChargeUse>();
             _rotation.Add(CurrentPlayer);
             bool rotationEnds = true;
@@ -546,7 +565,7 @@ namespace Alkkagi.Core
             var pending = new Dictionary<AugmentInstance, int>();
             foreach (var use in uses)
             {
-                if (use.Player < 0 || use.Player >= _loadouts.Length) return CommandResult.InvalidAugment;
+                if (use.Player < 0 || use.Player >= _loadouts.Length || PassivesOff(use.Player)) return CommandResult.InvalidAugment;
                 var instance = _loadouts[use.Player].Find(use.AugmentId);
                 if (instance == null || instance.Def.Kind != AugmentKind.Passive || !instance.TracksCharges)
                     return CommandResult.InvalidAugment;
@@ -823,6 +842,7 @@ namespace Alkkagi.Core
             _roundDecidedBy.Clear();
             Array.Clear(_ranks, 0, _ranks.Length);
             Array.Clear(_roundPoints, 0, _roundPoints.Length);
+            Array.Clear(_passivesOffUntil, 0, _passivesOffUntil.Length);
             _topRank = 1;
             _bottomRank = _settings.PlayerCount;
             _rotation.Clear();

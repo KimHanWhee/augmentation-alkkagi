@@ -12,6 +12,8 @@ namespace Alkkagi.Gameplay.Augments
         public Board Board { get; }
         /// <summary>Stone shot this turn, or null before the shot.</summary>
         public Stone ShotStone { get; internal set; }
+        /// <summary>Who had the active being applied approved (set just before ActiveAugment.Apply).</summary>
+        public int User { get; internal set; }
 
         internal AugmentContext(AugmentRuntime runtime, Board board)
         {
@@ -40,6 +42,9 @@ namespace Alkkagi.Gameplay.Augments
 
         /// <summary>A passive visibly fired (for the popup). Repeats within one shot are dropped so hits don't spam it.</summary>
         public void ReportTriggered(Augment augment, int owner, Vector2 at) => _runtime.ReportTriggered(augment, owner, at);
+
+        /// <summary>Switch off everyone else's passives for the rest of this turn; TURN_START then keeps it in step.</summary>
+        public void SwitchOffOpponentPassives(int user) => _runtime.SwitchOffOpponentPassives(user);
     }
 
     public readonly struct FiredBeam
@@ -78,6 +83,8 @@ namespace Alkkagi.Gameplay.Augments
         private readonly List<Augment> _rescueOrder = new List<Augment>();
         // Actives approved this turn, for hooks that react to them later in the turn (e.g. steal's color preview).
         private readonly HashSet<(int, string)> _usedThisTurn = new HashSet<(int, string)>();
+        // 손이 맛있어야지: whose passives are switched off right now. Actives keep working.
+        private readonly bool[] _passivesOff;
         private readonly AugmentContext _context;
 
         public AugmentLibrary Library => _library;
@@ -88,6 +95,7 @@ namespace Alkkagi.Gameplay.Augments
             _library = library;
             _owned = new List<Augment>[playerCount];
             _charges = new Dictionary<string, int>[playerCount];
+            _passivesOff = new bool[playerCount];
             for (int i = 0; i < playerCount; i++)
             {
                 _owned[i] = new List<Augment>();
@@ -103,6 +111,7 @@ namespace Alkkagi.Gameplay.Augments
             foreach (var list in _owned) list.Clear();
             foreach (var charges in _charges) charges.Clear();
             _pendingUses.Clear();
+            System.Array.Clear(_passivesOff, 0, _passivesOff.Length);
             _context.Board.ClearAugmentMarks();
         }
 
@@ -122,6 +131,22 @@ namespace Alkkagi.Gameplay.Augments
         }
 
         public void SetCharge(int player, string augmentId, int chargesLeft) => _charges[player][augmentId] = chargesLeft;
+
+        public bool PassivesOff(int player) => _passivesOff[player];
+
+        public void SetPassivesOff(int player, bool off) => _passivesOff[player] = off;
+
+        internal void SwitchOffOpponentPassives(int user)
+        {
+            for (int player = 0; player < _passivesOff.Length; player++)
+            {
+                if (player != user) _passivesOff[player] = true;
+            }
+            _context.Board.RefreshStats();
+        }
+
+        /// <summary>Whether this augment's hooks run for the player now: switched-off passives stay silent.</summary>
+        private bool Works(int player, Augment augment) => !_passivesOff[player] || augment is ActiveAugment;
 
         public int ChargesLeft(int player, string augmentId) =>
             _charges[player].TryGetValue(augmentId, out int left) ? left : Untracked;
@@ -191,7 +216,10 @@ namespace Alkkagi.Gameplay.Augments
         {
             var stats = baseline;
             var context = new StatsContext(AliveStones(player));
-            foreach (var augment in _owned[player]) augment.ModifyStats(ref stats, context);
+            foreach (var augment in _owned[player])
+            {
+                if (Works(player, augment)) augment.ModifyStats(ref stats, context);
+            }
             return stats;
         }
 
@@ -201,6 +229,7 @@ namespace Alkkagi.Gameplay.Augments
             var context = new StatsContext(AliveStones(player));
             foreach (var augment in _owned[player])
             {
+                if (!Works(player, augment)) continue;
                 var aura = augment.AuraFor(context);
                 if (aura != null) return aura;
             }
@@ -225,7 +254,7 @@ namespace Alkkagi.Gameplay.Augments
             _rescueOrder.Sort((a, b) => b.EdgeRescuePriority.CompareTo(a.EdgeRescuePriority));
             foreach (var augment in _rescueOrder)
             {
-                if (augment.TryRescueFromEdge(_context, stone)) return true;
+                if (Works(stone.Owner, augment) && augment.TryRescueFromEdge(_context, stone)) return true;
             }
             return false;
         }
@@ -240,8 +269,14 @@ namespace Alkkagi.Gameplay.Augments
         public void HandleHitSeen(in CollisionInfo hit)
         {
             if (hit.A == null || hit.B == null) return;
-            foreach (var augment in _owned[hit.A.Owner]) augment.OnHitSeen(_context, hit.A, hit.B);
-            foreach (var augment in _owned[hit.B.Owner]) augment.OnHitSeen(_context, hit.B, hit.A);
+            foreach (var augment in _owned[hit.A.Owner])
+            {
+                if (Works(hit.A.Owner, augment)) augment.OnHitSeen(_context, hit.A, hit.B);
+            }
+            foreach (var augment in _owned[hit.B.Owner])
+            {
+                if (Works(hit.B.Owner, augment)) augment.OnHitSeen(_context, hit.B, hit.A);
+            }
         }
 
         internal int ShotCounter(Augment augment) => _shotCounters.TryGetValue(augment.Id, out int n) ? n : 0;
@@ -253,8 +288,14 @@ namespace Alkkagi.Gameplay.Augments
             if (hit.A == null || hit.B == null) return;
             _hitThisShot.Add(hit.A);
             _hitThisShot.Add(hit.B);
-            foreach (var augment in _owned[hit.A.Owner]) augment.OnOwnStoneHit(_context, hit.A, hit.B, hit);
-            foreach (var augment in _owned[hit.B.Owner]) augment.OnOwnStoneHit(_context, hit.B, hit.A, hit);
+            foreach (var augment in _owned[hit.A.Owner])
+            {
+                if (Works(hit.A.Owner, augment)) augment.OnOwnStoneHit(_context, hit.A, hit.B, hit);
+            }
+            foreach (var augment in _owned[hit.B.Owner])
+            {
+                if (Works(hit.B.Owner, augment)) augment.OnOwnStoneHit(_context, hit.B, hit.A, hit);
+            }
         }
 
         /// <summary>An active used this turn may take the place of the shot (e.g. 에네르기파).</summary>
@@ -271,6 +312,7 @@ namespace Alkkagi.Gameplay.Augments
         {
             if (!(_library.Find(augmentId) is ActiveAugment active)) return;
             _usedThisTurn.Add((player, augmentId));
+            _context.User = player;
             active.Apply(_context, target);
         }
     }

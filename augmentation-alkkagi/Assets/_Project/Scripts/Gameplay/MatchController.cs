@@ -90,6 +90,9 @@ namespace Alkkagi.Gameplay
         /// <summary>Hidden-augment rooms: this seat's augments are not shown on this device.</summary>
         public bool HidesAugmentsOf(int seat) => RoomSettings.HideAugments && !IsLocalPlayer(seat);
 
+        /// <summary>The seat's passives are switched off right now (손이 맛있어야지).</summary>
+        public bool PassivesOff(int seat) => _augments != null && _augments.PassivesOff(seat);
+
         /// <summary>An augment that decided the last round, for the result card.</summary>
         public readonly struct RoundReason
         {
@@ -608,6 +611,10 @@ namespace Alkkagi.Gameplay
             _snapshotTimer = 0f;
             _board.SetRemoteControlled(!IsLocalTurn);
             _board.SetZones(ZoneViews(msg.zones));
+            if (_augments != null)
+            {
+                for (int seat = 0; seat < _playerIds.Count; seat++) _augments.SetPassivesOff(seat, msg.passivesOff.Contains(_playerIds[seat]));
+            }
             // Stones may have gone out last turn; stat augments that depend on the count update now.
             _board.RefreshStats();
             _augments?.EndTurn();

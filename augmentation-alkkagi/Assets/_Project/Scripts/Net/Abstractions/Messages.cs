@@ -443,6 +443,8 @@ namespace Alkkagi.Net
         public List<string> skippedPlayerIds = new List<string>();
         /// <summary>Every zone still on the board this turn (영역전개); replaces whatever the client showed.</summary>
         public List<ZoneDto> zones = new List<ZoneDto>();
+        /// <summary>Players whose passive augments are switched off this turn (손이 맛있어야지).</summary>
+        public List<string> passivesOff = new List<string>();
 
         public TurnStartMsg() : base(MessageTypes.TurnStart) { }
     }

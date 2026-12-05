@@ -598,6 +598,10 @@ namespace Alkkagi.Net.Authority
                 deadlineMs = Room.TurnSeconds * 1000,
             };
             foreach (int skipped in _state.SkippedPlayers) msg.skippedPlayerIds.Add(_players[skipped].Id);
+            for (int i = 0; i < _players.Count && i < _state.Settings.PlayerCount; i++)
+            {
+                if (_state.PassivesOff(i)) msg.passivesOff.Add(_players[i].Id);
+            }
             foreach (var zone in _state.Zones)
             {
                 msg.zones.Add(new ZoneDto

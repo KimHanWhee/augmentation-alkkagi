@@ -18,6 +18,8 @@ namespace Alkkagi.Gameplay.Augments
         [SerializeField, Min(0f)] private float _zoneRadius;
         [Tooltip("Point target: turn ends the zone survives after the current turn.")]
         [SerializeField, Min(0)] private int _zoneTurns;
+        [Tooltip("Turn ends every opponent's passives stay off after the current turn (손이 맛있어야지). 0 = none.")]
+        [SerializeField, Min(0)] private int _suppressPassiveTurns;
 
         public AugmentWindow Window => _window;
         public bool NeedsTarget => _target != AugmentTarget.None;
@@ -26,7 +28,7 @@ namespace Alkkagi.Gameplay.Augments
 
         public override AugmentDef ToDef() => new AugmentDef(Id, AugmentKind.Active, _window, ChargesPerRound, _target,
             string.IsNullOrEmpty(_targetEffectId) ? null : _targetEffectId, _targetEffectTurns, _turnEffect,
-            zoneRadius: _zoneRadius, zoneTurns: _zoneTurns);
+            zoneRadius: _zoneRadius, zoneTurns: _zoneTurns, suppressPassiveTurns: _suppressPassiveTurns);
 
         /// <summary>Called after the authority approved the use (AUGMENT_USED). Target is null when not needed.</summary>
         public abstract void Apply(AugmentContext context, Stone target);

@@ -94,11 +94,13 @@ namespace Alkkagi.Core.Augments
         public float ZoneRadius { get; }
         /// <summary>Point target: how many more turn ends the zone survives after the current turn.</summary>
         public int ZoneTurns { get; }
+        /// <summary>On use: how many more turn ends every other player's passives stay off after the current turn. 0 = none.</summary>
+        public int SuppressPassiveTurns { get; }
 
         public AugmentDef(string id, AugmentKind kind, AugmentWindow window = AugmentWindow.None, int chargesPerRound = 0,
             AugmentTarget target = AugmentTarget.None, string targetEffectId = null, int targetEffectTurns = 0,
             AugmentTurnEffect turnEffect = AugmentTurnEffect.None, AugmentRule rule = AugmentRule.None,
-            float ruleZone = 0f, int ruleTurns = 0, float zoneRadius = 0f, int zoneTurns = 0)
+            float ruleZone = 0f, int ruleTurns = 0, float zoneRadius = 0f, int zoneTurns = 0, int suppressPassiveTurns = 0)
         {
             if (string.IsNullOrEmpty(id)) throw new ArgumentException("Augment id is required.", nameof(id));
             if (chargesPerRound < 0) throw new ArgumentOutOfRangeException(nameof(chargesPerRound));
@@ -120,6 +122,9 @@ namespace Alkkagi.Core.Augments
             if (target == AugmentTarget.Point && zoneRadius <= 0f)
                 throw new ArgumentException($"Augment '{id}' targets a point but leaves no zone.", nameof(zoneRadius));
             if (zoneTurns < 0) throw new ArgumentOutOfRangeException(nameof(zoneTurns));
+            if (suppressPassiveTurns < 0) throw new ArgumentOutOfRangeException(nameof(suppressPassiveTurns));
+            if (kind == AugmentKind.Passive && suppressPassiveTurns > 0)
+                throw new ArgumentException($"Passive augment '{id}' cannot switch off passives.", nameof(suppressPassiveTurns));
 
             Id = id;
             Kind = kind;
@@ -134,6 +139,7 @@ namespace Alkkagi.Core.Augments
             RuleTurns = ruleTurns;
             ZoneRadius = zoneRadius;
             ZoneTurns = zoneTurns;
+            SuppressPassiveTurns = suppressPassiveTurns;
         }
 
         public bool NeedsTarget => Target != AugmentTarget.None;
