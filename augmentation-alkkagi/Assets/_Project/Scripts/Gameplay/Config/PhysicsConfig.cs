@@ -23,6 +23,8 @@ namespace Alkkagi.Gameplay.Config
         [SerializeField, Min(0.01f)] private float _maxImpulse = 18f;
         [Tooltip("1 = linear. Above 1 gives finer control at low power.")]
         [SerializeField, Min(0.01f)] private float _powerCurveExponent = 1.2f;
+        [Tooltip("Near the screen edge, full power is reached this far short of the edge (the finger can't pull past it).")]
+        [SerializeField, Min(0f)] private float _screenEdgeMargin = 0.25f;
 
         [Header("Settle")]
         [SerializeField, Min(0.001f)] private float _settleSpeedThreshold = 0.05f;
@@ -36,6 +38,7 @@ namespace Alkkagi.Gameplay.Config
         public float AngularDamping => _angularDamping;
         public float Bounciness => _bounciness;
         public float Friction => _friction;
+        public float ScreenEdgeMargin => _screenEdgeMargin;
 
         public ShotSettings ToShotSettings() =>
             new ShotSettings(_minDragDistance, _maxDragDistance, _maxImpulse, _powerCurveExponent);
