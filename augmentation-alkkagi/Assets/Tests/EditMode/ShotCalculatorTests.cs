@@ -56,6 +56,54 @@ namespace Alkkagi.Tests.EditMode
         }
 
         [Test]
+        public void ShortReach_MovesFullPowerToTheReachLimit()
+        {
+            var atReach = ShotCalculator.FromPull(new Vector2(0f, -1.5f), Settings, 1.5f);
+            Assert.AreEqual(1f, atReach.Power01, Eps);
+
+            var halfway = ShotCalculator.FromPull(new Vector2(0f, -1f), Settings, 1.5f);
+            Assert.AreEqual(0.5f, halfway.Power01, Eps);
+        }
+
+        [Test]
+        public void LongReach_KeepsConfiguredMaxDrag()
+        {
+            var shot = ShotCalculator.FromPull(new Vector2(1.5f, 0f), Settings, 100f);
+            Assert.AreEqual(0.5f, shot.Power01, Eps);
+        }
+
+        [Test]
+        public void ReachInsideDeadZone_AnyValidPullIsFullPower()
+        {
+            var shot = ShotCalculator.FromPull(new Vector2(0.6f, 0f), Settings, 0.4f);
+            Assert.AreEqual(1f, shot.Power01, Eps);
+        }
+
+        [Test]
+        public void ReachableDrag_StraightDown_IsDistanceToBottomLessMargin()
+        {
+            float reach = ShotCalculator.ReachableDrag(new Vector2(0f, -4.5f), new Vector2(0f, -1f),
+                new Vector2(-10f, -6f), new Vector2(10f, 6f), 0.25f);
+            Assert.AreEqual(1.25f, reach, Eps);
+        }
+
+        [Test]
+        public void ReachableDrag_Diagonal_HitsTheNearerEdge()
+        {
+            // 45 degrees toward the bottom-right: bottom is 1 away vertically, right is 5 away.
+            float reach = ShotCalculator.ReachableDrag(new Vector2(0f, -5f), new Vector2(1f, -1f),
+                new Vector2(-5f, -6f), new Vector2(5f, 6f), 0f);
+            Assert.AreEqual(MathF.Sqrt(2f), reach, Eps);
+        }
+
+        [Test]
+        public void ReachableDrag_ZeroDirection_IsInfinite()
+        {
+            Assert.IsTrue(float.IsPositiveInfinity(ShotCalculator.ReachableDrag(Vector2.Zero, Vector2.Zero,
+                new Vector2(-1f, -1f), new Vector2(1f, 1f), 0f)));
+        }
+
+        [Test]
         public void InvalidSettings_Throw()
         {
             Assert.Throws<ArgumentOutOfRangeException>(() => new ShotSettings(1f, 1f, 10f, 1f));

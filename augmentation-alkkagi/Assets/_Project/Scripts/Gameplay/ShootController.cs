@@ -70,7 +70,7 @@ namespace Alkkagi.Gameplay
             }
 
             Vector2 pull = world - _selected.Position;
-            var shot = ShotCalculator.FromPull(pull.ToNumerics(), _shotSettings);
+            var shot = ShotCalculator.FromPull(pull.ToNumerics(), _shotSettings, ReachableDrag(pull));
 
             if (pointer.press.wasReleasedThisFrame)
             {
@@ -96,6 +96,18 @@ namespace Alkkagi.Gameplay
             _selected = stone;
             // Read per aim so values edited in play mode apply on the next shot.
             _shotSettings = _physicsConfig.ToShotSettings();
+        }
+
+        // A stone near the screen edge can't be pulled the full distance toward it, so full power moves to the edge.
+        private float ReachableDrag(Vector2 pull)
+        {
+            float halfHeight = _camera.orthographicSize;
+            Vector2 halfView = new Vector2(halfHeight * _camera.aspect, halfHeight);
+            Vector2 center = _camera.transform.position;
+            return ShotCalculator.ReachableDrag(
+                _selected.Position.ToNumerics(), pull.ToNumerics(),
+                (center - halfView).ToNumerics(), (center + halfView).ToNumerics(),
+                _physicsConfig.ScreenEdgeMargin);
         }
 
         private static bool CancelPressed()
