@@ -11,16 +11,19 @@ namespace Alkkagi.Gameplay.Settings
     public static class GameSettings
     {
         private const string SfxVolumeKey = "settings.sfxVolume";
+        private const string BgmVolumeKey = "settings.bgmVolume";
         private const string ScreenShakeKey = "settings.screenShake";
         private const string HitStopKey = "settings.hitStop";
         private const string NicknameKey = "settings.nickname";
 
         private const float DefaultSfxVolume = 1f;
+        private const float DefaultBgmVolume = 0.7f;
         private const bool DefaultScreenShake = true;
         private const bool DefaultHitStop = true;
 
         private static bool _loaded;
         private static float _sfxVolume;
+        private static float _bgmVolume;
         private static bool _screenShake;
         private static bool _hitStop;
         private static string _nickname;
@@ -31,6 +34,12 @@ namespace Alkkagi.Gameplay.Settings
         {
             get { EnsureLoaded(); return _sfxVolume; }
             set { EnsureLoaded(); _sfxVolume = Mathf.Clamp01(value); Save(); }
+        }
+
+        public static float BgmVolume
+        {
+            get { EnsureLoaded(); return _bgmVolume; }
+            set { EnsureLoaded(); _bgmVolume = Mathf.Clamp01(value); Save(); }
         }
 
         public static bool ScreenShake
@@ -67,6 +76,7 @@ namespace Alkkagi.Gameplay.Settings
         {
             if (_loaded) return;
             _sfxVolume = PlayerPrefs.GetFloat(SfxVolumeKey, DefaultSfxVolume);
+            _bgmVolume = PlayerPrefs.GetFloat(BgmVolumeKey, DefaultBgmVolume);
             _screenShake = PlayerPrefs.GetInt(ScreenShakeKey, DefaultScreenShake ? 1 : 0) != 0;
             _hitStop = PlayerPrefs.GetInt(HitStopKey, DefaultHitStop ? 1 : 0) != 0;
             _nickname = PlayerPrefs.GetString(NicknameKey, string.Empty);
@@ -76,6 +86,7 @@ namespace Alkkagi.Gameplay.Settings
         private static void Save()
         {
             PlayerPrefs.SetFloat(SfxVolumeKey, _sfxVolume);
+            PlayerPrefs.SetFloat(BgmVolumeKey, _bgmVolume);
             PlayerPrefs.SetInt(ScreenShakeKey, _screenShake ? 1 : 0);
             PlayerPrefs.SetInt(HitStopKey, _hitStop ? 1 : 0);
             PlayerPrefs.SetString(NicknameKey, _nickname);

@@ -242,6 +242,13 @@ namespace Alkkagi.Editor
             matchSo.FindProperty("_gameConfig").objectReferenceValue = gameConfig;
             matchSo.ApplyModifiedPropertiesWithoutUndo();
 
+            var music = go.AddComponent<Alkkagi.Gameplay.Audio.MatchMusic>();
+            var musicSo = new SerializedObject(music);
+            musicSo.FindProperty("_library").objectReferenceValue = MusicLibraryBuilder.LoadOrCreate();
+            musicSo.FindProperty("_match").objectReferenceValue = match;
+            musicSo.FindProperty("_board").objectReferenceValue = board;
+            musicSo.ApplyModifiedPropertiesWithoutUndo();
+
             var bot = go.AddComponent<BotPlayer>();
             var botSo = new SerializedObject(bot);
             botSo.FindProperty("_match").objectReferenceValue = match;
@@ -1039,10 +1046,10 @@ namespace Alkkagi.Editor
         // ---- In-game menu and end vote ----
 
         private static readonly Vector2 MenuOpenButtonSize = new Vector2(160f, 72f);
-        private static readonly Vector2 MenuCardSize = new Vector2(760f, 860f);
+        private static readonly Vector2 MenuCardSize = new Vector2(760f, 1000f);
         private static readonly Vector2 MenuRowSize = new Vector2(560f, 60f);
         private static readonly Vector2 MenuButtonSize = new Vector2(560f, 96f);
-        private const float MenuSpacing = 24f;
+        private const float MenuSpacing = 20f;
         // One row (message left, buttons right) so it stays above the board's first row of stones.
         private static readonly Vector2 VoteCardSize = new Vector2(1100f, 92f);
         private static readonly Vector2 VoteButtonSize = new Vector2(150f, 64f);
@@ -1078,6 +1085,8 @@ namespace Alkkagi.Editor
             UiFactory.CreateText(column, "Heading", "설정", RoomTitleSize, TextAlignmentOptions.Center, new Vector2(MenuRowSize.x, 100f), bold: true, color: UiFactory.InkColor);
             UiFactory.CreateText(column, "SfxLabel", "효과음 볼륨", LabelFontSize, TextAlignmentOptions.MidlineLeft, MenuRowSize, color: UiFactory.InkColor);
             var sfx = UiFactory.CreateSlider(column, "SfxVolume", new Vector2(MenuRowSize.x, 40f));
+            UiFactory.CreateText(column, "BgmLabel", "배경음 볼륨", LabelFontSize, TextAlignmentOptions.MidlineLeft, MenuRowSize, color: UiFactory.InkColor);
+            var bgm = UiFactory.CreateSlider(column, "BgmVolume", new Vector2(MenuRowSize.x, 40f));
             var shake = UiFactory.CreateToggle(column, "ScreenShake", "화면 흔들림", MenuRowSize, LabelFontSize, UiFactory.InkColor);
             var hitStop = UiFactory.CreateToggle(column, "HitStop", "타격 정지 효과", MenuRowSize, LabelFontSize, UiFactory.InkColor);
             var voteButton = UiFactory.CreateButton(column, "VoteButton", "게임 종료 투표", MenuButtonSize, ButtonFontSize, out var voteLabel);
@@ -1090,6 +1099,7 @@ namespace Alkkagi.Editor
             so.FindProperty("_openButton").objectReferenceValue = open;
             so.FindProperty("_menuPanel").objectReferenceValue = dim.gameObject;
             so.FindProperty("_sfxVolumeSlider").objectReferenceValue = sfx;
+            so.FindProperty("_bgmVolumeSlider").objectReferenceValue = bgm;
             so.FindProperty("_screenShakeToggle").objectReferenceValue = shake;
             so.FindProperty("_hitStopToggle").objectReferenceValue = hitStop;
             so.FindProperty("_voteButton").objectReferenceValue = voteButton;

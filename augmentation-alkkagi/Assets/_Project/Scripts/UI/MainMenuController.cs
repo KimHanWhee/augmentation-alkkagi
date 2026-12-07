@@ -51,6 +51,7 @@ namespace Alkkagi.UI
         [Header("Settings")]
         [SerializeField] private TMP_InputField _settingsNicknameInput;
         [SerializeField] private Slider _sfxVolumeSlider;
+        [SerializeField] private Slider _bgmVolumeSlider;
         [SerializeField] private Toggle _screenShakeToggle;
         [SerializeField] private Toggle _hitStopToggle;
 
@@ -81,6 +82,7 @@ namespace Alkkagi.UI
             _joinButton.onClick.AddListener(JoinOnline);
 
             _sfxVolumeSlider.onValueChanged.AddListener(v => GameSettings.SfxVolume = v);
+            _bgmVolumeSlider.onValueChanged.AddListener(v => GameSettings.BgmVolume = v);
             _screenShakeToggle.onValueChanged.AddListener(v => GameSettings.ScreenShake = v);
             _hitStopToggle.onValueChanged.AddListener(v => GameSettings.HitStop = v);
 
@@ -93,6 +95,7 @@ namespace Alkkagi.UI
         {
             // Without notify, so loading saved values doesn't write them straight back.
             _sfxVolumeSlider.SetValueWithoutNotify(GameSettings.SfxVolume);
+            _bgmVolumeSlider.SetValueWithoutNotify(GameSettings.BgmVolume);
             _screenShakeToggle.SetIsOnWithoutNotify(GameSettings.ScreenShake);
             _hitStopToggle.SetIsOnWithoutNotify(GameSettings.HitStop);
             _settingsNicknameInput.SetTextWithoutNotify(GameSettings.Nickname);

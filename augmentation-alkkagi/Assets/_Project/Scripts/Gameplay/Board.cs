@@ -505,8 +505,8 @@ namespace Alkkagi.Gameplay
             return circle;
         }
 
-        /// <summary>The zones the stone sits in, applied to it: owner's zones make it heavier and its shots stronger,
-        /// others' slow it down while one of its opponents (not its owner) is shooting.</summary>
+        /// <summary>The zones the stone sits in, applied to it: owner's zones make it heavier and its shots stronger;
+        /// others' make it lighter and its shots weaker, and slow it down while one of its opponents (not its owner) is shooting.</summary>
         private void ApplyZones(Stone stone)
         {
             float damping = 1f, mass = 1f, shot = 1f;
@@ -518,7 +518,12 @@ namespace Alkkagi.Gameplay
                     mass *= zone.Spec.OwnMass;
                     shot *= zone.Spec.OwnShot;
                 }
-                else if (TurnPlayer != stone.Owner) damping *= zone.Spec.EnemyDamping;
+                else
+                {
+                    mass *= zone.Spec.EnemyMass;
+                    shot *= zone.Spec.EnemyShot;
+                    if (TurnPlayer != stone.Owner) damping *= zone.Spec.EnemyDamping;
+                }
             }
             stone.SetZoneDampingScale(damping);
             stone.SetZoneScales(mass, shot);
