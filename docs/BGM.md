@@ -3,7 +3,7 @@
 ComfyUI(로컬) + ACE-Step 1.5 XL SFT로 생성한 BGM.
 
 - 최종 곡: `augmentation-alkkagi/Assets/_Project/Audio/BGM/`
-- 후보(채택 안 된 것): `augmentation-alkkagi/Assets/_Project/Audio/BGM/candidates/`
+- 후보(비교용, 커밋 안 함): `tools/comfy/candidates/` (.gitignore)
 
 ## 최종 선택
 
@@ -48,7 +48,7 @@ ComfyUI(로컬) + ACE-Step 1.5 XL SFT로 생성한 BGM.
 | ✅ `victory.ogg` | 승리 징글 | short triumphant victory fanfare jingle, casual board game, exciting and celebratory, bright brass, glockenspiel, marimba, pizzicato strings, snare roll, cymbal hit ending, instrumental, no vocals | 120 | C major | 8s | 1 |
 | ✅ `defeat.ogg` | 패배 징글 | short comedic defeat jingle, casual board game, deflated and funny, sad trombone wah wah, tuba, pizzicato strings, marimba, descending melody, slow ending, instrumental, no vocals | 90 | C minor | 8s | 1 |
 
-## 후보 (candidates/)
+## 후보 (tools/comfy/candidates/)
 
 | 파일 | 설정 | 비고 |
 |---|---|---|

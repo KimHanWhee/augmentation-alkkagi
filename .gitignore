@@ -42,3 +42,6 @@ crashlytics-build.properties
 # OS
 .DS_Store
 Thumbs.db
+
+# Generated audio takes kept for comparison, not shipped (docs/BGM.md)
+tools/comfy/candidates/
