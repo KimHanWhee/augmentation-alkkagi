@@ -72,13 +72,13 @@ namespace Alkkagi.Editor
                 "라운드마다 한 번, 내 돌이 판 밖으로 나가면 자동 발동.\n그 돌과 가장 가까운 상대 돌이 대신 나가고, 내 돌은 그 자리로 옮겨집니다.",
                 so => SetInt(so, "_chargesPerRound", 1)));
             augments.Add(Make<DomainAugment>("domain", "영역전개",
-                "조준 중 사용 · 라운드 1회\n판 위의 원하는 곳에 내 영역을 2턴 동안 펼칩니다.\n영역 안에서 내 돌은 더 세게 쏘고 더 묵직해지며, 상대가 쏠 때 영역 안의 상대 돌은 느려져요.",
+                "조준 중 사용 · 라운드 1회\n판 위의 원하는 곳에 내 영역을 3턴 동안 펼칩니다.\n영역 안에서 내 돌은 훨씬 세게 쏘고 훨씬 묵직해져요.\n영역 안의 상대 돌은 가벼워져 잘 튕겨 나가고, 약하게 쏘며, 상대가 쏠 때 느려져요.",
                 so =>
                 {
                     SetInt(so, "_chargesPerRound", 1);
                     so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
                     SetFloat(so, "_zoneRadius", 1.8f);
-                    SetInt(so, "_zoneTurns", 2);
+                    SetInt(so, "_zoneTurns", 3);
                 }));
             augments.Add(Make<EnergyWaveAugment>("energy_wave", "에네르기파",
                 "조준 중 사용 · 라운드 1회\n이번 턴에는 돌을 쏘는 대신 조준한 방향으로 충격파를 날립니다.\n처음 맞은 돌을 강하게 밀어내고, 내 돌은 제자리에 있어요.",
