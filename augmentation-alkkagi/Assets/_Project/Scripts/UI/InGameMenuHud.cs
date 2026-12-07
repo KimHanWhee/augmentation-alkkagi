@@ -20,6 +20,7 @@ namespace Alkkagi.UI
         [SerializeField] private Button _openButton;
         [SerializeField] private GameObject _menuPanel;
         [SerializeField] private Slider _sfxVolumeSlider;
+        [SerializeField] private Slider _bgmVolumeSlider;
         [SerializeField] private Toggle _screenShakeToggle;
         [SerializeField] private Toggle _hitStopToggle;
         [SerializeField] private Button _voteButton;
@@ -52,6 +53,7 @@ namespace Alkkagi.UI
             _agreeButton.onClick.AddListener(Agree);
             _declineButton.onClick.AddListener(Decline);
             _sfxVolumeSlider.onValueChanged.AddListener(SetSfxVolume);
+            _bgmVolumeSlider.onValueChanged.AddListener(SetBgmVolume);
             _screenShakeToggle.onValueChanged.AddListener(SetScreenShake);
             _hitStopToggle.onValueChanged.AddListener(SetHitStop);
             _menuPanel.SetActive(false);
@@ -69,6 +71,7 @@ namespace Alkkagi.UI
             _agreeButton.onClick.RemoveListener(Agree);
             _declineButton.onClick.RemoveListener(Decline);
             _sfxVolumeSlider.onValueChanged.RemoveListener(SetSfxVolume);
+            _bgmVolumeSlider.onValueChanged.RemoveListener(SetBgmVolume);
             _screenShakeToggle.onValueChanged.RemoveListener(SetScreenShake);
             _hitStopToggle.onValueChanged.RemoveListener(SetHitStop);
         }
@@ -83,6 +86,7 @@ namespace Alkkagi.UI
         }
 
         private static void SetSfxVolume(float v) => GameSettings.SfxVolume = v;
+        private static void SetBgmVolume(float v) => GameSettings.BgmVolume = v;
         private static void SetScreenShake(bool on) => GameSettings.ScreenShake = on;
         private static void SetHitStop(bool on) => GameSettings.HitStop = on;
 
@@ -90,6 +94,7 @@ namespace Alkkagi.UI
         {
             // Without notify, so loading saved values doesn't write them straight back.
             _sfxVolumeSlider.SetValueWithoutNotify(GameSettings.SfxVolume);
+            _bgmVolumeSlider.SetValueWithoutNotify(GameSettings.BgmVolume);
             _screenShakeToggle.SetIsOnWithoutNotify(GameSettings.ScreenShake);
             _hitStopToggle.SetIsOnWithoutNotify(GameSettings.HitStop);
             _menuPanel.SetActive(true);

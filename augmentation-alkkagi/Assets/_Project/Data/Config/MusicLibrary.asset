@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 64e5a61b73c13e0459012f5623042e29, type: 3}
+  m_Name: MusicLibrary
+  m_EditorClassIdentifier: Alkkagi.Gameplay::Alkkagi.Gameplay.Audio.MusicLibrary
+  _tracks:
+  - Cue: 1
+    Clip: {fileID: 8300000, guid: d94079d42758aa341b955cb4ae56d8cc, type: 3}
+    Volume: 0.6
+  - Cue: 2
+    Clip: {fileID: 8300000, guid: edba3f5d12244f54e816984136885657, type: 3}
+    Volume: 0.6
+  - Cue: 3
+    Clip: {fileID: 8300000, guid: cbd1b58a2a1d4e043bb926a0e7ce47f1, type: 3}
+    Volume: 0.6
+  - Cue: 4
+    Clip: {fileID: 8300000, guid: 06eeb21fa843696428adaa3ca97cfc2b, type: 3}
+    Volume: 1
+  - Cue: 5
+    Clip: {fileID: 8300000, guid: ca1223f5774382d44b5052c812c8c5b6, type: 3}
+    Volume: 0.6
+  _fadeSeconds: 0.8

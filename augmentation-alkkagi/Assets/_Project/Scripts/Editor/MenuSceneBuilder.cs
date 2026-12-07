@@ -84,6 +84,8 @@ namespace Alkkagi.Editor
             var settingsNickname = NicknameField(settingsPanel, "SettingsNickname", new Vector2(RowSize.x, ButtonSize.y * 0.8f), LabelFontSize);
             Label(settingsPanel, "SfxLabel", "효과음 볼륨", TextAlignmentOptions.MidlineLeft, RowSize);
             var sfx = UiFactory.CreateSlider(settingsPanel, "SfxVolume", new Vector2(RowSize.x, 40f));
+            Label(settingsPanel, "BgmLabel", "배경음 볼륨", TextAlignmentOptions.MidlineLeft, RowSize);
+            var bgm = UiFactory.CreateSlider(settingsPanel, "BgmVolume", new Vector2(RowSize.x, 40f));
             var shake = UiFactory.CreateToggle(settingsPanel, "ScreenShake", "화면 흔들림", RowSize, LabelFontSize, UiFactory.InkColor);
             var hitStop = UiFactory.CreateToggle(settingsPanel, "HitStop", "타격 정지 효과", RowSize, LabelFontSize, UiFactory.InkColor);
             backButtons.Add(MenuButton(settingsPanel, "BackButton", "뒤로"));
@@ -129,12 +131,19 @@ namespace Alkkagi.Editor
             Set(so, "_sameDeviceButton", sameDevice);
             Set(so, "_onlineButton", online);
             Set(so, "_sfxVolumeSlider", sfx);
+            Set(so, "_bgmVolumeSlider", bgm);
             Set(so, "_screenShakeToggle", shake);
             Set(so, "_hitStopToggle", hitStop);
             var backs = so.FindProperty("_backButtons");
             backs.arraySize = backButtons.Count;
             for (int i = 0; i < backButtons.Count; i++) backs.GetArrayElementAtIndex(i).objectReferenceValue = backButtons[i];
             so.ApplyModifiedPropertiesWithoutUndo();
+
+            var music = canvas.gameObject.AddComponent<Alkkagi.Gameplay.Audio.SceneMusic>();
+            var musicSo = new SerializedObject(music);
+            Set(musicSo, "_library", MusicLibraryBuilder.LoadOrCreate());
+            musicSo.FindProperty("_cue").enumValueIndex = (int)MusicCue.Title;
+            musicSo.ApplyModifiedPropertiesWithoutUndo();
 
             SceneBuildUtil.Save(scene);
             Debug.Log("[SceneBuilder] Built main menu.");
