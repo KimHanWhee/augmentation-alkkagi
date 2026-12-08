@@ -124,7 +124,7 @@ namespace Alkkagi.Tests.EditMode
             _authority.TurnCommit("p1", new TurnCommitMsg());
             var frozen = Last<TurnResultMsg>().stones.Single(s => s.id == 2);
             Assert.AreEqual(StoneEffects.Frozen, frozen.effects.Single().id);
-            Assert.AreEqual(3, frozen.effects.Single().untilTurn);
+            Assert.AreEqual(4, frozen.effects.Single().untilTurn, "2턴 = two rotations: turns 1-4");
             Assert.AreEqual(0, Last<TurnResultMsg>().charges["p1"]["freeze"]);
         }
 

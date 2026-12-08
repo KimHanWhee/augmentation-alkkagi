@@ -195,7 +195,7 @@ namespace Alkkagi.Tests.EditMode
         }
 
         [Test]
-        public void Freeze_NeedsOpponentTarget_BlocksShooting_AndExpiresAfterTwoMoreTurns()
+        public void Freeze_NeedsOpponentTarget_BlocksShooting_ForTwoRotations()
         {
             var state = StartedWith("freeze", "heavy");
             Assert.AreEqual(CommandResult.InvalidTarget, state.UseAugment(0, "freeze", null));
@@ -211,8 +211,10 @@ namespace Alkkagi.Tests.EditMode
             state.Shoot(1, 3); Commit(state);                  // end of turn 2 (P1)
             Assert.IsTrue(Frozen(), "still frozen during P0's next turn");
             state.Shoot(0, 0); Commit(state);                  // end of turn 3 (P0)
+            Assert.IsTrue(Frozen(), "2턴 = two rotations: P1's second turn is still frozen");
+            Assert.AreEqual(CommandResult.InvalidStone, state.Shoot(1, 2));
+            state.Shoot(1, 3); Commit(state);                  // end of turn 4 (P1)
             Assert.IsFalse(Frozen());
-            Assert.AreEqual(CommandResult.Ok, state.Shoot(1, 2));
         }
 
         [Test]

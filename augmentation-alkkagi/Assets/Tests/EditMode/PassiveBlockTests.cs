@@ -52,7 +52,7 @@ namespace Alkkagi.Tests.EditMode
         }
 
         [Test]
-        public void Use_SwitchesOffOpponentsOnly_ForTwoMoreTurnEnds()
+        public void Use_SwitchesOffOpponentsOnly_ForTwoRotations()
         {
             var state = StartedWith("tasty_hand", "heavy");
             Assert.AreEqual(CommandResult.Ok, state.UseAugment(0, "tasty_hand", null));
@@ -63,7 +63,9 @@ namespace Alkkagi.Tests.EditMode
             Commit(state, NoOuts);
             Assert.IsTrue(state.PassivesOff(1));         // turn 3 (P0)
             Commit(state, NoOuts);
-            Assert.IsFalse(state.PassivesOff(1));        // turn 4: back on
+            Assert.IsTrue(state.PassivesOff(1));         // turn 4 (P1): the second rotation's end
+            Commit(state, NoOuts);
+            Assert.IsFalse(state.PassivesOff(1));        // turn 5: back on
         }
 
         [Test]

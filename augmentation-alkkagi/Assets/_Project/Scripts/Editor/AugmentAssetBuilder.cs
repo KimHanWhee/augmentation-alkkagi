@@ -122,7 +122,7 @@ namespace Alkkagi.Editor
                     SetInt(so, "_chargesPerRound", 1);
                     so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
                     so.FindProperty("_targetEffectId").stringValue = StoneEffects.InTheZone;
-                    SetInt(so, "_targetEffectTurns", 2);
+                    SetInt(so, "_targetEffectTurns", 3);
                 }));
 
             augments.Add(Make<IronHeartAugment>("iron_heart", "철심",

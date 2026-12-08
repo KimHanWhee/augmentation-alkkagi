@@ -25,7 +25,7 @@ MonoBehaviour:
   _window: 1
   _target: 2
   _targetEffectId: in_the_zone
-  _targetEffectTurns: 2
+  _targetEffectTurns: 3
   _turnEffect: 0
   _zoneRadius: 0
   _zoneTurns: 0
