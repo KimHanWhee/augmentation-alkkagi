@@ -1,0 +1,55 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: abdfd5667778a8d4e94d40d732cbdf23, type: 3}
+  m_Name: in_the_zone
+  m_EditorClassIdentifier: Alkkagi.Augments::Alkkagi.Augments.InTheZoneAugment
+  _id: in_the_zone
+  _displayName: "\uC874"
+  _description: "\uC870\uC900 \uC911 \uC0AC\uC6A9 \xB7 \uB77C\uC6B4\uB4DC 1\uD68C\n\uC9C0\uC815\uD55C
+    \uB0B4 \uB3CC\uC774 3\uD134 \uB3D9\uC548 \uC544\uC6C3\uB418\uC9C0 \uC54A\uACE0(\uD310
+    \uB05D\uC5D0\uC11C \uBA48\uCDA4) \uC0C1\uB300 \uB3CC\uC5D0 \uBC00\uB9AC\uC9C0
+    \uC54A\uC73C\uBA70,\n\uC774 \uB3CC\uB85C \uC3D8\uBA74 \uBB34\uAC8C 2\uBC30 \xB7
+    \uB109\uBC31 1.5\uBC30 \xB7 \uD30C\uC6CC +30%. \uD6A8\uACFC\uAC00 \uB05D\uB098\uBA74
+    \uAE68\uC838\uC11C \uC544\uC6C3\uB429\uB2C8\uB2E4."
+  _icon: {fileID: 0}
+  _chargesPerRound: 1
+  _window: 1
+  _target: 2
+  _targetEffectId: in_the_zone
+  _targetEffectTurns: 2
+  _turnEffect: 0
+  _zoneRadius: 0
+  _zoneTurns: 0
+  _suppressPassiveTurns: 0
+  _massMultiplier: 2
+  _shotMultiplier: 1.3
+  _knockbackBonus: 0.5
+  _look:
+    _material: {fileID: 2100000, guid: f7c6faa6435bff94f8a1e18d22caa092, type: 2}
+    _arcs: 3
+    _radiusScale: 1.25
+    _jitterScale: 0.25
+    _arcDegrees: 110
+    _widthScale: 0.12
+    _glowWidthScale: 3.5
+    _glowAlpha: 0.3
+    _flickerSeconds: 0.07
+    _tailWidthScale: 0.8
+    _tailSeconds: 0.3
+    _tailAlpha: 0.7
+  _playerColors:
+  - {r: 1, g: 0.97, b: 0.7, a: 1}
+  - {r: 0.62, g: 0.38, b: 1, a: 1}
+  - {r: 1, g: 0.4, b: 0.3, a: 1}
+  - {r: 0.35, g: 0.75, b: 1, a: 1}
+  _breakScale: 3
+  _breakSeconds: 0.4

@@ -41,7 +41,7 @@ namespace Alkkagi.Augments
         {
             Vector2 direction = shot.Direction.ToUnity();
             var victim = FirstInPath(context.Board, shooter, direction, out float distance);
-            if (victim != null) victim.AddImpulse(direction * (shot.Impulse * _impulseMultiplier));
+            if (victim != null && !victim.ResistsPushFrom(shooter.Owner)) victim.AddImpulse(direction * (shot.Impulse * _impulseMultiplier));
 
             // Without a hit, the beam runs off the board.
             float reach = victim != null ? distance : context.Board.HalfSize * 2f * Mathf.Sqrt(2f);

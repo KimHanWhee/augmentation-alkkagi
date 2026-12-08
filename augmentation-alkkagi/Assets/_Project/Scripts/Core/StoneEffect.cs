@@ -20,6 +20,12 @@ namespace Alkkagi.Core
         /// <summary>Owner cannot shoot it, and it does not move when hit.</summary>
         public const string Frozen = "frozen";
 
+        /// <summary>존: can't be knocked out and isn't pushed by opponent stones; breaks (leaves the board) when it ends.</summary>
+        public const string InTheZone = "in_the_zone";
+
         public static bool PreventsShooting(string effectId) => effectId == Frozen;
+
+        /// <summary>The stone leaves the board when the last turn of this effect ends, like any other lost stone.</summary>
+        public static bool BreaksOnExpiry(string effectId) => effectId == InTheZone;
     }
 }

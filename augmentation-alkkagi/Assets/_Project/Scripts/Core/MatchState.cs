@@ -611,6 +611,7 @@ namespace Alkkagi.Core
 
         private TurnOutcome ResolveTurn(int forcedNext, AugmentDef knockoutOrLose, bool knockedOutOpponent)
         {
+            BreakExpiringStones();
             var eliminated = new List<int>();
             for (int player = 0; player < _settings.PlayerCount; player++)
             {
@@ -784,6 +785,9 @@ namespace Alkkagi.Core
             outcome = TurnOutcome.None;
             if (Phase != MatchPhase.Aim) return CommandResult.WrongPhase;
             _triggers.Clear();
+            BreakExpiringStones();
+            outcome = EliminateEmptied();
+            if (outcome != TurnOutcome.None) return CommandResult.Ok;
             // A timed-out turn still ends: stones resting in a corner keep counting.
             outcome = CountCornerTurnEnd();
             if (outcome == TurnOutcome.None) outcome = AdvanceTurn(NoPlayer);
@@ -844,7 +848,10 @@ namespace Alkkagi.Core
             for (int i = 0; i < MaxBlockedPasses && !HasShootableStone(CurrentPlayer); i++)
             {
                 _skippedPlayers.Add(CurrentPlayer);
-                // A passed turn is still a turn end for corner counting.
+                // A passed turn is still a turn end: breaking stones go, and corners count.
+                BreakExpiringStones();
+                var emptied = EliminateEmptied();
+                if (emptied != TurnOutcome.None) return emptied;
                 var corner = CountCornerTurnEnd();
                 if (corner != TurnOutcome.None) return corner;
                 StepTurn(NextPlayer(CurrentPlayer));
@@ -942,6 +949,36 @@ namespace Alkkagi.Core
             }
             effects.Add(effect);
             _stones[target.Id] = target.WithEffects(effects);
+        }
+
+        /// <summary>
+        /// 존: a stone whose effect breaks it at the end leaves the board when the effect's last turn ends. Called at
+        /// every turn end before anyone is judged out of stones, so breaking your last stone loses like any other loss.
+        /// </summary>
+        private void BreakExpiringStones()
+        {
+            var broken = new List<int>();
+            foreach (var stone in _stones.Values)
+            {
+                foreach (var effect in stone.Effects)
+                {
+                    if (!StoneEffects.BreaksOnExpiry(effect.Id) || effect.UntilTurn > Turn) continue;
+                    broken.Add(stone.Id);
+                    break;
+                }
+            }
+            foreach (int id in broken) _stones.Remove(id);
+        }
+
+        /// <summary>Players still in who have no stones left lose together (a turn end with no shot to resolve).</summary>
+        private TurnOutcome EliminateEmptied()
+        {
+            var eliminated = new List<int>();
+            for (int player = 0; player < _settings.PlayerCount; player++)
+            {
+                if (IsStillIn(player) && AliveCount(player) == 0) eliminated.Add(player);
+            }
+            return eliminated.Count > 0 ? Eliminate(eliminated) : TurnOutcome.None;
         }
 
         private void ExpireEffects()

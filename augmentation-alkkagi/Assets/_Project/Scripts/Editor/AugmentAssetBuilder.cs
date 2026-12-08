@@ -115,8 +115,20 @@ namespace Alkkagi.Editor
                     so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
                 }));
 
+            augments.Add(Make<InTheZoneAugment>("in_the_zone", "존",
+                "조준 중 사용 · 라운드 1회\n지정한 내 돌이 3턴 동안 아웃되지 않고(판 끝에서 멈춤) 상대 돌에 밀리지 않으며,\n이 돌로 쏘면 무게 2배 · 넉백 1.5배 · 파워 +30%. 효과가 끝나면 깨져서 아웃됩니다.",
+                so =>
+                {
+                    SetInt(so, "_chargesPerRound", 1);
+                    so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
+                    so.FindProperty("_targetEffectId").stringValue = StoneEffects.InTheZone;
+                    SetInt(so, "_targetEffectTurns", 2);
+                }));
+
             SetObject(augments.Find(a => a.Id == "mirror"), "_crack", UiFactory.LoadSprite(CrackSpritePath));
             SetObject(augments.Find(a => a.Id == "ignite_pass"), "_trailMaterial", TrailMaterial());
+            SetObject(augments.Find(a => a.Id == "in_the_zone"), "_look._material", TrailMaterial());
+            SetEnum(augments.Find(a => a.Id == "in_the_zone"), "_target", (int)AugmentTarget.OwnStone);
             SetEnum(augments.Find(a => a.Id == "domain"), "_target", (int)AugmentTarget.Point);
             SetObject(augments.Find(a => a.Id == "domain"), "_circle", UiFactory.LoadWorldSprite(ZoneSpritePath));
             // Who can be targeted is a rule, not a tuning number: applied on every build.

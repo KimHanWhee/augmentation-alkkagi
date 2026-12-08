@@ -60,7 +60,7 @@
 
 ## 객체
 ```json
-// stone (effects: 턴을 넘어 유지되는 상태. untilTurn 턴이 끝나면 사라짐)
+// stone (effects: 턴을 넘어 유지되는 상태. untilTurn 턴이 끝나면 사라짐. id: "frozen", "in_the_zone" — in_the_zone은 사라질 때 돌도 판에서 빠짐)
 { "id": 3, "owner": "p1", "x": 1.25, "y": -0.5, "vx": 0.0, "vy": 0.0, "radius": 0.3,
   "effects": [ { "id": "frozen", "untilTurn": 3 } ] }
 

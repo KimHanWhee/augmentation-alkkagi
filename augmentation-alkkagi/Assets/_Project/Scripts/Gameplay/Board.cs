@@ -43,6 +43,99 @@ namespace Alkkagi.Gameplay
         private readonly HashSet<int> _snapshotIds = new HashSet<int>();
         private bool _remote;
         private Feel.CameraShake _cameraShake;
+        private InTheZoneSpec _inTheZone = InTheZoneSpec.Plain;
+        // 존: how many physics steps ahead an incoming opponent stone braces the stone it is about to hit.
+        private const float BraceLookAheadSteps = 2f;
+
+        /// <summary>What 존 does to its stone and how it looks; set by the augment when anyone is granted it.</summary>
+        public readonly struct InTheZoneSpec
+        {
+            public static InTheZoneSpec Plain => new InTheZoneSpec(1f, 1f, Feel.StoneLightning.Look.Default, null, 3f, 0.4f);
+
+            public readonly float MassScale;
+            public readonly float ShotScale;
+            public readonly Feel.StoneLightning.Look Look;
+            /// <summary>Lightning color per player; a missing entry falls back to the player's own color.</summary>
+            public readonly Color[] Colors;
+            /// <summary>Burst when the stone breaks at the end, as a multiple of a stone's width.</summary>
+            public readonly float BreakScale;
+            public readonly float BreakSeconds;
+
+            public InTheZoneSpec(float massScale, float shotScale, Feel.StoneLightning.Look look, Color[] colors,
+                float breakScale, float breakSeconds)
+            {
+                MassScale = massScale;
+                ShotScale = shotScale;
+                Look = look;
+                Colors = colors;
+                BreakScale = breakScale;
+                BreakSeconds = breakSeconds;
+            }
+        }
+
+        public void SetInTheZoneSpec(in InTheZoneSpec spec) => _inTheZone = spec;
+
+        /// <summary>존 starts on this stone now (the use was approved); the authority's state confirms it later.</summary>
+        public void PutInTheZone(Stone stone) => SetInTheZone(stone, true);
+
+        private void SetInTheZone(Stone stone, bool on)
+        {
+            if (!on && !stone.IsInTheZone) return;
+            stone.SetInTheZone(on, _inTheZone.MassScale, _inTheZone.ShotScale);
+            if (on) Feel.StoneLightning.Attach(stone, _inTheZone.Look, InTheZoneColor(stone.Owner));
+            else Feel.StoneLightning.Detach(stone);
+        }
+
+        private Color InTheZoneColor(int owner)
+        {
+            var colors = _inTheZone.Colors;
+            return colors != null && owner >= 0 && owner < colors.Length ? colors[owner] : _gameConfig.GetPlayerColor(owner);
+        }
+
+        /// <summary>존 ran out: the stone shatters in its player's color as it leaves.</summary>
+        private void BreakInTheZone(Stone stone)
+        {
+            float width = stone.Radius * 2f;
+            PlayRing(stone.Position, width, width * _inTheZone.BreakScale, _inTheZone.BreakSeconds, InTheZoneColor(stone.Owner));
+            SetInTheZone(stone, false);
+        }
+
+        /// <summary>
+        /// 존: an opponent stone about to run into a 존 stone meets an immovable one for that step, so it bounces off
+        /// as if the 존 stone weighed infinitely much. Only when the opponent stone is the one doing the hitting.
+        /// </summary>
+        private void BraceInTheZone()
+        {
+            float step = Time.fixedDeltaTime;
+            foreach (var zone in _stones)
+            {
+                if (zone.IsOut || !zone.IsInTheZone) continue;
+                bool braced = false;
+                foreach (var other in _stones)
+                {
+                    if (other.IsOut || other.Owner == zone.Owner || other.IsFrozen) continue;
+                    Vector2 gap = zone.Position - other.Position;
+                    Vector2 closing = other.Velocity - zone.Velocity;
+                    if (other.Speed <= zone.Speed || Vector2.Dot(closing, gap) <= 0f) continue;
+                    float reach = zone.Radius + other.Radius + closing.magnitude * step * BraceLookAheadSteps;
+                    if (gap.sqrMagnitude > reach * reach) continue;
+                    braced = true;
+                    break;
+                }
+                zone.SetBraced(braced);
+            }
+        }
+
+        /// <summary>존: the stone can't leave the board; it stops dead where it meets the edge.</summary>
+        private static void HoldInside(Stone stone, float halfSize)
+        {
+            float limit = halfSize - stone.Radius;
+            Vector2 position = stone.Position;
+            if (Mathf.Abs(position.x) <= limit && Mathf.Abs(position.y) <= limit) return;
+            position.x = Mathf.Clamp(position.x, -limit, limit);
+            position.y = Mathf.Clamp(position.y, -limit, limit);
+            stone.Redirect(position, Vector2.zero);
+        }
 
         private struct RemoteTarget
         {
@@ -184,6 +277,7 @@ namespace Alkkagi.Gameplay
             stone.Init(data.Id, data.Owner, StoneSpriteFor(data.Owner), StoneTintFor(data.Owner), _physicsConfig, stats, MaterialFor(stats.Bounciness));
             stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint, _frozenOverlay);
             stone.SetRemote(_remote);
+            if (data.HasEffect(StoneEffects.InTheZone)) SetInTheZone(stone, true);
             _stones.Add(stone);
             return stone;
         }
@@ -207,6 +301,7 @@ namespace Alkkagi.Gameplay
                 if (stone.IsOut) continue;
                 if (!byId.TryGetValue(stone.Id, out var data))
                 {
+                    if (stone.IsInTheZone) BreakInTheZone(stone);
                     stone.Fall(_fallDuration);
                     continue;
                 }
@@ -223,6 +318,8 @@ namespace Alkkagi.Gameplay
                     changed = true;
                 }
                 stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint, _frozenOverlay);
+                // Also re-colors the lightning when the stone changed hands.
+                SetInTheZone(stone, data.HasEffect(StoneEffects.InTheZone));
             }
             // Whatever is left is new to this board, or came back after falling (a rewind).
             foreach (var data in byId.Values)
@@ -708,10 +805,12 @@ namespace Alkkagi.Gameplay
                 return;
             }
 
+            BraceInTheZone();
             float maxSpeed = 0f;
             foreach (var stone in _stones)
             {
                 if (stone.IsOut) continue;
+                if (stone.IsInTheZone) HoldInside(stone, HalfSize);
                 if (_rules.IsOut(stone.Position.ToNumerics()))
                 {
                     if (OutRescue != null && OutRescue(stone)) continue;
