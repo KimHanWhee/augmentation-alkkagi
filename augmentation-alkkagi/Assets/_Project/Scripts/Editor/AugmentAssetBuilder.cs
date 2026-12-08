@@ -130,7 +130,7 @@ namespace Alkkagi.Editor
                 so => SetInt(so, "_chargesPerRound", 1)));
 
             augments.Add(Make<MeteorJamAugment>("meteor_jam", "메테오 잼",
-                "조준 중 사용 · 라운드 1회\n내 돌 하나가 날아올라 지정한 위치로 내려찍습니다(모서리 구역 제외).\n착지 지점에 주변의 모든 돌들을 밀어냅니다.",
+                "조준 중 사용 · 라운드 1회\n내 돌 하나가 날아올라 지정한 위치로 내려찍습니다(모서리 구역 제외).\n착지 지점 주변의 모든 돌을 밀어냅니다.",
                 so =>
                 {
                     SetInt(so, "_chargesPerRound", 1);
