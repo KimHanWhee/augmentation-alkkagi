@@ -107,7 +107,52 @@ namespace Alkkagi.Editor
                     so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
                 }));
 
+            augments.Add(Make<IgnitePassAugment>("ignite_pass", "이그나이트 패스",
+                "조준 중 사용 · 라운드 1회\n이번 샷이 내 다른 돌을 맞히면, 맞은 돌은 그 자리에 버티고\n쏜 돌이 가장 가까운 상대 돌을 향해 2배 속도로 튕겨 나갑니다.",
+                so =>
+                {
+                    SetInt(so, "_chargesPerRound", 1);
+                    so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
+                }));
+
+            augments.Add(Make<InTheZoneAugment>("in_the_zone", "존",
+                "조준 중 사용 · 라운드 1회\n지정한 내 돌이 3턴 동안 아웃되지 않고(판 끝에서 멈춤) 상대 돌에 밀리지 않으며,\n이 돌로 쏘면 무게 2배 · 넉백 1.5배 · 파워 +30%. 효과가 끝나면 깨져서 아웃됩니다.",
+                so =>
+                {
+                    SetInt(so, "_chargesPerRound", 1);
+                    so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
+                    so.FindProperty("_targetEffectId").stringValue = StoneEffects.InTheZone;
+                    SetInt(so, "_targetEffectTurns", 2);
+                }));
+
+            augments.Add(Make<IronHeartAugment>("iron_heart", "철심",
+                "라운드 1회\n이번 라운드에 처음 아웃된 내 돌이 3턴 뒤 처음 자리(막혀 있으면 가장 가까운 빈 곳)로 돌아옵니다.\n돌아온 뒤로는 내 돌 전부 무게 +30% · 파워 +15%.",
+                so => SetInt(so, "_chargesPerRound", 1)));
+
+            augments.Add(Make<MeteorJamAugment>("meteor_jam", "메테오 잼",
+                "조준 중 사용 · 라운드 1회 · 이번 턴 발사 대신 사용\n내 돌 하나가 떠올라 돌 6개 너비 안의 빈자리로 내려찍습니다(모서리 구역 제외).\n착지 지점에 가까운 돌일수록 강하게 밀려나요. 내 돌도 밀립니다.",
+                so =>
+                {
+                    SetInt(so, "_chargesPerRound", 1);
+                    so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
+                }));
+            augments.Add(Make<MisdirectionAugment>("misdirection", "미스디렉션",
+                "턴 종료 시 사용 · 라운드 1회 · 내 턴 중에 눌러 예약\n돌이 다 멈추면 내 돌 하나를 돌 5개 너비 안의 빈자리로 몰래 옮깁니다(모서리 구역 제외).\n상대 화면엔 원래 자리에 잔상만 보여요. 잔상을 돌이 지나가거나, 숨은 돌이 부딪히거나, 다음 턴이 끝나면 들통납니다.",
+                so =>
+                {
+                    SetInt(so, "_chargesPerRound", 1);
+                    SetInt(so, "_targetEffectTurns", 1);
+                    so.FindProperty("_targetEffectId").stringValue = StoneEffects.Misdirection;
+                }));
+
             SetObject(augments.Find(a => a.Id == "mirror"), "_crack", UiFactory.LoadSprite(CrackSpritePath));
+            SetEnum(augments.Find(a => a.Id == "meteor_jam"), "_target", (int)AugmentTarget.OwnStoneAndPoint);
+            SetEnum(augments.Find(a => a.Id == "misdirection"), "_target", (int)AugmentTarget.OwnStoneAndPoint);
+            SetEnum(augments.Find(a => a.Id == "misdirection"), "_window", (int)AugmentWindow.TurnEnd);
+            SetObject(augments.Find(a => a.Id == "iron_heart"), "_auraMaterial", GoldFlameMaterial());
+            SetObject(augments.Find(a => a.Id == "ignite_pass"), "_trailMaterial", TrailMaterial());
+            SetObject(augments.Find(a => a.Id == "in_the_zone"), "_look._material", TrailMaterial());
+            SetEnum(augments.Find(a => a.Id == "in_the_zone"), "_target", (int)AugmentTarget.OwnStone);
             SetEnum(augments.Find(a => a.Id == "domain"), "_target", (int)AugmentTarget.Point);
             SetObject(augments.Find(a => a.Id == "domain"), "_circle", UiFactory.LoadWorldSprite(ZoneSpritePath));
             // Who can be targeted is a rule, not a tuning number: applied on every build.
@@ -178,6 +223,37 @@ namespace Alkkagi.Editor
         private const string IconFolder = "Assets/_Project/Art/Icons";
         // URP 2D unlit sprite shader: referenced by an asset, so it ships in builds (Shader.Find at runtime would not).
         private const string ParticleShader = "Universal Render Pipeline/2D/Sprite-Unlit-Default";
+
+        private const string TrailMaterialPath = "Assets/_Project/Art/Effects/TrailGlow.mat";
+
+        /// <summary>Untextured sprite material: trails tint it through their colour gradient.</summary>
+        private static Material TrailMaterial()
+        {
+            var material = AssetDatabase.LoadAssetAtPath<Material>(TrailMaterialPath);
+            if (material != null) return material;
+            material = new Material(Shader.Find(ParticleShader));
+            AssetDatabase.CreateAsset(material, TrailMaterialPath);
+            return material;
+        }
+
+        private const string GoldFlameMaterialPath = "Assets/_Project/Art/Effects/GoldFlameParticle.mat";
+        // The flame art recolored gold: tinting the orange one can only make it redder.
+        private const string GoldFlameTexturePath = "Assets/_Project/Art/Effects/effect_flame_gold.png";
+
+        /// <summary>Gold flames (철심).</summary>
+        private static Material GoldFlameMaterial()
+        {
+            var material = AssetDatabase.LoadAssetAtPath<Material>(GoldFlameMaterialPath);
+            if (material == null)
+            {
+                material = new Material(Shader.Find(ParticleShader));
+                AssetDatabase.CreateAsset(material, GoldFlameMaterialPath);
+            }
+            material.color = Color.white;
+            material.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(GoldFlameTexturePath);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
 
         private static Material FlameMaterial()
         {

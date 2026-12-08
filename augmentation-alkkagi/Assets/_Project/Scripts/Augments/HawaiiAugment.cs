@@ -35,7 +35,8 @@ namespace Alkkagi.Augments
             float bestDistance = float.MaxValue;
             foreach (var stone in board.Stones)
             {
-                if (stone.IsOut || stone.Owner == own.Owner) continue;
+                // A 존 stone can't be knocked out, so it can't be sent away in the owner's place either.
+                if (stone.IsOut || stone.Owner == own.Owner || stone.IsInTheZone) continue;
                 float distance = (stone.Position - own.Position).sqrMagnitude;
                 if (distance >= bestDistance) continue;
                 best = stone;

@@ -42,7 +42,11 @@ namespace Alkkagi.Gameplay
         private float _dampingScale = 1f;
         private float _zoneDampingScale = 1f;
         private float _baseMass = 1f;
+        private float _zoneMassScale = 1f;
         private float _zoneShotScale = 1f;
+        private float _inTheZoneMassScale = 1f;
+        private float _inTheZoneShotScale = 1f;
+        private bool _braced;
         private SpriteRenderer _highlight;
         private SpriteRenderer _effectOverlay;
         private Color _highlightColor;
@@ -55,8 +59,12 @@ namespace Alkkagi.Gameplay
         public int LookOwner { get; private set; }
         public bool IsOut { get; private set; }
         public bool IsFrozen { get; private set; }
+        /// <summary>존: can't be knocked out and isn't pushed by opponent stones until the effect ends.</summary>
+        public bool IsInTheZone { get; private set; }
         /// <summary>Driven by another client's snapshots instead of local physics (CLAUDE.md rule 9).</summary>
         public bool IsRemote { get; private set; }
+        /// <summary>In the air (메테오 잼): touches nothing and only moves where it is flown.</summary>
+        public bool IsAirborne { get; private set; }
         public Vector2 Position => _body.position;
         public Vector2 Velocity => _body.linearVelocity;
         public float Speed => _body.linearVelocity.magnitude;
@@ -98,7 +106,7 @@ namespace Alkkagi.Gameplay
         {
             _impulseMultiplier = stats.ImpulseMultiplier;
             _baseMass = stats.Mass;
-            _body.mass = stats.Mass;
+            UpdateMass();
             _baseDamping = stats.LinearDamping;
             _dampingScale = 1f;
             UpdateDamping();
@@ -124,16 +132,53 @@ namespace Alkkagi.Gameplay
         public void SetZoneScales(float mass, float shot)
         {
             _zoneShotScale = shot;
-            float target = _baseMass * mass;
+            _zoneMassScale = mass;
+            UpdateMass();
+        }
+
+        private void UpdateMass()
+        {
+            float target = _baseMass * _zoneMassScale * _inTheZoneMassScale;
             if (!Mathf.Approximately(_body.mass, target)) _body.mass = target;
         }
+
+        /// <summary>존 on or off, with what it does to the stone's weight and to the power of its shots.</summary>
+        public void SetInTheZone(bool on, float massScale, float shotScale)
+        {
+            if (IsOut) return;
+            IsInTheZone = on;
+            _inTheZoneMassScale = on ? massScale : 1f;
+            _inTheZoneShotScale = on ? shotScale : 1f;
+            if (!on) SetBraced(false);
+            UpdateMass();
+        }
+
+        /// <summary>Whether a push from a stone or an augment of <paramref name="owner"/> can't move this one.</summary>
+        public bool ResistsPushFrom(int owner) => IsFrozen || (IsInTheZone && owner != Owner);
+
+        /// <summary>
+        /// 존: for the next physics step, an immovable obstacle (kinematic) so an opponent stone about to hit it bounces
+        /// off as if it weighed infinitely much. Off again once nothing is coming, so it moves normally otherwise.
+        /// </summary>
+        public void SetBraced(bool braced)
+        {
+            if (_braced == braced || IsOut) return;
+            _braced = braced;
+            // Switching body type must not cost the stone the speed it has (it may be rolling slowly when braced).
+            Vector2 velocity = _body.linearVelocity;
+            UpdateBodyType();
+            if (!IsRemote) _body.linearVelocity = velocity;
+        }
+
+        /// <summary>Kinematic right now: frozen, or a 존 stone braced against a hit. The moving side reports the hit.</summary>
+        private bool IsObstacle => IsFrozen || _braced;
 
         private void UpdateDamping() => _body.linearDamping = _baseDamping * _dampingScale * _zoneDampingScale;
 
         public void ApplyShot(in Shot shot)
         {
-            // Mass from a zone would otherwise eat the extra power: the shot is scaled by it so it launches as intended.
-            _body.AddForce(shot.Direction.ToUnity() * (shot.Impulse * _impulseMultiplier * _zoneShotScale * (_body.mass / _baseMass)), ForceMode2D.Impulse);
+            // Mass from a zone (or 존) would otherwise eat the extra power: the shot is scaled by it so it launches as intended.
+            _body.AddForce(shot.Direction.ToUnity() * (shot.Impulse * _impulseMultiplier * _zoneShotScale * _inTheZoneShotScale * (_body.mass / _baseMass)), ForceMode2D.Impulse);
         }
 
         /// <summary>Extra push from an augment (e.g. knockback). Frozen stones ignore it.</summary>
@@ -141,6 +186,29 @@ namespace Alkkagi.Gameplay
         {
             if (IsFrozen || IsOut) return;
             _body.AddForce(impulse, ForceMode2D.Impulse);
+        }
+
+        /// <summary>
+        /// Pass through <paramref name="other"/> until the two are apart, so a stone sent away from a touching one
+        /// doesn't graze it again on the way out (이그나이트 패스).
+        /// </summary>
+        public void IgnoreUntilApart(Stone other)
+        {
+            if (!isActiveAndEnabled || other == null) return;
+            Physics2D.IgnoreCollision(_collider, other._collider, true);
+            StartCoroutine(IgnoreRoutine(other));
+        }
+
+        private const float ApartMargin = 1.1f;
+
+        private IEnumerator IgnoreRoutine(Stone other)
+        {
+            var wait = new WaitForFixedUpdate();
+            // A little past touching, so they don't catch again on the very next step.
+            float apart = (Radius + other.Radius) * ApartMargin;
+            while (other != null && !other.IsOut && !IsOut && (other.Position - Position).sqrMagnitude < apart * apart)
+                yield return wait;
+            if (other != null) Physics2D.IgnoreCollision(_collider, other._collider, false);
         }
 
         public void Stop()
@@ -191,7 +259,7 @@ namespace Alkkagi.Gameplay
             }
             if (_effectOverlay == null) return;
             _effectOverlay.sprite = sprite;
-            _effectOverlay.enabled = sprite != null;
+            _effectOverlay.enabled = sprite != null && !IsConcealed;
         }
 
         /// <summary>Remote stones are kinematic and only move where snapshots put them.</summary>
@@ -207,7 +275,77 @@ namespace Alkkagi.Gameplay
         public void MoveRemote(Vector2 position) => _body.MovePosition(position);
 
         private void UpdateBodyType() =>
-            _body.bodyType = IsFrozen || IsRemote ? RigidbodyType2D.Kinematic : RigidbodyType2D.Dynamic;
+            _body.bodyType = IsFrozen || _braced || IsRemote || IsAirborne ? RigidbodyType2D.Kinematic : RigidbodyType2D.Dynamic;
+
+        /// <summary>Take off (or land): while airborne the stone passes over everything and moves only by <see cref="FlyTo"/>.</summary>
+        public void SetAirborne(bool airborne)
+        {
+            if (IsAirborne == airborne || IsOut) return;
+            IsAirborne = airborne;
+            Stop();
+            _collider.enabled = !airborne;
+            UpdateBodyType();
+        }
+
+        /// <summary>Airborne: step toward a point along the flight. Call from FixedUpdate.</summary>
+        public void FlyTo(Vector2 position) => _body.MovePosition(position);
+
+        private Vector3 _groundScale;
+        private int _groundSortingOrder;
+        private bool _lifted;
+
+        /// <summary>Drawn bigger and over the other stones as if off the ground (1 = on the ground). Visual only.</summary>
+        public void SetLift(float scale)
+        {
+            if (!_lifted)
+            {
+                if (scale <= 1f) return;
+                _lifted = true;
+                _groundScale = transform.localScale;
+                _groundSortingOrder = _renderer.sortingOrder;
+                // Above every stone on the ground, and its aura and overlays with it.
+                _renderer.sortingOrder = _groundSortingOrder + LiftSortingBoost;
+            }
+            transform.localScale = _groundScale * Mathf.Max(1f, scale);
+            if (scale > 1f) return;
+            _lifted = false;
+            _renderer.sortingOrder = _groundSortingOrder;
+        }
+
+        private const int LiftSortingBoost = 20;
+
+        /// <summary>미스디렉션: not drawn at all on this screen (it still collides). Its afterimage stands in for it.</summary>
+        public bool IsConcealed { get; private set; }
+
+        public void SetConcealed(bool concealed)
+        {
+            if (IsConcealed == concealed) return;
+            IsConcealed = concealed;
+            foreach (var renderer in GetComponentsInChildren<Renderer>(true))
+            {
+                // A highlight ring only shows while it's a target; leave its own on/off to SetHighlight.
+                if (_highlight != null && renderer == _highlight) continue;
+                renderer.enabled = !concealed;
+            }
+            if (concealed && _highlight != null) _highlight.enabled = false;
+        }
+
+        /// <summary>An unmoving look-alike of the stone as it is drawn now (미스디렉션's afterimage).</summary>
+        public SpriteRenderer CreateLookAlike(Transform parent, Vector2 at, string name)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = at;
+            go.transform.localScale = _lifted ? _groundScale : transform.localScale;
+            var copy = go.AddComponent<SpriteRenderer>();
+            copy.sprite = _renderer.sprite;
+            copy.color = _renderer.color;
+            copy.sortingOrder = GroundSortingOrder;
+            return copy;
+        }
+
+        /// <summary>Draw order of the stone on the ground, e.g. to put a mark just under it.</summary>
+        public int GroundSortingOrder => _lifted ? _groundSortingOrder : _renderer.sortingOrder;
 
         /// <summary>Pulsing ring behind the stone, e.g. while it can be picked as an augment target.</summary>
         public void SetHighlight(bool on, Color color)
@@ -335,6 +473,8 @@ namespace Alkkagi.Gameplay
             var renderer = particles.GetComponent<ParticleSystemRenderer>();
             // Behind the stone: the flames lick out around it rather than covering it.
             renderer.sortingOrder = _renderer.sortingOrder - 1;
+            // Flames added while concealed (미스디렉션) mustn't give the stone away.
+            renderer.enabled = !IsConcealed;
             return particles;
         }
 
@@ -367,9 +507,9 @@ namespace Alkkagi.Gameplay
         {
             if (!collision.gameObject.TryGetComponent(out Stone other)) return;
             // Both stones get this callback; only one reports so effects fire once per hit.
-            // A kinematic (frozen) stone may not get its own callback, so the dynamic side always reports then.
-            bool otherReports = !other.IsFrozen && Id < other.Id;
-            if (otherReports || IsFrozen && !other.IsFrozen) return;
+            // A kinematic (frozen or braced) stone may not get its own callback, so the dynamic side always reports then.
+            bool otherReports = !other.IsObstacle && Id < other.Id;
+            if (otherReports || IsObstacle && !other.IsObstacle) return;
 
             float impulse = 0f;
             Vector2 point = Vector2.zero;

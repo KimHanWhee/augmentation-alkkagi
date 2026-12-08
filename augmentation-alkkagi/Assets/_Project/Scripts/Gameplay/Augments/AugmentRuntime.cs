@@ -14,6 +14,13 @@ namespace Alkkagi.Gameplay.Augments
         public Stone ShotStone { get; internal set; }
         /// <summary>Who had the active being applied approved (set just before ActiveAugment.Apply).</summary>
         public int User { get; internal set; }
+        /// <summary>The spot the active being applied was aimed at, or null (set just before ActiveAugment.Apply).</summary>
+        public Vector2? TargetPoint { get; internal set; }
+        /// <summary>미스디렉션: where the moved stone was (its afterimage), or null.</summary>
+        public Vector2? GhostPoint { get; internal set; }
+
+        /// <summary>The player plays on this device (their own view of hidden things).</summary>
+        public bool IsLocalPlayer(int player) => _runtime.IsLocalPlayer != null && _runtime.IsLocalPlayer(player);
 
         internal AugmentContext(AugmentRuntime runtime, Board board)
         {
@@ -254,7 +261,7 @@ namespace Alkkagi.Gameplay.Augments
         public StoneStats StatsFor(int player, StoneStats baseline)
         {
             var stats = baseline;
-            var context = new StatsContext(AliveStones(player));
+            var context = new StatsContext(AliveStones(player), this, player);
             foreach (var augment in _owned[player])
             {
                 if (Works(player, augment)) augment.ModifyStats(ref stats, context);
@@ -265,7 +272,7 @@ namespace Alkkagi.Gameplay.Augments
         /// <summary>The first aura any of the player's augments wants right now, or null.</summary>
         public Material AuraFor(int player)
         {
-            var context = new StatsContext(AliveStones(player));
+            var context = new StatsContext(AliveStones(player), this, player);
             foreach (var augment in _owned[player])
             {
                 if (!Works(player, augment)) continue;
@@ -336,19 +343,24 @@ namespace Alkkagi.Gameplay.Augments
         }
 
         /// <summary>대화가 된다: an opponent's active acts as the player's for this turn (hooks included).</summary>
-        public void ApplyBorrowed(int player, string borrowedId, Stone target)
+        public void ApplyBorrowed(int player, string borrowedId, Stone target, Vector2? point = null)
         {
             var borrowed = _library.Find(borrowedId);
             if (borrowed == null) return;
             _borrowedThisTurn.Add((player, borrowed));
-            ApplyActive(player, borrowedId, target);
+            ApplyActive(player, borrowedId, target, point);
         }
 
-        public void ApplyActive(int player, string augmentId, Stone target)
+        /// <summary>Which players play on this device; set by the match.</summary>
+        public System.Func<int, bool> IsLocalPlayer { get; set; }
+
+        public void ApplyActive(int player, string augmentId, Stone target, Vector2? point = null, Vector2? ghost = null)
         {
             if (!(_library.Find(augmentId) is ActiveAugment active)) return;
             _usedThisTurn.Add((player, augmentId));
             _context.User = player;
+            _context.TargetPoint = point;
+            _context.GhostPoint = ghost;
             active.Apply(_context, target);
         }
     }

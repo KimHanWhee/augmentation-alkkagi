@@ -34,6 +34,8 @@ namespace Alkkagi.Augments
         [SerializeField, Min(0f)] private float _shakeAmplitude = 0.12f;
         [SerializeField, Min(0f)] private float _shakeSeconds = 0.18f;
 
+        public override bool ReplacesShot => true;
+
         // Nothing happens at use; the next shot is what changes (TryReplaceShot).
         public override void Apply(AugmentContext context, Stone target) { }
 
@@ -41,7 +43,7 @@ namespace Alkkagi.Augments
         {
             Vector2 direction = shot.Direction.ToUnity();
             var victim = FirstInPath(context.Board, shooter, direction, out float distance);
-            if (victim != null) victim.AddImpulse(direction * (shot.Impulse * _impulseMultiplier));
+            if (victim != null && !victim.ResistsPushFrom(shooter.Owner)) victim.AddImpulse(direction * (shot.Impulse * _impulseMultiplier));
 
             // Without a hit, the beam runs off the board.
             float reach = victim != null ? distance : context.Board.HalfSize * 2f * Mathf.Sqrt(2f);

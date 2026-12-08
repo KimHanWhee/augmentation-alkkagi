@@ -521,12 +521,37 @@ namespace Alkkagi.Net.Authority
             var contacts = new List<StoneContact>(msg.contacts.Count);
             foreach (var contact in msg.contacts) contacts.Add(new StoneContact(contact.a, contact.b));
 
-            var result = _state.CommitTurn(index, stones, msg.outStoneIds, chargeUses, contacts, out var outcome);
+            TurnEndUse? turnEndUse = null;
+            if (msg.turnEndAugment != null)
+            {
+                var use = msg.turnEndAugment;
+                turnEndUse = new TurnEndUse(use.augmentId, use.targetStoneId, new Vector2(use.targetX, use.targetY));
+            }
+            var result = _state.CommitTurn(index, stones, msg.outStoneIds, chargeUses, contacts, turnEndUse, out var outcome);
             if (result != CommandResult.Ok)
             {
                 SendRejection(playerId, result);
                 return;
             }
+
+            // NETWORK.md: a turn-end active is announced before the TURN_RESULT that carries the moved stone.
+            var move = _state.LastTurnEndMove;
+            if (move != null)
+            {
+                Broadcast(new AugmentUsedMsg
+                {
+                    playerId = playerId,
+                    augmentId = move.AugmentId,
+                    targetStoneId = move.StoneId,
+                    targetX = move.To.X,
+                    targetY = move.To.Y,
+                    ghostX = move.From.X,
+                    ghostY = move.From.Y,
+                    chargesLeft = move.ChargesLeft,
+                });
+            }
+            else if (msg.turnEndAugment != null)
+                Send(playerId, new AugmentRejectedMsg { augmentId = msg.turnEndAugment.augmentId, reason = ToErrorCode(_state.LastTurnEndResult) });
 
             var turnResult = NewTurnResult();
             turnResult.outStoneIds.AddRange(msg.outStoneIds);

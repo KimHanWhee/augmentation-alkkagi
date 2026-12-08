@@ -83,6 +83,13 @@ namespace Alkkagi.Gameplay
         public AugmentRuntime Augments => _augments;
         /// <summary>Active augment waiting for the player to click a target stone, or null.</summary>
         public ActiveAugment Targeting { get; private set; }
+        /// <summary>메테오 잼: the stone picked to launch, while its landing spot is still being picked.</summary>
+        public Stone LaunchStone { get; private set; }
+        /// <summary>미스디렉션 reserved this turn: once the stones stop, the player picks a stone and a spot.</summary>
+        public ActiveAugment TurnEndArmed { get; private set; }
+        /// <summary>The stones stopped and the reserved turn-end augment is being aimed; the commit waits for it.</summary>
+        public bool PickingTurnEnd { get; private set; }
+        private float _turnEndDeadlineAt;
         /// <summary>대화가 된다 pressed: waiting for the player to pick which opponent active to borrow, or null.</summary>
         public ActiveAugment Borrowing { get; private set; }
         // The borrowing augment behind the current Targeting (the target click then sends both), or null.
@@ -226,6 +233,7 @@ namespace Alkkagi.Gameplay
                 _board.StatsProvider = (owner, baseline) => _augments.StatsFor(owner, baseline);
                 _board.AuraProvider = _augments.AuraFor;
                 _board.OutRescue = _augments.TryRescue;
+                _augments.IsLocalPlayer = IsLocalPlayer;
             }
 
             _net.OnRoomState += HandleRoomState;
@@ -284,6 +292,8 @@ namespace Alkkagi.Gameplay
         /// <summary>True when the current human player may press this active augment right now.</summary>
         public bool CanUseNow(ActiveAugment augment)
         {
+            // Pressing a reserved one again takes the reservation back.
+            if (augment.UsedAtTurnEnd && TurnEndArmed == augment) return !PickingTurnEnd;
             if (_augments == null || !IsHumanTurn || Targeting != null || Borrowing != null) return false;
             if (!_augments.HasCharge(CurrentPlayer, augment.Id)) return false;
             // A borrowing augment has no window of its own: it is usable whenever something borrowable is.
@@ -293,7 +303,10 @@ namespace Alkkagi.Gameplay
 
         private bool InWindow(AugmentWindow window) =>
             (window == AugmentWindow.Aim && View == MatchView.Aiming && !TurnTimeUp)
-            || (window == AugmentWindow.Simulating && View == MatchView.Simulating);
+            || (window == AugmentWindow.Simulating && View == MatchView.Simulating)
+            // Reserved any time during the own turn, then used when the stones stop.
+            || (window == AugmentWindow.TurnEnd && IsLocalTurn && !PickingTurnEnd
+                && ((View == MatchView.Aiming && !TurnTimeUp) || View == MatchView.Simulating));
 
         /// <summary>
         /// 대화가 된다: opponents' actives the current player could borrow right now (usable in this window), one per
@@ -308,7 +321,8 @@ namespace Alkkagi.Gameplay
                 if (seat == CurrentPlayer) continue;
                 foreach (var augment in _augments.Owned(seat))
                 {
-                    if (augment is ActiveAugment active && !active.BorrowsActive && InWindow(active.Window) && !options.Contains(active))
+                    // A turn-end one rides on the commit, which a borrow can't: not borrowable.
+                    if (augment is ActiveAugment active && !active.BorrowsActive && !active.UsedAtTurnEnd && InWindow(active.Window) && !options.Contains(active))
                         options.Add(active);
                 }
             }
@@ -319,6 +333,12 @@ namespace Alkkagi.Gameplay
         public void UseAugment(ActiveAugment augment)
         {
             if (!CanUseNow(augment)) return;
+            if (augment.UsedAtTurnEnd)
+            {
+                TurnEndArmed = TurnEndArmed == augment ? null : augment;
+                StateChanged?.Invoke();
+                return;
+            }
             if (augment.BorrowsActive)
             {
                 Borrowing = augment;
@@ -359,6 +379,8 @@ namespace Alkkagi.Gameplay
             if (Targeting == null && Borrowing == null) return;
             Borrowing = null;
             SetTargeting(null);
+            // Backing out of the turn-end pick ends the turn without it.
+            if (PickingTurnEnd) FinishTurnEnd(null);
             StateChanged?.Invoke();
         }
 
@@ -413,6 +435,17 @@ namespace Alkkagi.Gameplay
         private void Update()
         {
             if (View != MatchView.Simulating || !IsLocalTurn) return;
+            if (PickingTurnEnd)
+            {
+                // The stones are at rest: nothing to stream. Out of time, the turn ends without the augment.
+                if (Time.time >= _turnEndDeadlineAt)
+                {
+                    SetTargeting(null);
+                    FinishTurnEnd(null);
+                    StateChanged?.Invoke();
+                }
+                return;
+            }
             // The shooter streams its simulation so the other side can watch it (NETWORK.md SNAPSHOT).
             _snapshotTimer += Time.deltaTime;
             if (_snapshotTimer < _gameConfig.SnapshotInterval) return;
@@ -442,6 +475,36 @@ namespace Alkkagi.Gameplay
 
         private bool InterceptPlacementClick(Vector2 world)
         {
+            if (Targeting != null && Targeting.Target == AugmentTarget.OwnStoneAndPoint)
+            {
+                // A press on a stone that may be picked goes on to the stone click (first pick, or switching).
+                var pressed = Physics2D.OverlapPoint(world);
+                if (pressed != null && pressed.TryGetComponent(out Stone under) && IsValidTarget(under)) return false;
+                // Until a stone is picked, a click on the empty board does nothing (targeting stays open).
+                if (LaunchStone == null) return true;
+                if (CanLand(world) && PickingTurnEnd)
+                {
+                    var turnEnd = new TurnEndAugmentDto
+                    {
+                        augmentId = Targeting.Id, targetStoneId = LaunchStone.Id, targetX = world.x, targetY = world.y,
+                    };
+                    SetTargeting(null);
+                    FinishTurnEnd(turnEnd);
+                    StateChanged?.Invoke();
+                }
+                else if (CanLand(world))
+                {
+                    var use = TargetedUse();
+                    use.targetStoneId = LaunchStone.Id;
+                    use.targetX = world.x;
+                    use.targetY = world.y;
+                    _net.SendUseAugment(use);
+                    SetTargeting(null);
+                    StateChanged?.Invoke();
+                }
+                else Notice?.Invoke(PickingTurnEnd ? "거기로는 옮길 수 없어요" : "거기에는 내려찍을 수 없어요");
+                return true;
+            }
             if (Targeting != null && Targeting.Target == AugmentTarget.Point)
             {
                 // Clicks anywhere off the board keep targeting open, like a click on a stone that can't be picked.
@@ -469,7 +532,19 @@ namespace Alkkagi.Gameplay
                 _board.ShowZoneGhost(world, Targeting.ZoneRadius, Targeting.Zone, CurrentPlayer, _board.IsInside(world));
             else _board.HideZoneGhost();
             if (IsLocalPlacing) _board.ShowPlacementGhost(world, Placer, _board.IsFreeSpot(world));
+            else if (Targeting != null && Targeting.Target == AugmentTarget.OwnStoneAndPoint && LaunchStone != null)
+                _board.ShowPlacementGhost(world, CurrentPlayer, CanLand(world));
             else _board.HidePlacementGhost();
+        }
+
+        /// <summary>메테오 잼: the picked stone may land here (same rule the authority checks).</summary>
+        private bool CanLand(Vector2 world)
+        {
+            if (Targeting == null || LaunchStone == null || LaunchStone.IsOut) return false;
+            _board.CollectTurnState(_liveBuffer, _outBuffer);
+            var launched = _liveBuffer.Find(s => s.Id == LaunchStone.Id);
+            float reach = Targeting.LaunchReachWidths * _board.StoneRadius * 2f;
+            return LaunchLanding.IsValid(_board.HalfSize, _liveBuffer, launched, world.ToNumerics(), reach, Targeting.LaunchCornerZone);
         }
 
         private void EndPlacement()
@@ -481,6 +556,17 @@ namespace Alkkagi.Gameplay
         private bool InterceptTargetClick(Stone stone)
         {
             if (Targeting == null) return false;
+            if (Targeting.Target == AugmentTarget.OwnStoneAndPoint)
+            {
+                // First the stone (another of yours switches the pick), then the spot (InterceptPlacementClick).
+                if (IsValidTarget(stone))
+                {
+                    LaunchStone = stone;
+                    _board.HighlightTargets(s => s == LaunchStone);
+                    StateChanged?.Invoke();
+                }
+                return true;
+            }
             // A click on a stone that isn't a valid target just keeps targeting open.
             if (IsValidTarget(stone))
             {
@@ -495,11 +581,17 @@ namespace Alkkagi.Gameplay
 
         /// <summary>The stone can be picked for the augment currently waiting for a target.</summary>
         public bool IsValidTarget(Stone stone) =>
-            Targeting != null && !stone.IsOut && AugmentTargeting.Allows(Targeting.Target, stone.Owner, CurrentPlayer);
+            Targeting != null && !stone.IsOut && AugmentTargeting.Allows(Targeting.Target, stone.Owner, CurrentPlayer)
+            // A launch is the turn's shot: only a stone that could be shot.
+            && !(Targeting.LaunchesStone && stone.IsFrozen)
+            // 미스디렉션: a stone not drawn here can't be picked (that would give it away).
+            && !stone.IsConcealed;
 
         private void SetTargeting(ActiveAugment augment)
         {
             Targeting = augment;
+            LaunchStone = null;
+            _board.HidePlacementGhost();
             _borrowVia = null;
             if (augment == null) Borrowing = null;
             _board.HighlightTargets(augment != null ? (Predicate<Stone>)IsValidTarget : null);
@@ -544,7 +636,28 @@ namespace Alkkagi.Gameplay
         private void HandleSettled(SettleState state)
         {
             if (View != MatchView.Simulating) return;
+            // 미스디렉션 reserved: pick the stone and spot first; the commit carries them (NETWORK.md TURN_COMMIT).
+            if (IsLocalTurn && TurnEndArmed != null && _augments != null && _augments.HasCharge(CurrentPlayer, TurnEndArmed.Id))
+            {
+                PickingTurnEnd = true;
+                _turnEndDeadlineAt = Time.time + _gameConfig.TurnEndPickSeconds;
+                SetTargeting(TurnEndArmed);
+                StateChanged?.Invoke();
+                return;
+            }
+            SendCommit(null);
+        }
 
+        private void FinishTurnEnd(TurnEndAugmentDto use)
+        {
+            if (!PickingTurnEnd) return;
+            PickingTurnEnd = false;
+            TurnEndArmed = null;
+            SendCommit(use);
+        }
+
+        private void SendCommit(TurnEndAugmentDto turnEnd)
+        {
             // Hits (and a beam that hit nothing, which settles at once) would otherwise never reach the watchers.
             if (_pendingHits.Count > 0 || (_augments != null && _augments.HasPendingBeams)) SendSnapshot();
             _board.CollectTurnState(_liveBuffer, _outBuffer);
@@ -552,6 +665,7 @@ namespace Alkkagi.Gameplay
             foreach (var s in _liveBuffer) msg.stones.Add(ToDto(s));
             msg.outStoneIds.AddRange(_outBuffer);
             msg.contacts.AddRange(_turnContacts);
+            msg.turnEndAugment = turnEnd;
             if (_augments != null)
             {
                 foreach (var use in _augments.PendingUses)
@@ -675,6 +789,8 @@ namespace Alkkagi.Gameplay
             // The authority moved on without confirming our shot (turn timer won the race): put the board back.
             if (_shotUnconfirmed) _board.Spawn(_confirmedStones);
             _shotUnconfirmed = false;
+            TurnEndArmed = null;
+            PickingTurnEnd = false;
             CurrentPlayer = _playerIds.IndexOf(msg.playerId);
             SetTargeting(null);
             EndPlacement();
@@ -761,11 +877,33 @@ namespace Alkkagi.Gameplay
             var target = msg.targetStoneId.HasValue ? FindStone(msg.targetStoneId.Value) : null;
             // Borrowed (대화가 된다): the opponent's active is the one that acts, zone and popup included.
             bool borrowed = !string.IsNullOrEmpty(msg.borrowAugmentId);
-            if (borrowed) _augments.ApplyBorrowed(player, msg.borrowAugmentId, target);
-            else _augments.ApplyActive(player, msg.augmentId, target);
             var augment = _augments.Library.Find(borrowed ? msg.borrowAugmentId : msg.augmentId);
             Vector2? point = msg.targetX.HasValue && msg.targetY.HasValue ? new Vector2(msg.targetX.Value, msg.targetY.Value) : (Vector2?)null;
-            if (point.HasValue && augment is ActiveAugment active)
+            var active = augment as ActiveAugment;
+            if (active != null && active.LaunchesStone && target != null)
+            {
+                // NETWORK.md: the approval is this turn's shot. The shooter simulates it from here like a SHOOT.
+                if (IsLocalTurn)
+                {
+                    SetTargeting(null);
+                    _shotUnconfirmed = true;
+                    _augments.BeginShot(target);
+                }
+                if (View == MatchView.Aiming) SetView(MatchView.Simulating);
+            }
+            if (borrowed) _augments.ApplyBorrowed(player, msg.borrowAugmentId, target, point);
+            else
+            {
+                Vector2? ghost = msg.ghostX.HasValue && msg.ghostY.HasValue ? new Vector2(msg.ghostX.Value, msg.ghostY.Value) : (Vector2?)null;
+                _augments.ApplyActive(player, msg.augmentId, target, point, ghost);
+            }
+            // 미스디렉션 is a secret: only its owner's screen announces it.
+            if (active != null && active.UsedAtTurnEnd && !IsLocalPlayer(player))
+            {
+                StateChanged?.Invoke();
+                return;
+            }
+            if (point.HasValue && active != null && active.Target == AugmentTarget.Point)
                 _board.AddZone(new Board.ZoneView(player, point.Value, active.ZoneRadius, augment.Zone));
             // Pop the name where it acted: the target or spot, else the stone just shot (known only to the shooter).
             var where = target != null ? target.Position : point ?? (_augments.Context.ShotStone != null ? _augments.Context.ShotStone.Position : (Vector2?)null);

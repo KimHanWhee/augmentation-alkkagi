@@ -31,6 +31,42 @@ namespace Alkkagi.Core
         InvalidPlacement,
     }
 
+    /// <summary>A turn-end active the shooter sent with TURN_COMMIT (미스디렉션): which stone goes where.</summary>
+    public readonly struct TurnEndUse
+    {
+        public string AugmentId { get; }
+        public int StoneId { get; }
+        public Vector2 Spot { get; }
+
+        public TurnEndUse(string augmentId, int stoneId, Vector2 spot)
+        {
+            AugmentId = augmentId;
+            StoneId = stoneId;
+            Spot = spot;
+        }
+    }
+
+    /// <summary>A turn-end active the authority applied: the stone moved From → To.</summary>
+    public sealed class TurnEndMove
+    {
+        public int Player { get; }
+        public string AugmentId { get; }
+        public int StoneId { get; }
+        public Vector2 From { get; }
+        public Vector2 To { get; }
+        public int ChargesLeft { get; }
+
+        public TurnEndMove(int player, string augmentId, int stoneId, Vector2 from, Vector2 to, int chargesLeft)
+        {
+            Player = player;
+            AugmentId = augmentId;
+            StoneId = stoneId;
+            From = from;
+            To = to;
+            ChargesLeft = chargesLeft;
+        }
+    }
+
     public enum TurnOutcome
     {
         None,
@@ -96,6 +132,30 @@ namespace Alkkagi.Core
         // Actives used this turn whose effect lands when the turn is committed.
         private readonly List<AugmentDef> _turnEffects = new List<AugmentDef>();
         private readonly List<BoardZone> _zones = new List<BoardZone>();
+
+        /// <summary>The turn-end active applied by the last commit, or null (none sent, refused, or the round ended).</summary>
+        public TurnEndMove LastTurnEndMove { get; private set; }
+        /// <summary>Why the last commit's turn-end active was refused; Ok when it applied or none was sent.</summary>
+        public CommandResult LastTurnEndResult { get; private set; } = CommandResult.Ok;
+        // An augment that takes the place of the shot was used this turn (only one may be).
+        private bool _shotReplaced;
+        // 철심: where each stone started the round, and the lost stone each holder is waiting for.
+        private readonly Dictionary<int, Vector2> _roundStartSpots = new Dictionary<int, Vector2>();
+        private readonly Dictionary<int, IronHeartReturn> _ironHearts = new Dictionary<int, IronHeartReturn>();
+
+        private readonly struct IronHeartReturn
+        {
+            public readonly int StoneId;
+            public readonly int ReturnTurn;
+            public readonly AugmentInstance Instance;
+
+            public IronHeartReturn(int stoneId, int returnTurn, AugmentInstance instance)
+            {
+                StoneId = stoneId;
+                ReturnTurn = returnTurn;
+                Instance = instance;
+            }
+        }
         // 진.보 succeeded: who is placing, and who moves after (a rewind may have claimed the next turn).
         private int _placer = NoPlayer;
         private int _afterPlacement = NoPlayer;
@@ -308,9 +368,19 @@ namespace Alkkagi.Core
             else if (borrowId != null) return CommandResult.InvalidAugment;
             if (!WindowMatches(def.Window)) return CommandResult.WrongPhase;
             if (!instance.CanUse) return CommandResult.NoCharges;
+            if (def.ReplacesShot && _shotReplaced) return CommandResult.InvalidAugment;
 
             StoneData target = default;
-            if (def.TargetsPoint)
+            if (def.LaunchesStone)
+            {
+                if (targetStoneId == null || targetPoint == null || !_stones.TryGetValue(targetStoneId.Value, out target)
+                    || target.Owner != player || !target.CanBeShot)
+                    return CommandResult.InvalidTarget;
+                float reach = def.LaunchReachWidths * _settings.StoneRadius * 2f;
+                if (!LaunchLanding.IsValid(_settings.BoardHalfSize, _stones.Values, target, targetPoint.Value, reach, def.LaunchCornerZone))
+                    return CommandResult.InvalidTarget;
+            }
+            else if (def.TargetsPoint)
             {
                 if (targetPoint == null || new BoardRules(_settings.BoardHalfSize).IsOut(targetPoint.Value))
                     return CommandResult.InvalidTarget;
@@ -336,6 +406,9 @@ namespace Alkkagi.Core
             }
             if (def.TargetsPoint)
                 _zones.Add(new BoardZone(player, def.Id, targetPoint.Value, def.ZoneRadius, Turn + def.ZoneTurns));
+            if (def.ReplacesShot) _shotReplaced = true;
+            // The launch is this turn's shot: the shooter simulates it and commits like any other.
+            if (def.LaunchesStone) Phase = MatchPhase.Simulating;
             return CommandResult.Ok;
         }
 
@@ -364,7 +437,15 @@ namespace Alkkagi.Core
         /// <param name="chargeUses">Round-limited passives that fired during the shot.</param>
         /// <param name="contacts">Stones that touched during the shot, in order; drives turn-end augment effects.</param>
         public CommandResult CommitTurn(int player, IReadOnlyList<StoneData> stones, IReadOnlyCollection<int> outStoneIds,
-            IReadOnlyList<ChargeUse> chargeUses, IReadOnlyList<StoneContact> contacts, out TurnOutcome outcome)
+            IReadOnlyList<ChargeUse> chargeUses, IReadOnlyList<StoneContact> contacts, out TurnOutcome outcome) =>
+            CommitTurn(player, stones, outStoneIds, chargeUses, contacts, null, out outcome);
+
+        /// <param name="turnEndUse">
+        /// A turn-end active (미스디렉션), checked once everything else in the commit is applied. A bad one is only
+        /// dropped (see <see cref="LastTurnEndResult"/>): the commit itself still goes through.
+        /// </param>
+        public CommandResult CommitTurn(int player, IReadOnlyList<StoneData> stones, IReadOnlyCollection<int> outStoneIds,
+            IReadOnlyList<ChargeUse> chargeUses, IReadOnlyList<StoneContact> contacts, TurnEndUse? turnEndUse, out TurnOutcome outcome)
         {
             outcome = TurnOutcome.None;
             if (Phase != MatchPhase.Simulating) return CommandResult.WrongPhase;
@@ -412,6 +493,7 @@ namespace Alkkagi.Core
                 }
             }
             _turnEffects.Clear();
+            NoteIronHeartLosses(outStoneIds, ownerBefore);
 
             // A stone the opponent's rewind brought back was never really knocked out: 경화수월 counters 진.보.
             bool knockedOutOpponent = false;
@@ -420,8 +502,37 @@ namespace Alkkagi.Core
                 if (ownerBefore.TryGetValue(id, out int owner) && owner != player && !rewound.Contains(owner)) knockedOutOpponent = true;
             }
 
+            LastTurnEndMove = null;
+            LastTurnEndResult = turnEndUse.HasValue ? ApplyTurnEndUse(player, turnEndUse.Value) : CommandResult.Ok;
+
             // Exactly one rewind takes the next turn; with several, nobody gains and the order stays (docs/GDD.md §4.6).
             outcome = ResolveTurn(rewound.Count == 1 ? rewound[0] : NoPlayer, knockoutOrLose, knockedOutOpponent);
+            // The round is over: the board is about to be reset, so the move means nothing (and isn't announced).
+            if (LastTurnEndMove != null && (outcome == TurnOutcome.RoundWon || outcome == TurnOutcome.RoundDraw || outcome == TurnOutcome.MatchWon))
+            {
+                LastTurnEndMove = null;
+                LastTurnEndResult = CommandResult.WrongPhase;
+            }
+            return CommandResult.Ok;
+        }
+
+        /// <summary>미스디렉션: move one of the shooter's stones that is still on the board to a free spot nearby.</summary>
+        private CommandResult ApplyTurnEndUse(int player, TurnEndUse use)
+        {
+            var instance = _loadouts[player].Find(use.AugmentId);
+            if (instance == null || instance.Def.Kind != AugmentKind.Active || !instance.Def.UsedAtTurnEnd) return CommandResult.InvalidAugment;
+            if (!instance.CanUse) return CommandResult.NoCharges;
+            if (!_stones.TryGetValue(use.StoneId, out var stone) || stone.Owner != player) return CommandResult.InvalidTarget;
+            var def = instance.Def;
+            float reach = def.LaunchReachWidths * _settings.StoneRadius * 2f;
+            if (!LaunchLanding.IsValid(_settings.BoardHalfSize, _stones.Values, stone, use.Spot, reach, def.LaunchCornerZone))
+                return CommandResult.InvalidTarget;
+
+            instance.Consume();
+            _stones[stone.Id] = stone.WithMotion(use.Spot, Vector2.Zero);
+            if (def.TargetEffectId != null)
+                AddEffect(_stones[stone.Id], new StoneEffect(def.TargetEffectId, Turn + def.TargetEffectTurns));
+            LastTurnEndMove = new TurnEndMove(player, def.Id, stone.Id, stone.Position, use.Spot, instance.ChargesLeft);
             return CommandResult.Ok;
         }
 
@@ -611,6 +722,7 @@ namespace Alkkagi.Core
 
         private TurnOutcome ResolveTurn(int forcedNext, AugmentDef knockoutOrLose, bool knockedOutOpponent)
         {
+            BreakExpiringStones();
             var eliminated = new List<int>();
             for (int player = 0; player < _settings.PlayerCount; player++)
             {
@@ -784,6 +896,9 @@ namespace Alkkagi.Core
             outcome = TurnOutcome.None;
             if (Phase != MatchPhase.Aim) return CommandResult.WrongPhase;
             _triggers.Clear();
+            BreakExpiringStones();
+            outcome = EliminateEmptied();
+            if (outcome != TurnOutcome.None) return CommandResult.Ok;
             // A timed-out turn still ends: stones resting in a corner keep counting.
             outcome = CountCornerTurnEnd();
             if (outcome == TurnOutcome.None) outcome = AdvanceTurn(NoPlayer);
@@ -804,19 +919,22 @@ namespace Alkkagi.Core
             ExpireEffects();
             _zones.RemoveAll(zone => zone.UntilTurn < Turn);
             Phase = MatchPhase.Aim;
+            _shotReplaced = false;
+            ReturnIronHearts();
             RollReturn();
         }
 
         /// <summary>
         /// 돌바오 돌아오는 주파수, at the start of the holder's own turn while they have lost stones: one more stack, then
         /// a roll at stacks × chance. A hit brings one stone back at the free spot nearest the center and clears the stacks.
-        /// Either way it is reported (a miss as failed) so every screen can show it.
+        /// Either way it is reported (a miss as failed) so every screen can show it. A stone 철심 is about to bring back
+        /// doesn't count as lost, so with both the stacks only start from the second loss.
         /// </summary>
         private void RollReturn()
         {
             foreach (var (player, instance) in RuleHolders(AugmentRule.ReturnChance))
             {
-                if (player != CurrentPlayer || !IsStillIn(player) || AliveCount(player) >= _settings.StonesPerPlayer) continue;
+                if (player != CurrentPlayer || !IsStillIn(player) || AliveCount(player) + WaitingIronHearts(player) >= _settings.StonesPerPlayer) continue;
                 instance.AddStack();
                 float chance = Math.Min(1f, instance.Stacks * instance.Def.RuleChance);
                 bool returned = _augments.Random.NextDouble() < chance
@@ -844,7 +962,10 @@ namespace Alkkagi.Core
             for (int i = 0; i < MaxBlockedPasses && !HasShootableStone(CurrentPlayer); i++)
             {
                 _skippedPlayers.Add(CurrentPlayer);
-                // A passed turn is still a turn end for corner counting.
+                // A passed turn is still a turn end: breaking stones go, and corners count.
+                BreakExpiringStones();
+                var emptied = EliminateEmptied();
+                if (emptied != TurnOutcome.None) return emptied;
                 var corner = CountCornerTurnEnd();
                 if (corner != TurnOutcome.None) return corner;
                 StepTurn(NextPlayer(CurrentPlayer));
@@ -900,6 +1021,9 @@ namespace Alkkagi.Core
 
             _stones.Clear();
             foreach (var stone in StoneLayout.CreateRows(_settings)) _stones.Add(stone.Id, stone);
+            _roundStartSpots.Clear();
+            foreach (var stone in _stones.Values) _roundStartSpots[stone.Id] = stone.Position;
+            _ironHearts.Clear();
             _nextStoneId = _stones.Count == 0 ? 0 : _stones.Keys.Max() + 1;
             _turnEffects.Clear();
             _zones.Clear();
@@ -916,6 +1040,7 @@ namespace Alkkagi.Core
             foreach (var loadout in _loadouts) loadout.RechargeAll();
 
             Phase = MatchPhase.Aim;
+            _shotReplaced = false;
             _skippedPlayers.Clear();
         }
 
@@ -942,6 +1067,89 @@ namespace Alkkagi.Core
             }
             effects.Add(effect);
             _stones[target.Id] = target.WithEffects(effects);
+        }
+
+        /// <summary>
+        /// 존: a stone whose effect breaks it at the end leaves the board when the effect's last turn ends. Called at
+        /// every turn end before anyone is judged out of stones, so breaking your last stone loses like any other loss.
+        /// </summary>
+        private void BreakExpiringStones()
+        {
+            var broken = new List<int>();
+            foreach (var stone in _stones.Values)
+            {
+                foreach (var effect in stone.Effects)
+                {
+                    if (!StoneEffects.BreaksOnExpiry(effect.Id) || effect.UntilTurn > Turn) continue;
+                    broken.Add(stone.Id);
+                    break;
+                }
+            }
+            var ownerBefore = new Dictionary<int, int>(broken.Count);
+            foreach (int id in broken) ownerBefore[id] = _stones[id].Owner;
+            foreach (int id in broken) _stones.Remove(id);
+            NoteIronHeartLosses(broken, ownerBefore);
+        }
+
+        /// <summary>
+        /// 철심: the first stone each holder loses this round (and that a rewind didn't bring back) starts waiting.
+        /// Stones a rule kept on the board (cushion, rope) never get here.
+        /// </summary>
+        private void NoteIronHeartLosses(IEnumerable<int> lostIds, Dictionary<int, int> ownerBefore)
+        {
+            foreach (var (player, instance) in RuleHolders(AugmentRule.IronHeart))
+            {
+                if (!instance.CanUse || _ironHearts.ContainsKey(player) || !IsStillIn(player)) continue;
+                foreach (int id in lostIds)
+                {
+                    if (_stones.ContainsKey(id) || !ownerBefore.TryGetValue(id, out int owner) || owner != player) continue;
+                    _ironHearts[player] = new IronHeartReturn(id, Turn + instance.Def.RuleTurns, instance);
+                    break;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 철심: at the start of the turn after the last waiting turn end, the stone comes back to where it started the
+        /// round (or the nearest free spot), and the charge is spent: that is what switches the holder's boost on.
+        /// A holder already out of the round gets nothing back; with no free spot at all it waits another turn.
+        /// </summary>
+        private void ReturnIronHearts()
+        {
+            if (_ironHearts.Count == 0) return;
+            foreach (int player in new List<int>(_ironHearts.Keys))
+            {
+                var pending = _ironHearts[player];
+                if (!IsStillIn(player))
+                {
+                    _ironHearts.Remove(player);
+                    continue;
+                }
+                if (pending.ReturnTurn > Turn) continue;
+                _roundStartSpots.TryGetValue(pending.StoneId, out var home);
+                float radius = _settings.StoneRadius;
+                bool found = StonePlacement.TryFindSpot(_settings, _stones.Values, home, radius, true, radius * 2f, out var spot)
+                    || StonePlacement.TryFindSpot(_settings, _stones.Values, Vector2.Zero, radius, true, radius * 2f, out spot);
+                if (!found) continue;
+                _stones[pending.StoneId] = new StoneData(pending.StoneId, player, spot, Vector2.Zero, radius);
+                pending.Instance.Consume();
+                _ironHearts.Remove(player);
+                _triggers.Add(new AugmentTrigger(player, pending.Instance.Def.Id));
+            }
+        }
+
+        /// <summary>Stones a 철심 holder lost and is still waiting to get back (0 or 1).</summary>
+        private int WaitingIronHearts(int player) => _ironHearts.ContainsKey(player) ? 1 : 0;
+
+        /// <summary>Players still in who have no stones left lose together (a turn end with no shot to resolve).</summary>
+        private TurnOutcome EliminateEmptied()
+        {
+            var eliminated = new List<int>();
+            for (int player = 0; player < _settings.PlayerCount; player++)
+            {
+                if (IsStillIn(player) && AliveCount(player) == 0) eliminated.Add(player);
+            }
+            return eliminated.Count > 0 ? Eliminate(eliminated) : TurnOutcome.None;
         }
 
         private void ExpireEffects()

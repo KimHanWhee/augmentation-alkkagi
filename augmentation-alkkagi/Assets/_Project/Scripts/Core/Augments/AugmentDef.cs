@@ -14,6 +14,8 @@ namespace Alkkagi.Core.Augments
         None,
         Aim,
         Simulating,
+        /// <summary>After the shooter's stones stop, sent with TURN_COMMIT (미스디렉션). Serialized: appended.</summary>
+        TurnEnd,
     }
 
     /// <summary>Which stone an active augment is aimed at. Values are serialized in assets: only append.</summary>
@@ -25,6 +27,12 @@ namespace Alkkagi.Core.Augments
         AnyStone,
         /// <summary>A spot on the board rather than a stone (e.g. a zone's center).</summary>
         Point,
+        /// <summary>
+        /// One of the user's own stones and where it goes. Used while aiming (메테오 잼) it is the turn's shot: the stone
+        /// flies there without touching anything and the turn goes straight to Simulating. At the turn end (미스디렉션)
+        /// the authority moves it there once the commit is applied.
+        /// </summary>
+        OwnStoneAndPoint,
     }
 
     /// <summary>
@@ -55,6 +63,11 @@ namespace Alkkagi.Core.Augments
         /// chance to bring one stone back near the center (stacks then reset).
         /// </summary>
         ReturnChance,
+        /// <summary>
+        /// 철심: the owner's first stone lost in a round comes back RuleTurns turn ends later (the turn it was lost
+        /// counts) at its round-start spot, or the nearest free one. That spends the round's charge.
+        /// </summary>
+        IronHeart,
     }
 
     public static class AugmentTargeting
@@ -65,7 +78,8 @@ namespace Alkkagi.Core.Augments
             switch (target)
             {
                 case AugmentTarget.OpponentStone: return stoneOwner != user;
-                case AugmentTarget.OwnStone: return stoneOwner == user;
+                case AugmentTarget.OwnStone:
+                case AugmentTarget.OwnStoneAndPoint: return stoneOwner == user;
                 case AugmentTarget.AnyStone: return true;
                 default: return false;
             }
@@ -108,11 +122,18 @@ namespace Alkkagi.Core.Augments
         public int ZoneTurns { get; }
         /// <summary>On use: how many more turn ends every other player's passives stay off after the current turn. 0 = none.</summary>
         public int SuppressPassiveTurns { get; }
+        /// <summary>Takes the place of this turn's shot (에네르기파, 메테오 잼): only one such augment per turn.</summary>
+        public bool ReplacesShot { get; }
+        /// <summary>OwnStoneAndPoint: farthest landing spot from the stone, in stone widths (diameters), center to center.</summary>
+        public float LaunchReachWidths { get; }
+        /// <summary>OwnStoneAndPoint: side of the square in each board corner it may not land in, in world units.</summary>
+        public float LaunchCornerZone { get; }
 
         public AugmentDef(string id, AugmentKind kind, AugmentWindow window = AugmentWindow.None, int chargesPerRound = 0,
             AugmentTarget target = AugmentTarget.None, string targetEffectId = null, int targetEffectTurns = 0,
             AugmentTurnEffect turnEffect = AugmentTurnEffect.None, AugmentRule rule = AugmentRule.None,
-            float ruleZone = 0f, int ruleTurns = 0, float zoneRadius = 0f, int zoneTurns = 0, int suppressPassiveTurns = 0, float ruleChance = 0f, bool borrowsActive = false)
+            float ruleZone = 0f, int ruleTurns = 0, float zoneRadius = 0f, int zoneTurns = 0, int suppressPassiveTurns = 0, float ruleChance = 0f, bool borrowsActive = false,
+            bool replacesShot = false, float launchReachWidths = 0f, float launchCornerZone = 0f)
         {
             if (string.IsNullOrEmpty(id)) throw new ArgumentException("Augment id is required.", nameof(id));
             if (chargesPerRound < 0) throw new ArgumentOutOfRangeException(nameof(chargesPerRound));
@@ -131,6 +152,8 @@ namespace Alkkagi.Core.Augments
                 throw new ArgumentException($"Augment '{id}' needs a corner zone size and turn count.");
             if (borrowsActive && (kind != AugmentKind.Active || target != AugmentTarget.None || turnEffect != AugmentTurnEffect.None))
                 throw new ArgumentException($"Borrowing augment '{id}' must be a plain active: the borrowed one brings the effect.");
+            if (rule == AugmentRule.IronHeart && (ruleTurns < 1 || chargesPerRound < 1))
+                throw new ArgumentException($"Augment '{id}' needs a turn count and a charge per round.");
             if (rule == AugmentRule.ReturnChance && (ruleChance <= 0f || ruleChance > 1f))
                 throw new ArgumentException($"Augment '{id}' needs a chance per stack in (0, 1].", nameof(ruleChance));
             if (kind == AugmentKind.Passive && turnEffect != AugmentTurnEffect.None)
@@ -141,6 +164,14 @@ namespace Alkkagi.Core.Augments
             if (suppressPassiveTurns < 0) throw new ArgumentOutOfRangeException(nameof(suppressPassiveTurns));
             if (kind == AugmentKind.Passive && suppressPassiveTurns > 0)
                 throw new ArgumentException($"Passive augment '{id}' cannot switch off passives.", nameof(suppressPassiveTurns));
+            if (replacesShot && (kind != AugmentKind.Active || window != AugmentWindow.Aim))
+                throw new ArgumentException($"Augment '{id}' replaces the shot, so it must be an active used while aiming.");
+            if (target == AugmentTarget.OwnStoneAndPoint && (launchReachWidths <= 0f || launchCornerZone < 0f))
+                throw new ArgumentException($"Augment '{id}' moves a stone to a spot: it needs a reach.");
+            if (target == AugmentTarget.OwnStoneAndPoint && window == AugmentWindow.Aim && !replacesShot)
+                throw new ArgumentException($"Augment '{id}' launches a stone while aiming, so it replaces the shot.");
+            if (window == AugmentWindow.TurnEnd && target != AugmentTarget.OwnStoneAndPoint)
+                throw new ArgumentException($"Turn-end augment '{id}' must move one of the user's stones to a spot.");
 
             Id = id;
             Kind = kind;
@@ -158,9 +189,14 @@ namespace Alkkagi.Core.Augments
             ZoneRadius = zoneRadius;
             ZoneTurns = zoneTurns;
             SuppressPassiveTurns = suppressPassiveTurns;
+            ReplacesShot = replacesShot;
+            LaunchReachWidths = launchReachWidths;
+            LaunchCornerZone = launchCornerZone;
         }
 
         public bool NeedsTarget => Target != AugmentTarget.None;
         public bool TargetsPoint => Target == AugmentTarget.Point;
+        public bool LaunchesStone => Target == AugmentTarget.OwnStoneAndPoint && Window == AugmentWindow.Aim;
+        public bool UsedAtTurnEnd => Window == AugmentWindow.TurnEnd;
     }
 }

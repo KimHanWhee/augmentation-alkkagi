@@ -43,6 +43,219 @@ namespace Alkkagi.Gameplay
         private readonly HashSet<int> _snapshotIds = new HashSet<int>();
         private bool _remote;
         private Feel.CameraShake _cameraShake;
+        private InTheZoneSpec _inTheZone = InTheZoneSpec.Plain;
+        private readonly List<Stone> _appeared = new List<Stone>();
+
+        /// <summary>미스디렉션's look: the owner's faint afterimage and the smoke it scatters into when revealed.</summary>
+        public readonly struct MisdirectionLook
+        {
+            public readonly float OwnerGhostAlpha;
+            public readonly float RevealSeconds;
+            public readonly float RevealScale;
+            public readonly Color SmokeColor;
+            /// <summary>A stone passing over the afterimage reveals it once their overlap is this fraction of touching.</summary>
+            public readonly float PassThroughOverlap;
+
+            public MisdirectionLook(float ownerGhostAlpha, float revealSeconds, float revealScale, Color smokeColor, float passThroughOverlap)
+            {
+                OwnerGhostAlpha = ownerGhostAlpha;
+                RevealSeconds = revealSeconds;
+                RevealScale = revealScale;
+                SmokeColor = smokeColor;
+                PassThroughOverlap = passThroughOverlap;
+            }
+        }
+
+        private sealed class HiddenStone
+        {
+            public Stone Stone;
+            public SpriteRenderer Ghost;
+            public MisdirectionLook Look;
+        }
+
+        private readonly List<HiddenStone> _hidden = new List<HiddenStone>();
+
+        /// <summary>
+        /// 미스디렉션: leave an afterimage where the stone was. On other players' screens the real stone isn't drawn and the
+        /// afterimage looks like the stone; the owner sees the stone and a faint afterimage. Display only: it still collides.
+        /// </summary>
+        public void Hide(Stone stone, Vector2 ghostAt, bool ownerView, MisdirectionLook look)
+        {
+            if (stone == null || stone.IsOut) return;
+            RevealNow(stone, false);
+            var ghost = stone.CreateLookAlike(transform, ghostAt, "MisdirectionGhost");
+            if (ownerView) ghost.color = new Color(ghost.color.r, ghost.color.g, ghost.color.b, ghost.color.a * look.OwnerGhostAlpha);
+            else stone.SetConcealed(true);
+            _hidden.Add(new HiddenStone { Stone = stone, Ghost = ghost, Look = look });
+        }
+
+        /// <summary>The stone is drawn on this screen only as an afterimage somewhere else (can't be picked here).</summary>
+        public bool IsConcealed(Stone stone) => stone != null && stone.IsConcealed;
+
+        /// <summary>Show the stone again and blow its afterimage away (or just drop it, e.g. for a new round).</summary>
+        private void RevealNow(Stone stone, bool animate)
+        {
+            for (int i = _hidden.Count - 1; i >= 0; i--)
+            {
+                var hidden = _hidden[i];
+                if (hidden.Stone != stone) continue;
+                _hidden.RemoveAt(i);
+                if (hidden.Stone != null) hidden.Stone.SetConcealed(false);
+                if (hidden.Ghost == null) continue;
+                if (animate) StartCoroutine(Disperse(hidden.Ghost, hidden.Look));
+                else Destroy(hidden.Ghost.gameObject);
+            }
+        }
+
+        private System.Collections.IEnumerator Disperse(SpriteRenderer ghost, MisdirectionLook look)
+        {
+            Vector3 start = ghost.transform.localScale;
+            Color from = ghost.color;
+            PlayRing(ghost.transform.position, start.x, start.x * look.RevealScale, look.RevealSeconds, look.SmokeColor);
+            for (float t = 0f; t < look.RevealSeconds && ghost != null; t += Time.deltaTime)
+            {
+                float k = t / look.RevealSeconds;
+                // Swells and greys out as it fades: a puff of smoke rather than a stone vanishing.
+                ghost.transform.localScale = start * Mathf.Lerp(1f, look.RevealScale, k);
+                ghost.color = Color.Lerp(from, look.SmokeColor, k) * new Color(1f, 1f, 1f, 1f - k);
+                yield return null;
+            }
+            if (ghost != null) Destroy(ghost.gameObject);
+        }
+
+        /// <summary>Reveal when another stone passes over an afterimage, and forget stones that left the board.</summary>
+        private void CheckHidden()
+        {
+            for (int i = _hidden.Count - 1; i >= 0; i--)
+            {
+                var hidden = _hidden[i];
+                if (hidden.Stone == null || hidden.Stone.IsOut)
+                {
+                    RevealNow(hidden.Stone, false);
+                    continue;
+                }
+                Vector2 ghostAt = hidden.Ghost.transform.position;
+                foreach (var stone in _stones)
+                {
+                    if (stone == hidden.Stone || stone.IsOut) continue;
+                    float touching = (stone.Radius + hidden.Stone.Radius) * hidden.Look.PassThroughOverlap;
+                    if ((stone.Position - ghostAt).sqrMagnitude >= touching * touching) continue;
+                    RevealNow(hidden.Stone, true);
+                    break;
+                }
+            }
+        }
+
+        private void RevealOnHit(CollisionInfo hit)
+        {
+            if (_hidden.Count == 0) return;
+            if (hit.A != null && HasAfterimage(hit.A)) RevealNow(hit.A, true);
+            if (hit.B != null && HasAfterimage(hit.B)) RevealNow(hit.B, true);
+        }
+
+        private bool HasAfterimage(Stone stone)
+        {
+            foreach (var hidden in _hidden)
+            {
+                if (hidden.Stone == stone) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Stones the last confirmed state brought onto the board (copies, returns), e.g. for a return's look.</summary>
+        public IReadOnlyList<Stone> LastAppeared => _appeared;
+        // 존: how many physics steps ahead an incoming opponent stone braces the stone it is about to hit.
+        private const float BraceLookAheadSteps = 2f;
+
+        /// <summary>What 존 does to its stone and how it looks; set by the augment when anyone is granted it.</summary>
+        public readonly struct InTheZoneSpec
+        {
+            public static InTheZoneSpec Plain => new InTheZoneSpec(1f, 1f, Feel.StoneLightning.Look.Default, null, 3f, 0.4f);
+
+            public readonly float MassScale;
+            public readonly float ShotScale;
+            public readonly Feel.StoneLightning.Look Look;
+            /// <summary>Lightning color per player; a missing entry falls back to the player's own color.</summary>
+            public readonly Color[] Colors;
+            /// <summary>Burst when the stone breaks at the end, as a multiple of a stone's width.</summary>
+            public readonly float BreakScale;
+            public readonly float BreakSeconds;
+
+            public InTheZoneSpec(float massScale, float shotScale, Feel.StoneLightning.Look look, Color[] colors,
+                float breakScale, float breakSeconds)
+            {
+                MassScale = massScale;
+                ShotScale = shotScale;
+                Look = look;
+                Colors = colors;
+                BreakScale = breakScale;
+                BreakSeconds = breakSeconds;
+            }
+        }
+
+        public void SetInTheZoneSpec(in InTheZoneSpec spec) => _inTheZone = spec;
+
+        /// <summary>존 starts on this stone now (the use was approved); the authority's state confirms it later.</summary>
+        public void PutInTheZone(Stone stone) => SetInTheZone(stone, true);
+
+        private void SetInTheZone(Stone stone, bool on)
+        {
+            if (!on && !stone.IsInTheZone) return;
+            stone.SetInTheZone(on, _inTheZone.MassScale, _inTheZone.ShotScale);
+            if (on) Feel.StoneLightning.Attach(stone, _inTheZone.Look, InTheZoneColor(stone.Owner));
+            else Feel.StoneLightning.Detach(stone);
+        }
+
+        private Color InTheZoneColor(int owner)
+        {
+            var colors = _inTheZone.Colors;
+            return colors != null && owner >= 0 && owner < colors.Length ? colors[owner] : _gameConfig.GetPlayerColor(owner);
+        }
+
+        /// <summary>존 ran out: the stone shatters in its player's color as it leaves.</summary>
+        private void BreakInTheZone(Stone stone)
+        {
+            float width = stone.Radius * 2f;
+            PlayRing(stone.Position, width, width * _inTheZone.BreakScale, _inTheZone.BreakSeconds, InTheZoneColor(stone.Owner));
+            SetInTheZone(stone, false);
+        }
+
+        /// <summary>
+        /// 존: an opponent stone about to run into a 존 stone meets an immovable one for that step, so it bounces off
+        /// as if the 존 stone weighed infinitely much. Only when the opponent stone is the one doing the hitting.
+        /// </summary>
+        private void BraceInTheZone()
+        {
+            float step = Time.fixedDeltaTime;
+            foreach (var zone in _stones)
+            {
+                if (zone.IsOut || !zone.IsInTheZone) continue;
+                bool braced = false;
+                foreach (var other in _stones)
+                {
+                    if (other.IsOut || other.Owner == zone.Owner || other.IsFrozen) continue;
+                    Vector2 gap = zone.Position - other.Position;
+                    Vector2 closing = other.Velocity - zone.Velocity;
+                    if (other.Speed <= zone.Speed || Vector2.Dot(closing, gap) <= 0f) continue;
+                    float reach = zone.Radius + other.Radius + closing.magnitude * step * BraceLookAheadSteps;
+                    if (gap.sqrMagnitude > reach * reach) continue;
+                    braced = true;
+                    break;
+                }
+                zone.SetBraced(braced);
+            }
+        }
+
+        /// <summary>존: the stone can't leave the board; it stops dead where it meets the edge.</summary>
+        private static void HoldInside(Stone stone, float halfSize)
+        {
+            float limit = halfSize - stone.Radius;
+            Vector2 position = stone.Position;
+            if (Mathf.Abs(position.x) <= limit && Mathf.Abs(position.y) <= limit) return;
+            position.x = Mathf.Clamp(position.x, -limit, limit);
+            position.y = Mathf.Clamp(position.y, -limit, limit);
+            stone.Redirect(position, Vector2.zero);
+        }
 
         private struct RemoteTarget
         {
@@ -117,9 +330,17 @@ namespace Alkkagi.Gameplay
             ApplyConfig();
         }
 
-        private void OnEnable() => GameEvents.OnShoot += HandleShoot;
+        private void OnEnable()
+        {
+            GameEvents.OnShoot += HandleShoot;
+            GameEvents.OnCollision += RevealOnHit;
+        }
 
-        private void OnDisable() => GameEvents.OnShoot -= HandleShoot;
+        private void OnDisable()
+        {
+            GameEvents.OnShoot -= HandleShoot;
+            GameEvents.OnCollision -= RevealOnHit;
+        }
 
         private void Start()
         {
@@ -137,6 +358,11 @@ namespace Alkkagi.Gameplay
         public void Spawn(IEnumerable<StoneData> stones)
         {
             ApplyConfig();
+            foreach (var hidden in _hidden)
+            {
+                if (hidden.Ghost != null) Destroy(hidden.Ghost.gameObject);
+            }
+            _hidden.Clear();
             foreach (var stone in _stones) Destroy(stone.gameObject);
             _stones.Clear();
             _outThisShot.Clear();
@@ -184,6 +410,7 @@ namespace Alkkagi.Gameplay
             stone.Init(data.Id, data.Owner, StoneSpriteFor(data.Owner), StoneTintFor(data.Owner), _physicsConfig, stats, MaterialFor(stats.Bounciness));
             stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint, _frozenOverlay);
             stone.SetRemote(_remote);
+            if (data.HasEffect(StoneEffects.InTheZone)) SetInTheZone(stone, true);
             _stones.Add(stone);
             return stone;
         }
@@ -207,6 +434,7 @@ namespace Alkkagi.Gameplay
                 if (stone.IsOut) continue;
                 if (!byId.TryGetValue(stone.Id, out var data))
                 {
+                    if (stone.IsInTheZone) BreakInTheZone(stone);
                     stone.Fall(_fallDuration);
                     continue;
                 }
@@ -223,12 +451,19 @@ namespace Alkkagi.Gameplay
                     changed = true;
                 }
                 stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint, _frozenOverlay);
+                // Also re-colors the lightning when the stone changed hands.
+                SetInTheZone(stone, data.HasEffect(StoneEffects.InTheZone));
+                // 미스디렉션 ran out (the next turn ended) without anything giving it away.
+                if (!data.HasEffect(StoneEffects.Misdirection)) RevealNow(stone, true);
             }
             // Whatever is left is new to this board, or came back after falling (a rewind).
+            _appeared.Clear();
             foreach (var data in byId.Values)
             {
                 RemoveFallen(data.Id);
-                CreateStone(data).PopIn();
+                var created = CreateStone(data);
+                created.PopIn();
+                _appeared.Add(created);
                 changed = true;
             }
             if (changed) RefreshStats();
@@ -550,9 +785,16 @@ namespace Alkkagi.Gameplay
             StartCoroutine(AfterDelay(look.GrowSeconds, () =>
             {
                 Burst(to, look.Width, look.CoreColor, look);
-                if (_cameraShake == null && Camera.main != null) Camera.main.TryGetComponent(out _cameraShake);
-                if (_cameraShake != null) _cameraShake.Shake(look.ShakeAmplitude, look.ShakeSeconds);
+                Shake(look.ShakeAmplitude, look.ShakeSeconds);
             }));
+        }
+
+        /// <summary>Shake the camera for an augment's impact.</summary>
+        public void Shake(float amplitude, float seconds)
+        {
+            if (amplitude <= 0f || seconds <= 0f) return;
+            if (_cameraShake == null && Camera.main != null) Camera.main.TryGetComponent(out _cameraShake);
+            if (_cameraShake != null) _cameraShake.Shake(amplitude, seconds);
         }
 
         private static SpriteRenderer BeamLayer(Transform root, string name, Color color, int order)
@@ -591,6 +833,19 @@ namespace Alkkagi.Gameplay
             layer.color = new Color(color.r, color.g, color.b, color.a * alpha);
         }
 
+        /// <summary>A ring that bursts outward from <paramref name="at"/>, growing from one size to another as it fades.</summary>
+        public void PlayRing(Vector2 at, float fromSize, float toSize, float seconds, Color color)
+        {
+            var go = new GameObject("Ring");
+            go.transform.SetParent(transform, false);
+            go.transform.position = at;
+            var ring = go.AddComponent<SpriteRenderer>();
+            ring.sprite = PlaceholderSprites.Ring;
+            ring.color = color;
+            ring.sortingOrder = GhostSortingOrder + 1;
+            StartCoroutine(AnimateBurst(ring, fromSize, toSize, seconds));
+        }
+
         /// <summary>A ring that bursts outward from <paramref name="at"/> and fades.</summary>
         private void Burst(Vector2 at, float size, Color color, BeamLook look)
         {
@@ -622,6 +877,9 @@ namespace Alkkagi.Gameplay
 
         /// <summary>Run something a little later (e.g. once a TURN_RESULT that is on its way has landed).</summary>
         public void RunAfter(float seconds, Action action) => StartCoroutine(AfterDelay(seconds, action));
+
+        /// <summary>Run an augment's animation on the board (it lives as long as the board does).</summary>
+        public void Play(System.Collections.IEnumerator routine) => StartCoroutine(routine);
 
         private static System.Collections.IEnumerator AfterDelay(float seconds, Action action)
         {
@@ -679,7 +937,13 @@ namespace Alkkagi.Gameplay
             return best;
         }
 
-        private void HandleShoot(Stone stone, Shot shot)
+        private void HandleShoot(Stone stone, Shot shot) => BeginSettling();
+
+        /// <summary>
+        /// Start watching for the board to come to rest, as a shot does. For a turn that moves stones without a shot
+        /// (메테오 잼's landing).
+        /// </summary>
+        public void BeginSettling()
         {
             _outThisShot.Clear();
             // New detector per shot so settle values edited in play mode apply immediately.
@@ -689,16 +953,19 @@ namespace Alkkagi.Gameplay
 
         private void FixedUpdate()
         {
+            if (_hidden.Count > 0) CheckHidden();
             if (_remote)
             {
                 StepRemote();
                 return;
             }
 
+            BraceInTheZone();
             float maxSpeed = 0f;
             foreach (var stone in _stones)
             {
                 if (stone.IsOut) continue;
+                if (stone.IsInTheZone) HoldInside(stone, HalfSize);
                 if (_rules.IsOut(stone.Position.ToNumerics()))
                 {
                     if (OutRescue != null && OutRescue(stone)) continue;
