@@ -654,9 +654,16 @@ namespace Alkkagi.Gameplay
             StartCoroutine(AfterDelay(look.GrowSeconds, () =>
             {
                 Burst(to, look.Width, look.CoreColor, look);
-                if (_cameraShake == null && Camera.main != null) Camera.main.TryGetComponent(out _cameraShake);
-                if (_cameraShake != null) _cameraShake.Shake(look.ShakeAmplitude, look.ShakeSeconds);
+                Shake(look.ShakeAmplitude, look.ShakeSeconds);
             }));
+        }
+
+        /// <summary>Shake the camera for an augment's impact.</summary>
+        public void Shake(float amplitude, float seconds)
+        {
+            if (amplitude <= 0f || seconds <= 0f) return;
+            if (_cameraShake == null && Camera.main != null) Camera.main.TryGetComponent(out _cameraShake);
+            if (_cameraShake != null) _cameraShake.Shake(amplitude, seconds);
         }
 
         private static SpriteRenderer BeamLayer(Transform root, string name, Color color, int order)
@@ -740,6 +747,9 @@ namespace Alkkagi.Gameplay
         /// <summary>Run something a little later (e.g. once a TURN_RESULT that is on its way has landed).</summary>
         public void RunAfter(float seconds, Action action) => StartCoroutine(AfterDelay(seconds, action));
 
+        /// <summary>Run an augment's animation on the board (it lives as long as the board does).</summary>
+        public void Play(System.Collections.IEnumerator routine) => StartCoroutine(routine);
+
         private static System.Collections.IEnumerator AfterDelay(float seconds, Action action)
         {
             if (seconds > 0f) yield return new WaitForSeconds(seconds);
@@ -796,7 +806,13 @@ namespace Alkkagi.Gameplay
             return best;
         }
 
-        private void HandleShoot(Stone stone, Shot shot)
+        private void HandleShoot(Stone stone, Shot shot) => BeginSettling();
+
+        /// <summary>
+        /// Start watching for the board to come to rest, as a shot does. For a turn that moves stones without a shot
+        /// (메테오 잼's landing).
+        /// </summary>
+        public void BeginSettling()
         {
             _outThisShot.Clear();
             // New detector per shot so settle values edited in play mode apply immediately.

@@ -129,7 +129,16 @@ namespace Alkkagi.Editor
                 "라운드 1회\n이번 라운드에 처음 아웃된 내 돌이 3턴 뒤 처음 자리(막혀 있으면 가장 가까운 빈 곳)로 돌아옵니다.\n돌아온 뒤로는 내 돌 전부 무게 +30% · 파워 +15%.",
                 so => SetInt(so, "_chargesPerRound", 1)));
 
+            augments.Add(Make<MeteorJamAugment>("meteor_jam", "메테오 잼",
+                "조준 중 사용 · 라운드 1회 · 이번 턴 발사 대신 사용\n내 돌 하나가 떠올라 돌 6개 너비 안의 빈자리로 내려찍습니다(모서리 구역 제외).\n착지 지점에 가까운 돌일수록 강하게 밀려나요. 내 돌도 밀립니다.",
+                so =>
+                {
+                    SetInt(so, "_chargesPerRound", 1);
+                    so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
+                }));
+
             SetObject(augments.Find(a => a.Id == "mirror"), "_crack", UiFactory.LoadSprite(CrackSpritePath));
+            SetEnum(augments.Find(a => a.Id == "meteor_jam"), "_target", (int)AugmentTarget.OwnStoneAndPoint);
             SetObject(augments.Find(a => a.Id == "iron_heart"), "_auraMaterial", GoldFlameMaterial());
             SetObject(augments.Find(a => a.Id == "ignite_pass"), "_trailMaterial", TrailMaterial());
             SetObject(augments.Find(a => a.Id == "in_the_zone"), "_look._material", TrailMaterial());

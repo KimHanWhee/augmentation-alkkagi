@@ -34,6 +34,8 @@ namespace Alkkagi.Augments
         [SerializeField, Min(0f)] private float _shakeAmplitude = 0.12f;
         [SerializeField, Min(0f)] private float _shakeSeconds = 0.18f;
 
+        public override bool ReplacesShot => true;
+
         // Nothing happens at use; the next shot is what changes (TryReplaceShot).
         public override void Apply(AugmentContext context, Stone target) { }
 

@@ -127,7 +127,7 @@ namespace Alkkagi.UI
             bool borrowing = _match.Augments != null && _match.Borrowing != null;
             RefreshBorrowRow(borrowing);
             _cancelTargetButton.gameObject.SetActive(targeting || borrowing);
-            _hintText.text = targeting ? $"{_match.Targeting.DisplayName}: {TargetPrompt(_match.Targeting.Target)}"
+            _hintText.text = targeting ? $"{_match.Targeting.DisplayName}: {TargetPrompt(_match.Targeting.Target, _match.LaunchStone != null)}"
                 : borrowing ? $"{_match.Borrowing.DisplayName}: 빌려 쓸 상대 증강을 고르세요"
                 : _match.IsLocalPlacing ? "성공! 내 돌을 놓을 빈 곳을 클릭하세요"
                 : string.Empty;
@@ -193,10 +193,11 @@ namespace Alkkagi.UI
             return button;
         }
 
-        private static string TargetPrompt(AugmentTarget target)
+        private static string TargetPrompt(AugmentTarget target, bool stonePicked)
         {
             switch (target)
             {
+                case AugmentTarget.OwnStoneAndPoint: return stonePicked ? "내려찍을 빈 곳을 클릭하세요" : "띄울 내 돌을 클릭하세요";
                 case AugmentTarget.OwnStone: return "대상이 될 내 돌을 클릭하세요";
                 case AugmentTarget.AnyStone: return "대상이 될 돌을 클릭하세요";
                 case AugmentTarget.Point: return "펼칠 곳을 클릭하세요";

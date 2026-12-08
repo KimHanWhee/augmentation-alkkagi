@@ -27,10 +27,19 @@ namespace Alkkagi.Gameplay.Augments
         public float ZoneRadius => _zoneRadius;
         /// <summary>대화가 된다: pressing it first asks which opponent active to borrow (MatchController.BorrowOptions).</summary>
         public virtual bool BorrowsActive => false;
+        /// <summary>Takes the place of this turn's shot (에네르기파, 메테오 잼): the authority allows one per turn.</summary>
+        public virtual bool ReplacesShot => false;
+        /// <summary>OwnStoneAndPoint: farthest landing spot from the stone, in stone widths.</summary>
+        public virtual float LaunchReachWidths => 0f;
+        /// <summary>OwnStoneAndPoint: side of the no-landing square in each board corner, world units.</summary>
+        public virtual float LaunchCornerZone => 0f;
+        /// <summary>Using it is the turn's shot (메테오 잼): the shooter's client simulates from the approval on.</summary>
+        public bool LaunchesStone => _target == AugmentTarget.OwnStoneAndPoint;
 
         public override AugmentDef ToDef() => new AugmentDef(Id, AugmentKind.Active, _window, ChargesPerRound, _target,
             string.IsNullOrEmpty(_targetEffectId) ? null : _targetEffectId, _targetEffectTurns, _turnEffect,
-            zoneRadius: _zoneRadius, zoneTurns: _zoneTurns, suppressPassiveTurns: _suppressPassiveTurns);
+            zoneRadius: _zoneRadius, zoneTurns: _zoneTurns, suppressPassiveTurns: _suppressPassiveTurns,
+            replacesShot: ReplacesShot, launchReachWidths: LaunchReachWidths, launchCornerZone: LaunchCornerZone);
 
         /// <summary>Called after the authority approved the use (AUGMENT_USED). Target is null when not needed.</summary>
         public abstract void Apply(AugmentContext context, Stone target);

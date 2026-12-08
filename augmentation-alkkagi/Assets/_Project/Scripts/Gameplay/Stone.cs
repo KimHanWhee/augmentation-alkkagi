@@ -63,6 +63,8 @@ namespace Alkkagi.Gameplay
         public bool IsInTheZone { get; private set; }
         /// <summary>Driven by another client's snapshots instead of local physics (CLAUDE.md rule 9).</summary>
         public bool IsRemote { get; private set; }
+        /// <summary>In the air (메테오 잼): touches nothing and only moves where it is flown.</summary>
+        public bool IsAirborne { get; private set; }
         public Vector2 Position => _body.position;
         public Vector2 Velocity => _body.linearVelocity;
         public float Speed => _body.linearVelocity.magnitude;
@@ -273,7 +275,47 @@ namespace Alkkagi.Gameplay
         public void MoveRemote(Vector2 position) => _body.MovePosition(position);
 
         private void UpdateBodyType() =>
-            _body.bodyType = IsFrozen || _braced || IsRemote ? RigidbodyType2D.Kinematic : RigidbodyType2D.Dynamic;
+            _body.bodyType = IsFrozen || _braced || IsRemote || IsAirborne ? RigidbodyType2D.Kinematic : RigidbodyType2D.Dynamic;
+
+        /// <summary>Take off (or land): while airborne the stone passes over everything and moves only by <see cref="FlyTo"/>.</summary>
+        public void SetAirborne(bool airborne)
+        {
+            if (IsAirborne == airborne || IsOut) return;
+            IsAirborne = airborne;
+            Stop();
+            _collider.enabled = !airborne;
+            UpdateBodyType();
+        }
+
+        /// <summary>Airborne: step toward a point along the flight. Call from FixedUpdate.</summary>
+        public void FlyTo(Vector2 position) => _body.MovePosition(position);
+
+        private Vector3 _groundScale;
+        private int _groundSortingOrder;
+        private bool _lifted;
+
+        /// <summary>Drawn bigger and over the other stones as if off the ground (1 = on the ground). Visual only.</summary>
+        public void SetLift(float scale)
+        {
+            if (!_lifted)
+            {
+                if (scale <= 1f) return;
+                _lifted = true;
+                _groundScale = transform.localScale;
+                _groundSortingOrder = _renderer.sortingOrder;
+                // Above every stone on the ground, and its aura and overlays with it.
+                _renderer.sortingOrder = _groundSortingOrder + LiftSortingBoost;
+            }
+            transform.localScale = _groundScale * Mathf.Max(1f, scale);
+            if (scale > 1f) return;
+            _lifted = false;
+            _renderer.sortingOrder = _groundSortingOrder;
+        }
+
+        private const int LiftSortingBoost = 20;
+
+        /// <summary>Draw order of the stone on the ground, e.g. to put a mark just under it.</summary>
+        public int GroundSortingOrder => _lifted ? _groundSortingOrder : _renderer.sortingOrder;
 
         /// <summary>Pulsing ring behind the stone, e.g. while it can be picked as an augment target.</summary>
         public void SetHighlight(bool on, Color color)

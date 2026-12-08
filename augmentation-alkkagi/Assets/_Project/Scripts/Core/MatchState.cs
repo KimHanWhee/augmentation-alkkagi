@@ -96,6 +96,8 @@ namespace Alkkagi.Core
         // Actives used this turn whose effect lands when the turn is committed.
         private readonly List<AugmentDef> _turnEffects = new List<AugmentDef>();
         private readonly List<BoardZone> _zones = new List<BoardZone>();
+        // An augment that takes the place of the shot was used this turn (only one may be).
+        private bool _shotReplaced;
         // 철심: where each stone started the round, and the lost stone each holder is waiting for.
         private readonly Dictionary<int, Vector2> _roundStartSpots = new Dictionary<int, Vector2>();
         private readonly Dictionary<int, IronHeartReturn> _ironHearts = new Dictionary<int, IronHeartReturn>();
@@ -325,9 +327,19 @@ namespace Alkkagi.Core
             else if (borrowId != null) return CommandResult.InvalidAugment;
             if (!WindowMatches(def.Window)) return CommandResult.WrongPhase;
             if (!instance.CanUse) return CommandResult.NoCharges;
+            if (def.ReplacesShot && _shotReplaced) return CommandResult.InvalidAugment;
 
             StoneData target = default;
-            if (def.TargetsPoint)
+            if (def.LaunchesStone)
+            {
+                if (targetStoneId == null || targetPoint == null || !_stones.TryGetValue(targetStoneId.Value, out target)
+                    || target.Owner != player || !target.CanBeShot)
+                    return CommandResult.InvalidTarget;
+                float reach = def.LaunchReachWidths * _settings.StoneRadius * 2f;
+                if (!LaunchLanding.IsValid(_settings.BoardHalfSize, _stones.Values, target, targetPoint.Value, reach, def.LaunchCornerZone))
+                    return CommandResult.InvalidTarget;
+            }
+            else if (def.TargetsPoint)
             {
                 if (targetPoint == null || new BoardRules(_settings.BoardHalfSize).IsOut(targetPoint.Value))
                     return CommandResult.InvalidTarget;
@@ -353,6 +365,9 @@ namespace Alkkagi.Core
             }
             if (def.TargetsPoint)
                 _zones.Add(new BoardZone(player, def.Id, targetPoint.Value, def.ZoneRadius, Turn + def.ZoneTurns));
+            if (def.ReplacesShot) _shotReplaced = true;
+            // The launch is this turn's shot: the shooter simulates it and commits like any other.
+            if (def.LaunchesStone) Phase = MatchPhase.Simulating;
             return CommandResult.Ok;
         }
 
@@ -826,6 +841,7 @@ namespace Alkkagi.Core
             ExpireEffects();
             _zones.RemoveAll(zone => zone.UntilTurn < Turn);
             Phase = MatchPhase.Aim;
+            _shotReplaced = false;
             ReturnIronHearts();
             RollReturn();
         }
@@ -946,6 +962,7 @@ namespace Alkkagi.Core
             foreach (var loadout in _loadouts) loadout.RechargeAll();
 
             Phase = MatchPhase.Aim;
+            _shotReplaced = false;
             _skippedPlayers.Clear();
         }
 

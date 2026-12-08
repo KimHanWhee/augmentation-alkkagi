@@ -14,6 +14,8 @@ namespace Alkkagi.Gameplay.Augments
         public Stone ShotStone { get; internal set; }
         /// <summary>Who had the active being applied approved (set just before ActiveAugment.Apply).</summary>
         public int User { get; internal set; }
+        /// <summary>The spot the active being applied was aimed at, or null (set just before ActiveAugment.Apply).</summary>
+        public Vector2? TargetPoint { get; internal set; }
 
         internal AugmentContext(AugmentRuntime runtime, Board board)
         {
@@ -336,19 +338,20 @@ namespace Alkkagi.Gameplay.Augments
         }
 
         /// <summary>대화가 된다: an opponent's active acts as the player's for this turn (hooks included).</summary>
-        public void ApplyBorrowed(int player, string borrowedId, Stone target)
+        public void ApplyBorrowed(int player, string borrowedId, Stone target, Vector2? point = null)
         {
             var borrowed = _library.Find(borrowedId);
             if (borrowed == null) return;
             _borrowedThisTurn.Add((player, borrowed));
-            ApplyActive(player, borrowedId, target);
+            ApplyActive(player, borrowedId, target, point);
         }
 
-        public void ApplyActive(int player, string augmentId, Stone target)
+        public void ApplyActive(int player, string augmentId, Stone target, Vector2? point = null)
         {
             if (!(_library.Find(augmentId) is ActiveAugment active)) return;
             _usedThisTurn.Add((player, augmentId));
             _context.User = player;
+            _context.TargetPoint = point;
             active.Apply(_context, target);
         }
     }

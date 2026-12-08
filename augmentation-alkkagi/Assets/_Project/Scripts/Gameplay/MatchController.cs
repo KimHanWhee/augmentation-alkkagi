@@ -83,6 +83,8 @@ namespace Alkkagi.Gameplay
         public AugmentRuntime Augments => _augments;
         /// <summary>Active augment waiting for the player to click a target stone, or null.</summary>
         public ActiveAugment Targeting { get; private set; }
+        /// <summary>메테오 잼: the stone picked to launch, while its landing spot is still being picked.</summary>
+        public Stone LaunchStone { get; private set; }
         /// <summary>대화가 된다 pressed: waiting for the player to pick which opponent active to borrow, or null.</summary>
         public ActiveAugment Borrowing { get; private set; }
         // The borrowing augment behind the current Targeting (the target click then sends both), or null.
@@ -442,6 +444,23 @@ namespace Alkkagi.Gameplay
 
         private bool InterceptPlacementClick(Vector2 world)
         {
+            if (Targeting != null && Targeting.LaunchesStone)
+            {
+                // Until a stone is picked, a click on the empty board does nothing (targeting stays open).
+                if (LaunchStone == null) return true;
+                if (CanLand(world))
+                {
+                    var use = TargetedUse();
+                    use.targetStoneId = LaunchStone.Id;
+                    use.targetX = world.x;
+                    use.targetY = world.y;
+                    _net.SendUseAugment(use);
+                    SetTargeting(null);
+                    StateChanged?.Invoke();
+                }
+                else Notice?.Invoke("거기에는 내려찍을 수 없어요");
+                return true;
+            }
             if (Targeting != null && Targeting.Target == AugmentTarget.Point)
             {
                 // Clicks anywhere off the board keep targeting open, like a click on a stone that can't be picked.
@@ -469,7 +488,19 @@ namespace Alkkagi.Gameplay
                 _board.ShowZoneGhost(world, Targeting.ZoneRadius, Targeting.Zone, CurrentPlayer, _board.IsInside(world));
             else _board.HideZoneGhost();
             if (IsLocalPlacing) _board.ShowPlacementGhost(world, Placer, _board.IsFreeSpot(world));
+            else if (Targeting != null && Targeting.LaunchesStone && LaunchStone != null)
+                _board.ShowPlacementGhost(world, CurrentPlayer, CanLand(world));
             else _board.HidePlacementGhost();
+        }
+
+        /// <summary>메테오 잼: the picked stone may land here (same rule the authority checks).</summary>
+        private bool CanLand(Vector2 world)
+        {
+            if (Targeting == null || LaunchStone == null || LaunchStone.IsOut) return false;
+            _board.CollectTurnState(_liveBuffer, _outBuffer);
+            var launched = _liveBuffer.Find(s => s.Id == LaunchStone.Id);
+            float reach = Targeting.LaunchReachWidths * _board.StoneRadius * 2f;
+            return LaunchLanding.IsValid(_board.HalfSize, _liveBuffer, launched, world.ToNumerics(), reach, Targeting.LaunchCornerZone);
         }
 
         private void EndPlacement()
@@ -481,6 +512,17 @@ namespace Alkkagi.Gameplay
         private bool InterceptTargetClick(Stone stone)
         {
             if (Targeting == null) return false;
+            if (Targeting.LaunchesStone)
+            {
+                // First the stone (another of yours switches the pick), then the spot (InterceptPlacementClick).
+                if (IsValidTarget(stone))
+                {
+                    LaunchStone = stone;
+                    _board.HighlightTargets(s => s == LaunchStone);
+                    StateChanged?.Invoke();
+                }
+                return true;
+            }
             // A click on a stone that isn't a valid target just keeps targeting open.
             if (IsValidTarget(stone))
             {
@@ -495,11 +537,15 @@ namespace Alkkagi.Gameplay
 
         /// <summary>The stone can be picked for the augment currently waiting for a target.</summary>
         public bool IsValidTarget(Stone stone) =>
-            Targeting != null && !stone.IsOut && AugmentTargeting.Allows(Targeting.Target, stone.Owner, CurrentPlayer);
+            Targeting != null && !stone.IsOut && AugmentTargeting.Allows(Targeting.Target, stone.Owner, CurrentPlayer)
+            // A launch is the turn's shot: only a stone that could be shot.
+            && !(Targeting.LaunchesStone && stone.IsFrozen);
 
         private void SetTargeting(ActiveAugment augment)
         {
             Targeting = augment;
+            LaunchStone = null;
+            _board.HidePlacementGhost();
             _borrowVia = null;
             if (augment == null) Borrowing = null;
             _board.HighlightTargets(augment != null ? (Predicate<Stone>)IsValidTarget : null);
@@ -761,11 +807,23 @@ namespace Alkkagi.Gameplay
             var target = msg.targetStoneId.HasValue ? FindStone(msg.targetStoneId.Value) : null;
             // Borrowed (대화가 된다): the opponent's active is the one that acts, zone and popup included.
             bool borrowed = !string.IsNullOrEmpty(msg.borrowAugmentId);
-            if (borrowed) _augments.ApplyBorrowed(player, msg.borrowAugmentId, target);
-            else _augments.ApplyActive(player, msg.augmentId, target);
             var augment = _augments.Library.Find(borrowed ? msg.borrowAugmentId : msg.augmentId);
             Vector2? point = msg.targetX.HasValue && msg.targetY.HasValue ? new Vector2(msg.targetX.Value, msg.targetY.Value) : (Vector2?)null;
-            if (point.HasValue && augment is ActiveAugment active)
+            var active = augment as ActiveAugment;
+            if (active != null && active.LaunchesStone && target != null)
+            {
+                // NETWORK.md: the approval is this turn's shot. The shooter simulates it from here like a SHOOT.
+                if (IsLocalTurn)
+                {
+                    SetTargeting(null);
+                    _shotUnconfirmed = true;
+                    _augments.BeginShot(target);
+                }
+                if (View == MatchView.Aiming) SetView(MatchView.Simulating);
+            }
+            if (borrowed) _augments.ApplyBorrowed(player, msg.borrowAugmentId, target, point);
+            else _augments.ApplyActive(player, msg.augmentId, target, point);
+            if (point.HasValue && active != null && active.Target == AugmentTarget.Point)
                 _board.AddZone(new Board.ZoneView(player, point.Value, active.ZoneRadius, augment.Zone));
             // Pop the name where it acted: the target or spot, else the stone just shot (known only to the shooter).
             var where = target != null ? target.Position : point ?? (_augments.Context.ShotStone != null ? _augments.Context.ShotStone.Position : (Vector2?)null);

@@ -25,6 +25,11 @@ namespace Alkkagi.Core.Augments
         AnyStone,
         /// <summary>A spot on the board rather than a stone (e.g. a zone's center).</summary>
         Point,
+        /// <summary>
+        /// One of the user's own stones and where it lands (메테오 잼). Using it is the turn's shot: the stone flies
+        /// there without touching anything, and the turn goes straight to Simulating.
+        /// </summary>
+        OwnStoneAndPoint,
     }
 
     /// <summary>
@@ -70,7 +75,8 @@ namespace Alkkagi.Core.Augments
             switch (target)
             {
                 case AugmentTarget.OpponentStone: return stoneOwner != user;
-                case AugmentTarget.OwnStone: return stoneOwner == user;
+                case AugmentTarget.OwnStone:
+                case AugmentTarget.OwnStoneAndPoint: return stoneOwner == user;
                 case AugmentTarget.AnyStone: return true;
                 default: return false;
             }
@@ -113,11 +119,18 @@ namespace Alkkagi.Core.Augments
         public int ZoneTurns { get; }
         /// <summary>On use: how many more turn ends every other player's passives stay off after the current turn. 0 = none.</summary>
         public int SuppressPassiveTurns { get; }
+        /// <summary>Takes the place of this turn's shot (에네르기파, 메테오 잼): only one such augment per turn.</summary>
+        public bool ReplacesShot { get; }
+        /// <summary>OwnStoneAndPoint: farthest landing spot from the stone, in stone widths (diameters), center to center.</summary>
+        public float LaunchReachWidths { get; }
+        /// <summary>OwnStoneAndPoint: side of the square in each board corner it may not land in, in world units.</summary>
+        public float LaunchCornerZone { get; }
 
         public AugmentDef(string id, AugmentKind kind, AugmentWindow window = AugmentWindow.None, int chargesPerRound = 0,
             AugmentTarget target = AugmentTarget.None, string targetEffectId = null, int targetEffectTurns = 0,
             AugmentTurnEffect turnEffect = AugmentTurnEffect.None, AugmentRule rule = AugmentRule.None,
-            float ruleZone = 0f, int ruleTurns = 0, float zoneRadius = 0f, int zoneTurns = 0, int suppressPassiveTurns = 0, float ruleChance = 0f, bool borrowsActive = false)
+            float ruleZone = 0f, int ruleTurns = 0, float zoneRadius = 0f, int zoneTurns = 0, int suppressPassiveTurns = 0, float ruleChance = 0f, bool borrowsActive = false,
+            bool replacesShot = false, float launchReachWidths = 0f, float launchCornerZone = 0f)
         {
             if (string.IsNullOrEmpty(id)) throw new ArgumentException("Augment id is required.", nameof(id));
             if (chargesPerRound < 0) throw new ArgumentOutOfRangeException(nameof(chargesPerRound));
@@ -148,6 +161,10 @@ namespace Alkkagi.Core.Augments
             if (suppressPassiveTurns < 0) throw new ArgumentOutOfRangeException(nameof(suppressPassiveTurns));
             if (kind == AugmentKind.Passive && suppressPassiveTurns > 0)
                 throw new ArgumentException($"Passive augment '{id}' cannot switch off passives.", nameof(suppressPassiveTurns));
+            if (replacesShot && (kind != AugmentKind.Active || window != AugmentWindow.Aim))
+                throw new ArgumentException($"Augment '{id}' replaces the shot, so it must be an active used while aiming.");
+            if (target == AugmentTarget.OwnStoneAndPoint && (!replacesShot || launchReachWidths <= 0f || launchCornerZone < 0f))
+                throw new ArgumentException($"Augment '{id}' launches a stone: it replaces the shot and needs a reach.");
 
             Id = id;
             Kind = kind;
@@ -165,9 +182,13 @@ namespace Alkkagi.Core.Augments
             ZoneRadius = zoneRadius;
             ZoneTurns = zoneTurns;
             SuppressPassiveTurns = suppressPassiveTurns;
+            ReplacesShot = replacesShot;
+            LaunchReachWidths = launchReachWidths;
+            LaunchCornerZone = launchCornerZone;
         }
 
         public bool NeedsTarget => Target != AugmentTarget.None;
         public bool TargetsPoint => Target == AugmentTarget.Point;
+        public bool LaunchesStone => Target == AugmentTarget.OwnStoneAndPoint;
     }
 }
