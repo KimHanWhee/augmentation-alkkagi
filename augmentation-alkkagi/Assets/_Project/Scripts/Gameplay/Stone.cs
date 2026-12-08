@@ -143,6 +143,29 @@ namespace Alkkagi.Gameplay
             _body.AddForce(impulse, ForceMode2D.Impulse);
         }
 
+        /// <summary>
+        /// Pass through <paramref name="other"/> until the two are apart, so a stone sent away from a touching one
+        /// doesn't graze it again on the way out (이그나이트 패스).
+        /// </summary>
+        public void IgnoreUntilApart(Stone other)
+        {
+            if (!isActiveAndEnabled || other == null) return;
+            Physics2D.IgnoreCollision(_collider, other._collider, true);
+            StartCoroutine(IgnoreRoutine(other));
+        }
+
+        private const float ApartMargin = 1.1f;
+
+        private IEnumerator IgnoreRoutine(Stone other)
+        {
+            var wait = new WaitForFixedUpdate();
+            // A little past touching, so they don't catch again on the very next step.
+            float apart = (Radius + other.Radius) * ApartMargin;
+            while (other != null && !other.IsOut && !IsOut && (other.Position - Position).sqrMagnitude < apart * apart)
+                yield return wait;
+            if (other != null) Physics2D.IgnoreCollision(_collider, other._collider, false);
+        }
+
         public void Stop()
         {
             _body.linearVelocity = Vector2.zero;

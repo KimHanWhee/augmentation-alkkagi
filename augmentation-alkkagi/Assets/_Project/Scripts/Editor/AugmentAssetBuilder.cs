@@ -107,6 +107,14 @@ namespace Alkkagi.Editor
                     so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
                 }));
 
+            augments.Add(Make<IgnitePassAugment>("ignite_pass", "이그나이트 패스",
+                "조준 중 사용 · 라운드 1회\n이번 샷이 내 다른 돌을 맞히면, 맞은 돌은 그 자리에 버티고\n쏜 돌이 가장 가까운 상대 돌을 향해 2배 속도로 튕겨 나갑니다.",
+                so =>
+                {
+                    SetInt(so, "_chargesPerRound", 1);
+                    so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
+                }));
+
             SetObject(augments.Find(a => a.Id == "mirror"), "_crack", UiFactory.LoadSprite(CrackSpritePath));
             SetEnum(augments.Find(a => a.Id == "domain"), "_target", (int)AugmentTarget.Point);
             SetObject(augments.Find(a => a.Id == "domain"), "_circle", UiFactory.LoadWorldSprite(ZoneSpritePath));
