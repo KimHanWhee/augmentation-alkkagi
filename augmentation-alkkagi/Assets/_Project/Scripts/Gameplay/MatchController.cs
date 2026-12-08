@@ -446,6 +446,9 @@ namespace Alkkagi.Gameplay
         {
             if (Targeting != null && Targeting.LaunchesStone)
             {
+                // A press on a stone that may be picked goes on to the stone click (first pick, or switching).
+                var pressed = Physics2D.OverlapPoint(world);
+                if (pressed != null && pressed.TryGetComponent(out Stone under) && IsValidTarget(under)) return false;
                 // Until a stone is picked, a click on the empty board does nothing (targeting stays open).
                 if (LaunchStone == null) return true;
                 if (CanLand(world))
