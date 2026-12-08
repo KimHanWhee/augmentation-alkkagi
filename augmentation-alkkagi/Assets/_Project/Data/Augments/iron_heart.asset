@@ -19,7 +19,7 @@ MonoBehaviour:
     \uC790\uB9AC(\uB9C9\uD600 \uC788\uC73C\uBA74 \uAC00\uC7A5 \uAC00\uAE4C\uC6B4
     \uBE48 \uACF3)\uB85C \uB3CC\uC544\uC635\uB2C8\uB2E4.\n\uB3CC\uC544\uC628 \uB4A4\uB85C\uB294
     \uB0B4 \uB3CC \uC804\uBD80 \uBB34\uAC8C +30% \xB7 \uD30C\uC6CC +15%."
-  _icon: {fileID: 0}
+  _icon: {fileID: 7408313699400850184, guid: 70a02e48d27c6a944bc9bebc6d741ac9, type: 3}
   _chargesPerRound: 1
   _returnTurns: 3
   _massMultiplier: 1.3

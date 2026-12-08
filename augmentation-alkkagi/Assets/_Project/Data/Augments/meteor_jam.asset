@@ -21,7 +21,7 @@ MonoBehaviour:
     \uAD6C\uC5ED \uC81C\uC678).\n\uCC29\uC9C0 \uC9C0\uC810\uC5D0 \uAC00\uAE4C\uC6B4
     \uB3CC\uC77C\uC218\uB85D \uAC15\uD558\uAC8C \uBC00\uB824\uB098\uC694. \uB0B4
     \uB3CC\uB3C4 \uBC00\uB9BD\uB2C8\uB2E4."
-  _icon: {fileID: 0}
+  _icon: {fileID: -3288978044308596640, guid: 3f598757a5f3b5b4e904ec3abea32048, type: 3}
   _chargesPerRound: 1
   _window: 1
   _target: 5

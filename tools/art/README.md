@@ -37,8 +37,9 @@ background) and pass its column count and ids:
 python tools/art/slice_icons.py tools/art/source/icons_sheet_2.png augmentation-alkkagi/Assets/_Project/Art/Icons 3 hawaii,domain,energy_wave
 ```
 
-Later sheets so far: `icons_sheet_2.png` (hawaii, domain, energy_wave) and `icons_sheet_3.png`
-(dolbao, talk, tasty_hand), both 3 columns.
+Later sheets so far: `icons_sheet_2.png` (hawaii, domain, energy_wave), `icons_sheet_3.png`
+(dolbao, talk, tasty_hand) and `icons_sheet_4.png` (misdirection, in_the_zone, iron_heart, ignite_pass,
+meteor_jam: 2 rows), all 3 columns.
 
 ## Zone circle (영역전개)
 `source/zone_circle_raw.png` is the Scenario output (white circle with navy outlines, transparent). It is

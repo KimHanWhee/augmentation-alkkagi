@@ -20,7 +20,7 @@ MonoBehaviour:
     \uC54A\uC73C\uBA70,\n\uC774 \uB3CC\uB85C \uC3D8\uBA74 \uBB34\uAC8C 2\uBC30 \xB7
     \uB109\uBC31 1.5\uBC30 \xB7 \uD30C\uC6CC +30%. \uD6A8\uACFC\uAC00 \uB05D\uB098\uBA74
     \uAE68\uC838\uC11C \uC544\uC6C3\uB429\uB2C8\uB2E4."
-  _icon: {fileID: 0}
+  _icon: {fileID: -4325219017128614132, guid: dc7ed1d3ebcb6d3439ac181606c947dd, type: 3}
   _chargesPerRound: 1
   _window: 1
   _target: 2
