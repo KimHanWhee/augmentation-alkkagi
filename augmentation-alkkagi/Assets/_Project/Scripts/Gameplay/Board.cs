@@ -44,6 +44,10 @@ namespace Alkkagi.Gameplay
         private bool _remote;
         private Feel.CameraShake _cameraShake;
         private InTheZoneSpec _inTheZone = InTheZoneSpec.Plain;
+        private readonly List<Stone> _appeared = new List<Stone>();
+
+        /// <summary>Stones the last confirmed state brought onto the board (copies, returns), e.g. for a return's look.</summary>
+        public IReadOnlyList<Stone> LastAppeared => _appeared;
         // 존: how many physics steps ahead an incoming opponent stone braces the stone it is about to hit.
         private const float BraceLookAheadSteps = 2f;
 
@@ -322,10 +326,13 @@ namespace Alkkagi.Gameplay
                 SetInTheZone(stone, data.HasEffect(StoneEffects.InTheZone));
             }
             // Whatever is left is new to this board, or came back after falling (a rewind).
+            _appeared.Clear();
             foreach (var data in byId.Values)
             {
                 RemoveFallen(data.Id);
-                CreateStone(data).PopIn();
+                var created = CreateStone(data);
+                created.PopIn();
+                _appeared.Add(created);
                 changed = true;
             }
             if (changed) RefreshStats();

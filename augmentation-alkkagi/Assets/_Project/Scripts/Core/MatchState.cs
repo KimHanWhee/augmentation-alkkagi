@@ -96,6 +96,23 @@ namespace Alkkagi.Core
         // Actives used this turn whose effect lands when the turn is committed.
         private readonly List<AugmentDef> _turnEffects = new List<AugmentDef>();
         private readonly List<BoardZone> _zones = new List<BoardZone>();
+        // 철심: where each stone started the round, and the lost stone each holder is waiting for.
+        private readonly Dictionary<int, Vector2> _roundStartSpots = new Dictionary<int, Vector2>();
+        private readonly Dictionary<int, IronHeartReturn> _ironHearts = new Dictionary<int, IronHeartReturn>();
+
+        private readonly struct IronHeartReturn
+        {
+            public readonly int StoneId;
+            public readonly int ReturnTurn;
+            public readonly AugmentInstance Instance;
+
+            public IronHeartReturn(int stoneId, int returnTurn, AugmentInstance instance)
+            {
+                StoneId = stoneId;
+                ReturnTurn = returnTurn;
+                Instance = instance;
+            }
+        }
         // 진.보 succeeded: who is placing, and who moves after (a rewind may have claimed the next turn).
         private int _placer = NoPlayer;
         private int _afterPlacement = NoPlayer;
@@ -412,6 +429,7 @@ namespace Alkkagi.Core
                 }
             }
             _turnEffects.Clear();
+            NoteIronHeartLosses(outStoneIds, ownerBefore);
 
             // A stone the opponent's rewind brought back was never really knocked out: 경화수월 counters 진.보.
             bool knockedOutOpponent = false;
@@ -808,19 +826,21 @@ namespace Alkkagi.Core
             ExpireEffects();
             _zones.RemoveAll(zone => zone.UntilTurn < Turn);
             Phase = MatchPhase.Aim;
+            ReturnIronHearts();
             RollReturn();
         }
 
         /// <summary>
         /// 돌바오 돌아오는 주파수, at the start of the holder's own turn while they have lost stones: one more stack, then
         /// a roll at stacks × chance. A hit brings one stone back at the free spot nearest the center and clears the stacks.
-        /// Either way it is reported (a miss as failed) so every screen can show it.
+        /// Either way it is reported (a miss as failed) so every screen can show it. A stone 철심 is about to bring back
+        /// doesn't count as lost, so with both the stacks only start from the second loss.
         /// </summary>
         private void RollReturn()
         {
             foreach (var (player, instance) in RuleHolders(AugmentRule.ReturnChance))
             {
-                if (player != CurrentPlayer || !IsStillIn(player) || AliveCount(player) >= _settings.StonesPerPlayer) continue;
+                if (player != CurrentPlayer || !IsStillIn(player) || AliveCount(player) + WaitingIronHearts(player) >= _settings.StonesPerPlayer) continue;
                 instance.AddStack();
                 float chance = Math.Min(1f, instance.Stacks * instance.Def.RuleChance);
                 bool returned = _augments.Random.NextDouble() < chance
@@ -907,6 +927,9 @@ namespace Alkkagi.Core
 
             _stones.Clear();
             foreach (var stone in StoneLayout.CreateRows(_settings)) _stones.Add(stone.Id, stone);
+            _roundStartSpots.Clear();
+            foreach (var stone in _stones.Values) _roundStartSpots[stone.Id] = stone.Position;
+            _ironHearts.Clear();
             _nextStoneId = _stones.Count == 0 ? 0 : _stones.Keys.Max() + 1;
             _turnEffects.Clear();
             _zones.Clear();
@@ -967,8 +990,61 @@ namespace Alkkagi.Core
                     break;
                 }
             }
+            var ownerBefore = new Dictionary<int, int>(broken.Count);
+            foreach (int id in broken) ownerBefore[id] = _stones[id].Owner;
             foreach (int id in broken) _stones.Remove(id);
+            NoteIronHeartLosses(broken, ownerBefore);
         }
+
+        /// <summary>
+        /// 철심: the first stone each holder loses this round (and that a rewind didn't bring back) starts waiting.
+        /// Stones a rule kept on the board (cushion, rope) never get here.
+        /// </summary>
+        private void NoteIronHeartLosses(IEnumerable<int> lostIds, Dictionary<int, int> ownerBefore)
+        {
+            foreach (var (player, instance) in RuleHolders(AugmentRule.IronHeart))
+            {
+                if (!instance.CanUse || _ironHearts.ContainsKey(player) || !IsStillIn(player)) continue;
+                foreach (int id in lostIds)
+                {
+                    if (_stones.ContainsKey(id) || !ownerBefore.TryGetValue(id, out int owner) || owner != player) continue;
+                    _ironHearts[player] = new IronHeartReturn(id, Turn + instance.Def.RuleTurns, instance);
+                    break;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 철심: at the start of the turn after the last waiting turn end, the stone comes back to where it started the
+        /// round (or the nearest free spot), and the charge is spent: that is what switches the holder's boost on.
+        /// A holder already out of the round gets nothing back; with no free spot at all it waits another turn.
+        /// </summary>
+        private void ReturnIronHearts()
+        {
+            if (_ironHearts.Count == 0) return;
+            foreach (int player in new List<int>(_ironHearts.Keys))
+            {
+                var pending = _ironHearts[player];
+                if (!IsStillIn(player))
+                {
+                    _ironHearts.Remove(player);
+                    continue;
+                }
+                if (pending.ReturnTurn > Turn) continue;
+                _roundStartSpots.TryGetValue(pending.StoneId, out var home);
+                float radius = _settings.StoneRadius;
+                bool found = StonePlacement.TryFindSpot(_settings, _stones.Values, home, radius, true, radius * 2f, out var spot)
+                    || StonePlacement.TryFindSpot(_settings, _stones.Values, Vector2.Zero, radius, true, radius * 2f, out spot);
+                if (!found) continue;
+                _stones[pending.StoneId] = new StoneData(pending.StoneId, player, spot, Vector2.Zero, radius);
+                pending.Instance.Consume();
+                _ironHearts.Remove(player);
+                _triggers.Add(new AugmentTrigger(player, pending.Instance.Def.Id));
+            }
+        }
+
+        /// <summary>Stones a 철심 holder lost and is still waiting to get back (0 or 1).</summary>
+        private int WaitingIronHearts(int player) => _ironHearts.ContainsKey(player) ? 1 : 0;
 
         /// <summary>Players still in who have no stones left lose together (a turn end with no shot to resolve).</summary>
         private TurnOutcome EliminateEmptied()

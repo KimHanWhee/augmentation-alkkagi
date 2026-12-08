@@ -7,8 +7,19 @@ namespace Alkkagi.Gameplay.Augments
     {
         /// <summary>The owner's stones still on the board.</summary>
         public int AliveStones { get; }
+        private readonly AugmentRuntime _runtime;
+        private readonly int _player;
 
-        public StatsContext(int aliveStones) => AliveStones = aliveStones;
+        public StatsContext(int aliveStones, AugmentRuntime runtime = null, int player = -1)
+        {
+            AliveStones = aliveStones;
+            _runtime = runtime;
+            _player = player;
+        }
+
+        /// <summary>The owner's charges left this round for a round-limited augment (e.g. 철심 is on once it spent it).</summary>
+        public int ChargesLeft(Augment augment) =>
+            _runtime == null ? AugmentRuntime.Untracked : _runtime.ChargesLeft(_player, augment.Id);
     }
 
     /// <summary>Per-player physical stats of stones, after augments have modified the config baseline.</summary>

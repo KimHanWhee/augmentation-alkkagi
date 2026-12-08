@@ -125,7 +125,12 @@ namespace Alkkagi.Editor
                     SetInt(so, "_targetEffectTurns", 2);
                 }));
 
+            augments.Add(Make<IronHeartAugment>("iron_heart", "철심",
+                "라운드 1회\n이번 라운드에 처음 아웃된 내 돌이 3턴 뒤 처음 자리(막혀 있으면 가장 가까운 빈 곳)로 돌아옵니다.\n돌아온 뒤로는 내 돌 전부 무게 +30% · 파워 +15%.",
+                so => SetInt(so, "_chargesPerRound", 1)));
+
             SetObject(augments.Find(a => a.Id == "mirror"), "_crack", UiFactory.LoadSprite(CrackSpritePath));
+            SetObject(augments.Find(a => a.Id == "iron_heart"), "_auraMaterial", GoldFlameMaterial());
             SetObject(augments.Find(a => a.Id == "ignite_pass"), "_trailMaterial", TrailMaterial());
             SetObject(augments.Find(a => a.Id == "in_the_zone"), "_look._material", TrailMaterial());
             SetEnum(augments.Find(a => a.Id == "in_the_zone"), "_target", (int)AugmentTarget.OwnStone);
@@ -209,6 +214,25 @@ namespace Alkkagi.Editor
             if (material != null) return material;
             material = new Material(Shader.Find(ParticleShader));
             AssetDatabase.CreateAsset(material, TrailMaterialPath);
+            return material;
+        }
+
+        private const string GoldFlameMaterialPath = "Assets/_Project/Art/Effects/GoldFlameParticle.mat";
+        // The flame art recolored gold: tinting the orange one can only make it redder.
+        private const string GoldFlameTexturePath = "Assets/_Project/Art/Effects/effect_flame_gold.png";
+
+        /// <summary>Gold flames (철심).</summary>
+        private static Material GoldFlameMaterial()
+        {
+            var material = AssetDatabase.LoadAssetAtPath<Material>(GoldFlameMaterialPath);
+            if (material == null)
+            {
+                material = new Material(Shader.Find(ParticleShader));
+                AssetDatabase.CreateAsset(material, GoldFlameMaterialPath);
+            }
+            material.color = Color.white;
+            material.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(GoldFlameTexturePath);
+            EditorUtility.SetDirty(material);
             return material;
         }
 

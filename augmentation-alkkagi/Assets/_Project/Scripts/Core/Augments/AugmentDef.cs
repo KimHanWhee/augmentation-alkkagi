@@ -55,6 +55,11 @@ namespace Alkkagi.Core.Augments
         /// chance to bring one stone back near the center (stacks then reset).
         /// </summary>
         ReturnChance,
+        /// <summary>
+        /// 철심: the owner's first stone lost in a round comes back RuleTurns turn ends later (the turn it was lost
+        /// counts) at its round-start spot, or the nearest free one. That spends the round's charge.
+        /// </summary>
+        IronHeart,
     }
 
     public static class AugmentTargeting
@@ -131,6 +136,8 @@ namespace Alkkagi.Core.Augments
                 throw new ArgumentException($"Augment '{id}' needs a corner zone size and turn count.");
             if (borrowsActive && (kind != AugmentKind.Active || target != AugmentTarget.None || turnEffect != AugmentTurnEffect.None))
                 throw new ArgumentException($"Borrowing augment '{id}' must be a plain active: the borrowed one brings the effect.");
+            if (rule == AugmentRule.IronHeart && (ruleTurns < 1 || chargesPerRound < 1))
+                throw new ArgumentException($"Augment '{id}' needs a turn count and a charge per round.");
             if (rule == AugmentRule.ReturnChance && (ruleChance <= 0f || ruleChance > 1f))
                 throw new ArgumentException($"Augment '{id}' needs a chance per stack in (0, 1].", nameof(ruleChance));
             if (kind == AugmentKind.Passive && turnEffect != AugmentTurnEffect.None)

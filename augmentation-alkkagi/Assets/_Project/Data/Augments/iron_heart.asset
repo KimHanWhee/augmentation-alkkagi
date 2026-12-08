@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 56a59ecfd6be5b541b64f09dfeda7587, type: 3}
+  m_Name: iron_heart
+  m_EditorClassIdentifier: Alkkagi.Augments::Alkkagi.Augments.IronHeartAugment
+  _id: iron_heart
+  _displayName: "\uCCA0\uC2EC"
+  _description: "\uB77C\uC6B4\uB4DC 1\uD68C\n\uC774\uBC88 \uB77C\uC6B4\uB4DC\uC5D0
+    \uCC98\uC74C \uC544\uC6C3\uB41C \uB0B4 \uB3CC\uC774 3\uD134 \uB4A4 \uCC98\uC74C
+    \uC790\uB9AC(\uB9C9\uD600 \uC788\uC73C\uBA74 \uAC00\uC7A5 \uAC00\uAE4C\uC6B4
+    \uBE48 \uACF3)\uB85C \uB3CC\uC544\uC635\uB2C8\uB2E4.\n\uB3CC\uC544\uC628 \uB4A4\uB85C\uB294
+    \uB0B4 \uB3CC \uC804\uBD80 \uBB34\uAC8C +30% \xB7 \uD30C\uC6CC +15%."
+  _icon: {fileID: 0}
+  _chargesPerRound: 1
+  _returnTurns: 3
+  _massMultiplier: 1.3
+  _impulseMultiplier: 1.495
+  _auraMaterial: {fileID: 2100000, guid: 2495b12ca9fcdff4aac31810066985f1, type: 2}
+  _pillarDelay: 0.25
+  _pillarHeight: 2.5
+  _pillarWidthScale: 1.4
+  _pillarGlow: {r: 1, g: 0.72, b: 0.15, a: 0.8}
+  _pillarCore: {r: 1, g: 0.95, b: 0.6, a: 1}
+  _pillarCoreWidthScale: 0.4
+  _pillarRiseSeconds: 0.12
+  _pillarFadeSeconds: 0.6
+  _ringScale: 2.5
+  _ringSeconds: 0.45

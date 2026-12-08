@@ -254,7 +254,7 @@ namespace Alkkagi.Gameplay.Augments
         public StoneStats StatsFor(int player, StoneStats baseline)
         {
             var stats = baseline;
-            var context = new StatsContext(AliveStones(player));
+            var context = new StatsContext(AliveStones(player), this, player);
             foreach (var augment in _owned[player])
             {
                 if (Works(player, augment)) augment.ModifyStats(ref stats, context);
@@ -265,7 +265,7 @@ namespace Alkkagi.Gameplay.Augments
         /// <summary>The first aura any of the player's augments wants right now, or null.</summary>
         public Material AuraFor(int player)
         {
-            var context = new StatsContext(AliveStones(player));
+            var context = new StatsContext(AliveStones(player), this, player);
             foreach (var augment in _owned[player])
             {
                 if (!Works(player, augment)) continue;
