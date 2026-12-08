@@ -90,6 +90,7 @@ namespace Alkkagi.Gameplay
             _renderer.sprite = sprite != null ? sprite : PlaceholderSprites.Circle;
             _renderer.color = color;
             transform.localScale = Vector3.one * (config.StoneRadius * 2f);
+            _restScale = transform.localScale;
             // Sprite is 1 unit across, so a 0.5 radius matches it at any scale.
             _collider.radius = 0.5f;
 
@@ -291,6 +292,8 @@ namespace Alkkagi.Gameplay
         public void FlyTo(Vector2 position) => _body.MovePosition(position);
 
         private Vector3 _groundScale;
+        /// <summary>The stone's diameter scale at rest; the live scale also carries pop-in and lift animations.</summary>
+        private Vector3 _restScale = Vector3.one;
         private int _groundSortingOrder;
         private bool _lifted;
 
@@ -336,7 +339,7 @@ namespace Alkkagi.Gameplay
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.position = at;
-            go.transform.localScale = _lifted ? _groundScale : transform.localScale;
+            go.transform.localScale = _restScale;
             var copy = go.AddComponent<SpriteRenderer>();
             copy.sprite = _renderer.sprite;
             copy.color = _renderer.color;
@@ -392,7 +395,7 @@ namespace Alkkagi.Gameplay
         /// <summary>Grow in from small, so a stone that changed or appeared catches the eye.</summary>
         public void PopIn()
         {
-            if (isActiveAndEnabled) StartCoroutine(PopRoutine(transform.localScale));
+            if (isActiveAndEnabled) StartCoroutine(PopRoutine(_restScale));
         }
 
         private IEnumerator PopRoutine(Vector3 fullScale)
@@ -428,8 +431,9 @@ namespace Alkkagi.Gameplay
         {
             var go = new GameObject("Aura");
             go.transform.SetParent(transform, false);
-            // The stone is scaled to its diameter; undo that so the numbers above are world units.
-            go.transform.localScale = Vector3.one / Mathf.Max(transform.localScale.x, 0.0001f);
+            // The stone is scaled to its diameter; undo that so the numbers above are world units. The rest scale,
+            // not the live one: a stone that pops in (e.g. 철심 bringing it back) is tiny for a moment.
+            go.transform.localScale = Vector3.one / Mathf.Max(_restScale.x, 0.0001f);
             var particles = go.AddComponent<ParticleSystem>();
             particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
 
