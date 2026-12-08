@@ -30,6 +30,9 @@ namespace Alkkagi.Gameplay
         [Tooltip("Placement preview over a free spot / a blocked one.")]
         [SerializeField] private Color _ghostValidColor = new Color(1f, 1f, 1f, 0.55f);
         [SerializeField] private Color _ghostInvalidColor = new Color(1f, 0.35f, 0.3f, 0.45f);
+        [Tooltip("메테오 잼 / 미스디렉션 previews (reach, landing area): fill alpha, then outline alpha.")]
+        [SerializeField, Range(0f, 1f)] private float _reachFillAlpha = 0.18f;
+        [SerializeField, Range(0f, 1f)] private float _reachOutlineAlpha = 0.85f;
 
         private readonly List<Stone> _stones = new List<Stone>();
         private readonly List<int> _outThisShot = new List<int>();
@@ -55,9 +58,13 @@ namespace Alkkagi.Gameplay
             public readonly Color SmokeColor;
             /// <summary>A stone passing over the afterimage reveals it once their overlap is this fraction of touching.</summary>
             public readonly float PassThroughOverlap;
+            /// <summary>Shown over the stone on screens it was hidden from, when it gives itself away.</summary>
+            public readonly string RevealText;
 
-            public MisdirectionLook(float ownerGhostAlpha, float revealSeconds, float revealScale, Color smokeColor, float passThroughOverlap)
+            public MisdirectionLook(float ownerGhostAlpha, float revealSeconds, float revealScale, Color smokeColor, float passThroughOverlap,
+                string revealText = null)
             {
+                RevealText = revealText;
                 OwnerGhostAlpha = ownerGhostAlpha;
                 RevealSeconds = revealSeconds;
                 RevealScale = revealScale;
@@ -100,7 +107,11 @@ namespace Alkkagi.Gameplay
                 var hidden = _hidden[i];
                 if (hidden.Stone != stone) continue;
                 _hidden.RemoveAt(i);
+                bool wasHidden = hidden.Stone != null && hidden.Stone.IsConcealed;
                 if (hidden.Stone != null) hidden.Stone.SetConcealed(false);
+                // Say what happened where the stone turns up, so the surprise reads.
+                if (animate && wasHidden && !string.IsNullOrEmpty(hidden.Look.RevealText))
+                    GameEvents.RaiseFloatingText(hidden.Look.RevealText, hidden.Stone.Position);
                 if (hidden.Ghost == null) continue;
                 if (animate) StartCoroutine(Disperse(hidden.Ghost, hidden.Look));
                 else Destroy(hidden.Ghost.gameObject);
@@ -559,6 +570,77 @@ namespace Alkkagi.Gameplay
         public void HidePlacementGhost()
         {
             if (_placementGhost != null) _placementGhost.enabled = false;
+        }
+
+        /// <summary>A filled circle with an outline, clipped to the board (reach and landing area previews).</summary>
+        private sealed class CircleMark
+        {
+            public SpriteRenderer Fill;
+            public SpriteRenderer Outline;
+        }
+
+        private CircleMark _reach;
+        private CircleMark _landingArea;
+        private SpriteMask _boardMask;
+
+        /// <summary>The circle a picked stone may move within (메테오 잼, 미스디렉션); spots in it can still be refused.</summary>
+        public void ShowReach(Vector2 center, float radius) =>
+            ShowCircle(ref _reach, "Reach", center, radius, _targetHighlightColor, 0);
+
+        public void HideReach() => HideCircle(_reach);
+
+        /// <summary>What a landing there would reach (메테오 잼's shockwave), following the pointer.</summary>
+        public void ShowLandingArea(Vector2 center, float radius, Color color, bool valid) =>
+            ShowCircle(ref _landingArea, "LandingArea", center, radius, valid ? color : _ghostInvalidColor, 1);
+
+        public void HideLandingArea() => HideCircle(_landingArea);
+
+        private void ShowCircle(ref CircleMark mark, string name, Vector2 center, float radius, Color color, int order)
+        {
+            if (_boardMask == null)
+            {
+                // Only the part over the board shows: nothing lands off it anyway.
+                _boardMask = new GameObject("PreviewMask").AddComponent<SpriteMask>();
+                _boardMask.transform.SetParent(transform, false);
+                _boardMask.sprite = PlaceholderSprites.Square;
+            }
+            _boardMask.transform.localScale = Vector3.one * (HalfSize * 2f);
+            _boardMask.enabled = true;
+            if (mark == null)
+            {
+                mark = new CircleMark
+                {
+                    Fill = NewCircleLayer(name + "Fill", PlaceholderSprites.Circle, order),
+                    Outline = NewCircleLayer(name + "Outline", PlaceholderSprites.ThinRing, order),
+                };
+            }
+            foreach (var layer in new[] { mark.Fill, mark.Outline })
+            {
+                layer.transform.position = center;
+                layer.transform.localScale = Vector3.one * (radius * 2f);
+                layer.enabled = true;
+            }
+            mark.Fill.color = new Color(color.r, color.g, color.b, _reachFillAlpha);
+            mark.Outline.color = new Color(color.r, color.g, color.b, _reachOutlineAlpha);
+        }
+
+        private void HideCircle(CircleMark mark)
+        {
+            if (mark == null) return;
+            mark.Fill.enabled = false;
+            mark.Outline.enabled = false;
+        }
+
+        private SpriteRenderer NewCircleLayer(string name, Sprite sprite, int order)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            var layer = go.AddComponent<SpriteRenderer>();
+            layer.sprite = sprite;
+            layer.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
+            // On the board, under the stones.
+            layer.sortingOrder = _surface.sortingOrder + 1 + order;
+            return layer;
         }
 
         /// <summary>Tint the four corner squares of the given size (내가 만든 내 세상이야, owner only).</summary>

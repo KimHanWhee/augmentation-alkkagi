@@ -535,6 +535,9 @@ namespace Alkkagi.Gameplay
             else if (Targeting != null && Targeting.Target == AugmentTarget.OwnStoneAndPoint && LaunchStone != null)
                 _board.ShowPlacementGhost(world, CurrentPlayer, CanLand(world));
             else _board.HidePlacementGhost();
+            if (Targeting != null && LaunchStone != null && Targeting.LandingAreaWidths > 0f)
+                _board.ShowLandingArea(world, Targeting.LandingAreaWidths * _board.StoneRadius * 2f, Targeting.LandingAreaColor, CanLand(world));
+            else _board.HideLandingArea();
         }
 
         /// <summary>메테오 잼: the picked stone may land here (same rule the authority checks).</summary>
@@ -563,6 +566,7 @@ namespace Alkkagi.Gameplay
                 {
                     LaunchStone = stone;
                     _board.HighlightTargets(s => s == LaunchStone);
+                    _board.ShowReach(stone.Position, Targeting.LaunchReachWidths * _board.StoneRadius * 2f);
                     StateChanged?.Invoke();
                 }
                 return true;
@@ -592,6 +596,8 @@ namespace Alkkagi.Gameplay
             Targeting = augment;
             LaunchStone = null;
             _board.HidePlacementGhost();
+            _board.HideReach();
+            _board.HideLandingArea();
             _borrowVia = null;
             if (augment == null) Borrowing = null;
             _board.HighlightTargets(augment != null ? (Predicate<Stone>)IsValidTarget : null);

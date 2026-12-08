@@ -34,7 +34,8 @@ namespace Alkkagi.Augments
         public override void Apply(AugmentContext context, Stone target)
         {
             if (target == null || context.GhostPoint == null) return;
-            var look = new Board.MisdirectionLook(_ownerGhostAlpha, _revealSeconds, _revealScale, _smokeColor, _passThroughOverlap);
+            var look = new Board.MisdirectionLook(_ownerGhostAlpha, _revealSeconds, _revealScale, _smokeColor, _passThroughOverlap,
+                $"{DisplayName}!");
             context.Board.Hide(target, context.GhostPoint.Value, context.IsLocalPlayer(target.Owner), look);
         }
     }
