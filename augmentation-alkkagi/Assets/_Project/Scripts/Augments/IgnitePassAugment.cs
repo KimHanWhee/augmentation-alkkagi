@@ -1,5 +1,6 @@
 using Alkkagi.Gameplay;
 using Alkkagi.Gameplay.Augments;
+using Alkkagi.Gameplay.Feel;
 using UnityEngine;
 
 namespace Alkkagi.Augments
@@ -7,7 +8,7 @@ namespace Alkkagi.Augments
     /// <summary>
     /// 이그나이트 패스: on the shot's first hit on one of the owner's own stones, that stone holds its ground and the
     /// shot stone is sent at the nearest opponent stone, faster than it came in. The rest of the path plays out
-    /// normally. Runs on the shooter's screen; watchers see it through the snapshots and the beam it fires.
+    /// normally. Runs on the shooter's screen; watchers see it through the snapshots, and the trail through the beam record it sends.
     /// </summary>
     [CreateAssetMenu(menuName = "Alkkagi/Augments/Ignite Pass", fileName = "IgnitePass")]
     public sealed class IgnitePassAugment : ActiveAugment
@@ -18,19 +19,21 @@ namespace Alkkagi.Augments
         [SerializeField, Min(0f)] private float _maxSpeed = 27f;
 
         [Header("Look")]
-        [Tooltip("Streak along the new path: glow colour. The ring at the start is the palm-strike wave.")]
-        [SerializeField] private Color _streakColor = new Color(0.45f, 0.8f, 1f, 0.85f);
-        [SerializeField] private Color _coreColor = new Color(0.85f, 0.97f, 1f, 1f);
-        [Tooltip("Streak width as a multiple of a stone's width.")]
-        [SerializeField, Min(0.01f)] private float _widthScale = 0.6f;
-        [SerializeField, Range(0.05f, 1f)] private float _coreWidthScale = 0.35f;
-        [SerializeField, Min(0f)] private float _growSeconds = 0.06f;
-        [SerializeField, Min(0.01f)] private float _fadeSeconds = 0.35f;
-        [Tooltip("How far the wave at the struck stone grows, as a multiple of the streak width.")]
-        [SerializeField, Min(1f)] private float _waveScale = 4f;
+        [Tooltip("Plain white material the trail is drawn with (tinted below).")]
+        [SerializeField] private Material _trailMaterial;
+        [Tooltip("Blue afterimage that follows the passed stone.")]
+        [SerializeField] private Color _trailColor = new Color(0.45f, 0.8f, 1f, 0.85f);
+        [Tooltip("Trail width at the stone, as a multiple of a stone's width; it tapers to nothing behind.")]
+        [SerializeField, Min(0.01f)] private float _trailWidthScale = 0.9f;
+        [Tooltip("How long each bit of the trail takes to fade.")]
+        [SerializeField, Min(0.01f)] private float _trailFadeSeconds = 0.35f;
+        [Tooltip("The trail stops growing when the stone stops, or after this long at most.")]
+        [SerializeField, Min(0.01f)] private float _trailMaxSeconds = 1.5f;
+        [Tooltip("Palm-strike wave on the stone that held its ground.")]
+        [SerializeField] private Color _waveColor = new Color(0.3f, 0.6f, 1f, 0.9f);
+        [Tooltip("Wave size at the end, as a multiple of a stone's width.")]
+        [SerializeField, Min(1f)] private float _waveScale = 2.5f;
         [SerializeField, Min(0.01f)] private float _waveSeconds = 0.3f;
-        [SerializeField, Min(0f)] private float _shakeAmplitude = 0.06f;
-        [SerializeField, Min(0f)] private float _shakeSeconds = 0.12f;
 
         // Nothing happens at use; the shot's first hit on an own stone is what changes (OnOwnStoneHit).
         public override void Apply(AugmentContext context, Stone target) { }
@@ -52,13 +55,38 @@ namespace Alkkagi.Augments
             float speed = Mathf.Min(hit.RelativeSpeed * _speedMultiplier, _maxSpeed);
             own.IgnoreUntilApart(other);
             own.Redirect(own.Position, direction * speed);
-            context.FireBeam(this, own.Position, target.Position, false);
+            // Not drawn as a beam: the "beam" only carries which stone passed (from) and which held (to) to every screen.
+            context.FireBeam(this, own.Position, other.Position, false);
         }
 
-        public override void ShowBeam(AugmentContext context, Vector2 from, Vector2 to, bool hit) =>
-            context.Board.PlayBeam(from, to, hit, new BeamLook(context.Board.StoneRadius * 2f * _widthScale,
-                _streakColor, _coreColor, _coreWidthScale, _growSeconds, _fadeSeconds, _waveScale, _waveSeconds,
-                _shakeAmplitude, _shakeSeconds));
+        public override void ShowBeam(AugmentContext context, Vector2 from, Vector2 to, bool hit)
+        {
+            var board = context.Board;
+            float width = board.StoneRadius * 2f;
+            // The held stone sits exactly at "to". The passed one has already moved on from "from" by the time a
+            // watcher's snapshot brings this, possibly past the held one, so leave the held one out of that search.
+            var held = StoneNear(board, to, null);
+            board.PlayRing(to, width, width * _waveScale, _waveSeconds, _waveColor);
+            StoneTrail.Attach(StoneNear(board, from, held), _trailMaterial, _trailColor, width * _trailWidthScale,
+                _trailFadeSeconds, _trailMaxSeconds);
+        }
+
+        private static Stone StoneNear(Board board, Vector2 point, Stone except)
+        {
+            Stone best = null;
+            float bestSqr = float.MaxValue;
+            foreach (var stone in board.Stones)
+            {
+                if (stone.IsOut || stone == except) continue;
+                float sqr = (stone.Position - point).sqrMagnitude;
+                if (sqr < bestSqr)
+                {
+                    bestSqr = sqr;
+                    best = stone;
+                }
+            }
+            return best;
+        }
 
         private static Stone NearestOpponent(Board board, Stone shooter, Vector2 from)
         {

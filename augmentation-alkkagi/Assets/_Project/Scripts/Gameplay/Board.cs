@@ -591,6 +591,19 @@ namespace Alkkagi.Gameplay
             layer.color = new Color(color.r, color.g, color.b, color.a * alpha);
         }
 
+        /// <summary>A ring that bursts outward from <paramref name="at"/>, growing from one size to another as it fades.</summary>
+        public void PlayRing(Vector2 at, float fromSize, float toSize, float seconds, Color color)
+        {
+            var go = new GameObject("Ring");
+            go.transform.SetParent(transform, false);
+            go.transform.position = at;
+            var ring = go.AddComponent<SpriteRenderer>();
+            ring.sprite = PlaceholderSprites.Ring;
+            ring.color = color;
+            ring.sortingOrder = GhostSortingOrder + 1;
+            StartCoroutine(AnimateBurst(ring, fromSize, toSize, seconds));
+        }
+
         /// <summary>A ring that bursts outward from <paramref name="at"/> and fades.</summary>
         private void Burst(Vector2 at, float size, Color color, BeamLook look)
         {

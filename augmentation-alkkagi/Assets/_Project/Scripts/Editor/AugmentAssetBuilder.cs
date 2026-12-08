@@ -116,6 +116,7 @@ namespace Alkkagi.Editor
                 }));
 
             SetObject(augments.Find(a => a.Id == "mirror"), "_crack", UiFactory.LoadSprite(CrackSpritePath));
+            SetObject(augments.Find(a => a.Id == "ignite_pass"), "_trailMaterial", TrailMaterial());
             SetEnum(augments.Find(a => a.Id == "domain"), "_target", (int)AugmentTarget.Point);
             SetObject(augments.Find(a => a.Id == "domain"), "_circle", UiFactory.LoadWorldSprite(ZoneSpritePath));
             // Who can be targeted is a rule, not a tuning number: applied on every build.
@@ -186,6 +187,18 @@ namespace Alkkagi.Editor
         private const string IconFolder = "Assets/_Project/Art/Icons";
         // URP 2D unlit sprite shader: referenced by an asset, so it ships in builds (Shader.Find at runtime would not).
         private const string ParticleShader = "Universal Render Pipeline/2D/Sprite-Unlit-Default";
+
+        private const string TrailMaterialPath = "Assets/_Project/Art/Effects/TrailGlow.mat";
+
+        /// <summary>Untextured sprite material: trails tint it through their colour gradient.</summary>
+        private static Material TrailMaterial()
+        {
+            var material = AssetDatabase.LoadAssetAtPath<Material>(TrailMaterialPath);
+            if (material != null) return material;
+            material = new Material(Shader.Find(ParticleShader));
+            AssetDatabase.CreateAsset(material, TrailMaterialPath);
+            return material;
+        }
 
         private static Material FlameMaterial()
         {

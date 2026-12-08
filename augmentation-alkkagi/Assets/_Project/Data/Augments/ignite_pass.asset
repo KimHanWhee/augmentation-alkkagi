@@ -31,13 +31,11 @@ MonoBehaviour:
   _suppressPassiveTurns: 0
   _speedMultiplier: 2
   _maxSpeed: 27
-  _streakColor: {r: 0.45, g: 0.8, b: 1, a: 0.85}
-  _coreColor: {r: 0.85, g: 0.97, b: 1, a: 1}
-  _widthScale: 0.6
-  _coreWidthScale: 0.35
-  _growSeconds: 0.06
-  _fadeSeconds: 0.35
+  _trailMaterial: {fileID: 2100000, guid: f7c6faa6435bff94f8a1e18d22caa092, type: 2}
+  _trailColor: {r: 0.45, g: 0.8, b: 1, a: 0.85}
+  _trailWidthScale: 0.9
+  _trailFadeSeconds: 0.35
+  _trailMaxSeconds: 1.5
+  _waveColor: {r: 0.3, g: 0.6, b: 1, a: 0.9}
   _waveScale: 4
   _waveSeconds: 0.3
-  _shakeAmplitude: 0.06
-  _shakeSeconds: 0.12
