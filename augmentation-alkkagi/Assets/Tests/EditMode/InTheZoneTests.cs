@@ -6,7 +6,7 @@ using NUnit.Framework;
 
 namespace Alkkagi.Tests.EditMode
 {
-    /// <summary>존: the chosen stone breaks (leaves the board) when the last of its 3 turn ends ends.</summary>
+    /// <summary>존: the chosen stone breaks (leaves the board) when its 3 rotations end (1v1: 6 turn ends, the turn it was used included).</summary>
     public class InTheZoneTests
     {
         // 2 stones each: P0 owns 0 and 1, P1 owns 2 and 3.
@@ -15,7 +15,7 @@ namespace Alkkagi.Tests.EditMode
 
         private static AugmentCatalog Catalog() => new AugmentCatalog(new[]
         {
-            new AugmentDef("in_the_zone", AugmentKind.Active, AugmentWindow.Aim, 1, AugmentTarget.OwnStone, StoneEffects.InTheZone, 2),
+            new AugmentDef("in_the_zone", AugmentKind.Active, AugmentWindow.Aim, 1, AugmentTarget.OwnStone, StoneEffects.InTheZone, 3),
             new AugmentDef("heavy", AugmentKind.Passive),
             new AugmentDef("power_up", AugmentKind.Passive),
             new AugmentDef("knockback", AugmentKind.Passive),
@@ -44,16 +44,19 @@ namespace Alkkagi.Tests.EditMode
         private static bool OnBoard(MatchState state, int id) => state.Stones.Any(s => s.Id == id);
 
         [Test]
-        public void ZoneStone_BreaksWhenItsThirdTurnEnds()
+        public void ZoneStone_BreaksWhenItsThirdRotationEnds()
         {
             var state = StartedWithZone();
             Assert.AreEqual(CommandResult.Ok, state.UseAugment(0, "in_the_zone", 0));
 
             state.Shoot(0, 0); Commit(state);   // turn end 1 (P0, the turn it was used)
+            for (int end = 2; end <= 5; end++)
+            {
+                Assert.IsTrue(OnBoard(state, 0), $"before turn end {end}");
+                state.Shoot(state.CurrentPlayer, state.CurrentPlayer == 0 ? 1 : 2); Commit(state);
+            }
             Assert.IsTrue(OnBoard(state, 0));
-            state.Shoot(1, 2); Commit(state);   // turn end 2 (P1)
-            Assert.IsTrue(OnBoard(state, 0));
-            state.Shoot(0, 1); Commit(state);   // turn end 3 (P0)
+            state.Shoot(1, 2); Commit(state);   // turn end 6 (P1): the third rotation is over
             Assert.IsFalse(OnBoard(state, 0), "breaks at the end of its last turn");
             Assert.IsTrue(OnBoard(state, 1));
             Assert.AreEqual(MatchPhase.Aim, state.Phase, "P0 still has a stone, so the round goes on");
@@ -66,8 +69,10 @@ namespace Alkkagi.Tests.EditMode
             state.UseAugment(0, "in_the_zone", 0);
 
             state.Shoot(0, 0); Commit(state, 1);   // P0's other stone goes out: the zone stone is the last one
-            state.Shoot(1, 2); Commit(state);
-            state.Shoot(0, 0); Commit(state);      // it breaks: P0 has nothing left
+            for (int end = 2; end <= 6; end++)     // it breaks at turn end 6: P0 has nothing left
+            {
+                state.Shoot(state.CurrentPlayer, state.CurrentPlayer == 0 ? 0 : 2); Commit(state);
+            }
 
             Assert.AreEqual(1, state.RoundWinner);
         }
@@ -79,9 +84,9 @@ namespace Alkkagi.Tests.EditMode
             state.UseAugment(0, "in_the_zone", 0);
 
             Assert.AreEqual(CommandResult.Ok, state.SkipTurn());   // turn end 1
-            state.Shoot(1, 2); Commit(state);                       // turn end 2
+            for (int end = 2; end <= 5; end++) Assert.AreEqual(CommandResult.Ok, state.SkipTurn());
             Assert.IsTrue(OnBoard(state, 0));
-            Assert.AreEqual(CommandResult.Ok, state.SkipTurn());   // turn end 3
+            Assert.AreEqual(CommandResult.Ok, state.SkipTurn());   // turn end 6
             Assert.IsFalse(OnBoard(state, 0));
         }
     }

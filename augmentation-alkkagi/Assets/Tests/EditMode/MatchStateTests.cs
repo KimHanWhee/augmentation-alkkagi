@@ -237,12 +237,13 @@ namespace Alkkagi.Tests.EditMode
         {
             var state = FrozenLastStone(out _);
             int p1Stone = state.Stones.First(s => s.Owner == 0).Id;
-            state.Shoot(0, p1Stone);
-            state.CommitTurn(0, NoMoves, Array.Empty<int>(), out _);
-            state.Shoot(0, p1Stone);
-            state.CommitTurn(0, NoMoves, Array.Empty<int>(), out _);
+            for (int i = 0; i < 3; i++)
+            {
+                state.Shoot(0, p1Stone);
+                state.CommitTurn(0, NoMoves, Array.Empty<int>(), out _);
+            }
 
-            Assert.AreEqual(1, state.CurrentPlayer, "freeze lasted through turn 3, so P2 shoots on turn 4");
+            Assert.AreEqual(1, state.CurrentPlayer, "freeze (two rotations) lasted through turn 4, so P2 shoots on turn 6");
             CollectionAssert.IsEmpty(state.SkippedPlayers);
         }
 

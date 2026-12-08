@@ -7,7 +7,8 @@ using NUnit.Framework;
 
 namespace Alkkagi.Tests.EditMode
 {
-    /// <summary>철심: the holder's first lost stone of the round comes back after 3 turn ends, at its start spot.</summary>
+    /// <summary>철심: the holder's first lost stone of the round comes back after 3 rotations
+    /// (1v1: 6 turn ends, the turn it was lost included), at its start spot.</summary>
     public class IronHeartTests
     {
         // 3 stones each: P0 owns 0, 1, 2; P1 owns 3, 4, 5.
@@ -64,17 +65,20 @@ namespace Alkkagi.Tests.EditMode
             state.GetLoadout(0).Items.Single(i => i.Def.Id == id);
 
         [Test]
-        public void FirstLostStone_ComesBackAtItsStartSpot_AfterThreeTurnEnds()
+        public void FirstLostStone_ComesBackAtItsStartSpot_AfterThreeRotations()
         {
             var state = StartedWithIronHeart();
             Vector2 home = Find(state, 1).Value.Position;
 
             Commit(state, 1);   // turn end 1 (P0 loses stone 1)
-            Assert.IsNull(Find(state, 1));
-            Commit(state);      // turn end 2 (P1)
+            for (int end = 2; end <= 5; end++)
+            {
+                Assert.IsNull(Find(state, 1), $"before turn end {end}");
+                Commit(state);
+            }
             Assert.IsNull(Find(state, 1));
             Assert.AreEqual(1, Instance(state, "iron_heart").ChargesLeft, "spent only when it comes back");
-            Commit(state);      // turn end 3 (P0): back for the next turn
+            Commit(state);      // turn end 6 (P1): back for the next turn
 
             var back = Find(state, 1);
             Assert.IsNotNull(back);
@@ -89,16 +93,12 @@ namespace Alkkagi.Tests.EditMode
         {
             var state = StartedWithIronHeart();
             Commit(state, 0, 1);   // both lost in one turn: only the first one waits
-            Commit(state);
-            Commit(state);
+            for (int end = 2; end <= 6; end++) Commit(state);
             Assert.IsNotNull(Find(state, 0));
             Assert.IsNull(Find(state, 1));
 
-            Commit(state);
             Commit(state, 2);      // the round's charge is spent: no second return
-            Commit(state);
-            Commit(state);
-            Commit(state);
+            for (int end = 0; end < 8; end++) Commit(state);
             Assert.IsNull(Find(state, 2));
         }
 
@@ -111,7 +111,7 @@ namespace Alkkagi.Tests.EditMode
             Commit(state, 1);
             // P1's stone 3 ends its shot right on stone 1's start spot.
             Commit(state, new[] { new StoneData(3, 1, home, Vector2.Zero, 0.3f) });
-            Commit(state);
+            for (int end = 3; end <= 6; end++) Commit(state);
 
             var back = Find(state, 1);
             Assert.IsNotNull(back);
@@ -153,11 +153,14 @@ namespace Alkkagi.Tests.EditMode
 
                 int Stacks() => Instance(state, "dolbao").Stacks;
                 Commit(state, 0);      // first loss: 철심 waits for it
-                Commit(state);         // P0's next turn start: nothing counted as lost yet
-                Assert.AreEqual(0, Stacks());
-                Commit(state, 1);      // second loss
-                Commit(state);         // P1's turn; stone 0 came back at its start, stone 1 is still lost: the stacks start
-                Assert.IsNotNull(Find(state, 0));
+                for (int end = 2; end <= 6; end++)
+                {
+                    Commit(state);     // P0's turn starts while it waits: not counted as lost
+                    Assert.AreEqual(0, Stacks());
+                }
+                Assert.IsNotNull(Find(state, 0), "back at the start of P0's turn 7");
+                Commit(state, 1);      // second loss, which stays lost
+                Commit(state);         // P0's next turn start: the stacks start
                 Assert.AreEqual(1, Stacks());
                 return;
             }

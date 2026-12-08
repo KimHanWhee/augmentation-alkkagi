@@ -396,16 +396,16 @@ namespace Alkkagi.Core
             instance.Consume();
             if (def.TurnEffect != AugmentTurnEffect.None) _turnEffects.Add(def);
             if (def.TargetEffectId != null)
-                AddEffect(target, new StoneEffect(def.TargetEffectId, Turn + def.TargetEffectTurns));
+                AddEffect(target, new StoneEffect(def.TargetEffectId, LastTurnOf(def.TargetEffectTurns)));
             if (def.SuppressPassiveTurns > 0)
             {
                 for (int other = 0; other < _settings.PlayerCount; other++)
                 {
-                    if (other != player && IsStillIn(other)) _passivesOffUntil[other] = Turn + def.SuppressPassiveTurns;
+                    if (other != player && IsStillIn(other)) _passivesOffUntil[other] = LastTurnOf(def.SuppressPassiveTurns);
                 }
             }
             if (def.TargetsPoint)
-                _zones.Add(new BoardZone(player, def.Id, targetPoint.Value, def.ZoneRadius, Turn + def.ZoneTurns));
+                _zones.Add(new BoardZone(player, def.Id, targetPoint.Value, def.ZoneRadius, LastTurnOf(def.ZoneTurns)));
             if (def.ReplacesShot) _shotReplaced = true;
             // The launch is this turn's shot: the shooter simulates it and commits like any other.
             if (def.LaunchesStone) Phase = MatchPhase.Simulating;
@@ -766,6 +766,21 @@ namespace Alkkagi.Core
 
         private bool IsStillIn(int player) => _ranks[player] == 0;
 
+        /// <summary>
+        /// The last turn of an "N턴" augment started this turn. One 턴 is a full rotation: every player still in the round
+        /// shoots once (docs/GDD.md §4.6), so in a 1v1 "3턴" is 나-상대-나-상대-나-상대 counting the current turn.
+        /// Players knocked out later don't shorten what was already granted.
+        /// </summary>
+        private int LastTurnOf(int rotations)
+        {
+            int playing = 0;
+            for (int player = 0; player < _settings.PlayerCount; player++)
+            {
+                if (IsStillIn(player)) playing++;
+            }
+            return Turn + rotations * Math.Max(playing, 1) - 1;
+        }
+
         private int StillInCount()
         {
             int count = 0;
@@ -1103,7 +1118,7 @@ namespace Alkkagi.Core
                 foreach (int id in lostIds)
                 {
                     if (_stones.ContainsKey(id) || !ownerBefore.TryGetValue(id, out int owner) || owner != player) continue;
-                    _ironHearts[player] = new IronHeartReturn(id, Turn + instance.Def.RuleTurns, instance);
+                    _ironHearts[player] = new IronHeartReturn(id, LastTurnOf(instance.Def.RuleTurns) + 1, instance);
                     break;
                 }
             }

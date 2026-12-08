@@ -33,6 +33,9 @@ namespace Alkkagi.Gameplay.Augments
         public virtual float LaunchReachWidths => 0f;
         /// <summary>OwnStoneAndPoint: side of the no-landing square in each board corner, world units.</summary>
         public virtual float LaunchCornerZone => 0f;
+        /// <summary>OwnStoneAndPoint: radius around the landing spot the move affects (메테오 잼's shockwave), stone widths; 0 = none.</summary>
+        public virtual float LandingAreaWidths => 0f;
+        public virtual Color LandingAreaColor => Color.white;
         /// <summary>Using it is the turn's shot (메테오 잼): the shooter's client simulates from the approval on.</summary>
         public bool LaunchesStone => _target == AugmentTarget.OwnStoneAndPoint && _window == AugmentWindow.Aim;
         /// <summary>Picked after the shooter's stones stop and sent with TURN_COMMIT (미스디렉션); pressing it only reserves it.</summary>

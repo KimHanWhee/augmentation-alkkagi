@@ -34,6 +34,8 @@ namespace Alkkagi.Augments
         [SerializeField, Range(0.05f, 1f)] private float _shadowStartScale = 0.3f;
         [Tooltip("Shockwave ring: color and time to reach the shockwave's edge.")]
         [SerializeField] private Color _ringColor = new Color(1f, 0.6f, 0.25f, 0.9f);
+        [Tooltip("Preview, while picking the spot: how far the shockwave from there would reach.")]
+        [SerializeField] private Color _landingAreaColor = new Color(0.95f, 0.22f, 0.18f, 1f);
         [SerializeField, Min(0.01f)] private float _ringSeconds = 0.4f;
         [Tooltip("Camera shake on landing (world units).")]
         [SerializeField, Min(0f)] private float _shakeAmplitude = 0.2f;
@@ -42,6 +44,8 @@ namespace Alkkagi.Augments
         public override bool ReplacesShot => true;
         public override float LaunchReachWidths => _reachWidths;
         public override float LaunchCornerZone => _cornerZone;
+        public override float LandingAreaWidths => _shockRadiusWidths;
+        public override Color LandingAreaColor => _landingAreaColor;
 
         public override void Apply(AugmentContext context, Stone target)
         {

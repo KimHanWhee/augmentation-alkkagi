@@ -118,7 +118,7 @@
   - 발사를 대신하는 증강(에네르기파, 메테오 잼)은 한 턴에 하나만. 이미 하나 썼으면 `INVALID_AUGMENT`
   - 지점이 필요한 증강이면 `targetX`, `targetY`가 있고 판 안인가 (아니면 `INVALID_TARGET`). 통과하면 영역을 기록하고 만료된 영역은 턴이 넘어갈 때 지운다
   - 빌려 쓰는 증강(대화가 된다)이면 `borrowAugmentId`가 다른 플레이어가 가진 액티브여야 하고(빌려 쓰는 증강끼리는 안 됨, 없으면 `INVALID_AUGMENT`), 시점·대상·효과 검사는 모두 빌린 증강 기준으로 한다. 차감은 `augmentId`만. 다른 증강에 `borrowAugmentId`가 오면 `INVALID_AUGMENT`
-  - 패시브를 끄는 증강(샷이 맛있어야지)이면 아직 순위가 안 정해진 다른 플레이어 전원의 패시브를 쓴 턴 + 에셋 턴 수만큼 끈다. 꺼진 동안 그 사람의 규칙 패시브(경화수월·모서리·돌바오)는 판정하지 않고(모서리 기록은 그대로 둠), `TURN_COMMIT.chargeUses[]`에 그 사람의 사용이 있으면 `INVALID_AUGMENT`. 클라는 `AUGMENT_USED`를 받는 즉시 끄고, 이후엔 `TURN_START.passivesOff[]`를 따른다
+  - 패시브를 끄는 증강(샷이 맛있어야지)이면 아직 순위가 안 정해진 다른 플레이어 전원의 패시브를 쓴 턴부터 에셋 턴 수 바퀴만큼 끈다 (1바퀴 = 남은 인원 수만큼의 차례, `untilTurn` = 쓴 턴 + 인원 × N − 1. 효과·영역·철심도 같은 방식, 미스디렉션만 다음 턴 끝까지). 꺼진 동안 그 사람의 규칙 패시브(경화수월·모서리·돌바오)는 판정하지 않고(모서리 기록은 그대로 둠), `TURN_COMMIT.chargeUses[]`에 그 사람의 사용이 있으면 `INVALID_AUGMENT`. 클라는 `AUGMENT_USED`를 받는 즉시 끄고, 이후엔 `TURN_START.passivesOff[]`를 따른다
   - 통과 시 차감 후 `AUGMENT_USED` 브로드캐스트, 실패 시 요청자에게만 `AUGMENT_REJECTED`
 - `PICK_AUGMENT`: 받은 `options[]` 안의 ID인가, 데드라인 전인가. 같은 기기에서는 아직 안 고른 플레이어 중 자리 순서가 가장 빠른 사람의 선택으로 처리
 - `TURN_COMMIT.chargeUses[]`: 해당 플레이어가 보유한 라운드 횟수제 패시브이고 남은 횟수 안인가

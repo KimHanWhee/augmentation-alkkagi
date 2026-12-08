@@ -14,13 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Alkkagi.Augments::Alkkagi.Augments.MeteorJamAugment
   _id: meteor_jam
   _displayName: "\uBA54\uD14C\uC624 \uC7BC"
-  _description: "\uC870\uC900 \uC911 \uC0AC\uC6A9 \xB7 \uB77C\uC6B4\uB4DC 1\uD68C
-    \xB7 \uC774\uBC88 \uD134 \uBC1C\uC0AC \uB300\uC2E0 \uC0AC\uC6A9\n\uB0B4 \uB3CC
-    \uD558\uB098\uAC00 \uB5A0\uC62C\uB77C \uB3CC 6\uAC1C \uB108\uBE44 \uC548\uC758
-    \uBE48\uC790\uB9AC\uB85C \uB0B4\uB824\uCC0D\uC2B5\uB2C8\uB2E4(\uBAA8\uC11C\uB9AC
-    \uAD6C\uC5ED \uC81C\uC678).\n\uCC29\uC9C0 \uC9C0\uC810\uC5D0 \uAC00\uAE4C\uC6B4
-    \uB3CC\uC77C\uC218\uB85D \uAC15\uD558\uAC8C \uBC00\uB824\uB098\uC694. \uB0B4
-    \uB3CC\uB3C4 \uBC00\uB9BD\uB2C8\uB2E4."
+  _description: "\uC870\uC900 \uC911 \uC0AC\uC6A9 \xB7 \uB77C\uC6B4\uB4DC 1\uD68C\n\uB0B4
+    \uB3CC \uD558\uB098\uAC00 \uB0A0\uC544\uC62C\uB77C \uC9C0\uC815\uD55C \uC704\uCE58\uB85C
+    \uB0B4\uB824\uCC0D\uC2B5\uB2C8\uB2E4(\uBAA8\uC11C\uB9AC \uAD6C\uC5ED \uC81C\uC678).\n\uCC29\uC9C0
+    \uC9C0\uC810 \uC8FC\uBCC0\uC758 \uBAA8\uB4E0 \uB3CC\uC744 \uBC00\uC5B4\uB0C5\uB2C8\uB2E4."
   _icon: {fileID: -3288978044308596640, guid: 3f598757a5f3b5b4e904ec3abea32048, type: 3}
   _chargesPerRound: 1
   _window: 1
@@ -40,6 +37,7 @@ MonoBehaviour:
   _shadowAlpha: 0.45
   _shadowStartScale: 0.3
   _ringColor: {r: 1, g: 0.6, b: 0.25, a: 0.9}
+  _landingAreaColor: {r: 0.95, g: 0.22, b: 0.18, a: 1}
   _ringSeconds: 0.4
   _shakeAmplitude: 0.2
   _shakeSeconds: 0.25

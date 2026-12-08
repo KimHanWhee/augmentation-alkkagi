@@ -15,13 +15,14 @@ namespace Alkkagi.Tests.EditMode
     {
         private static readonly MatchSettings Settings = new MatchSettings(2, 2, 2.5f, 1.2f, 0.3f, 4f);
         private const float Radius = 1.2f;
-        private const int ExtraTurns = 2;
+        // 2턴 = two rotations: in a 1v1, the turn it was used and three more.
+        private const int Rotations = 2;
 
         private static AugmentCatalog Catalog() => new AugmentCatalog(new[]
         {
             new AugmentDef("heavy", AugmentKind.Passive),
             new AugmentDef("domain", AugmentKind.Active, AugmentWindow.Aim, 1, AugmentTarget.Point,
-                zoneRadius: Radius, zoneTurns: ExtraTurns),
+                zoneRadius: Radius, zoneTurns: Rotations),
         });
 
         private static MatchState P0WithDomain()
@@ -48,7 +49,7 @@ namespace Alkkagi.Tests.EditMode
         }
 
         [Test]
-        public void PointOnBoard_LeavesZone_ForThisTurnAndTwoMore()
+        public void PointOnBoard_LeavesZone_ForTwoRotations()
         {
             var state = P0WithDomain();
             Assert.AreEqual(CommandResult.Ok, state.UseAugment(0, "domain", null, new Vector2(1f, -1f)));
@@ -58,7 +59,7 @@ namespace Alkkagi.Tests.EditMode
             Assert.AreEqual(new Vector2(1f, -1f), zone.Center);
             Assert.AreEqual(Radius, zone.Radius);
 
-            for (int i = 0; i < ExtraTurns; i++)
+            for (int i = 0; i < Rotations * 2 - 1; i++)
             {
                 PlayTurn(state);
                 Assert.AreEqual(1, state.Zones.Count, $"still there after {i + 1} turn end(s)");
