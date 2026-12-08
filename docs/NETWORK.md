@@ -33,7 +33,7 @@
 | `REROLL_AUGMENT` | 리롤 (패배자 1회) | - |
 | `SHOOT` | 발사 (슈터) | `stoneId`, `dirX`, `dirY`, `power` |
 | `SNAPSHOT` | 시뮬레이션 중 `GameConfig.snapshotRate`(기본 20Hz) 주기 (슈터). `tick`은 턴마다 1부터 | `tick`, `stones[]` (아직 판 위에 있는 돌만), `hits[]` (직전 스냅샷 이후 돌끼리 충돌), `beams[]` (직전 스냅샷 이후 증강이 쏜 빔 `{augmentId, x1, y1, x2, y2, hit}`, `hit`은 빔이 돌에 맞고 끝났는지, 예: 에네르기파. 메테오 잼 착지는 `x1,y1` = `x2,y2` = 착지점, `hit: true`로 쾅·충격파 링·흔들림만. 받는 쪽은 그림만 그린다) |
-| `TURN_COMMIT` | 전체 정지 (슈터) | `stones[]`, `outStoneIds[]`, `chargeUses[]`, `contacts[]` (이번 샷에서 맞닿은 돌 쌍, 처음 닿은 순서, 쌍마다 한 번) |
+| `TURN_COMMIT` | 전체 정지 (슈터) | `stones[]`, `outStoneIds[]`, `chargeUses[]`, `contacts[]` (이번 샷에서 맞닿은 돌 쌍, 처음 닿은 순서, 쌍마다 한 번), `turnEndAugment?` (턴 종료 때 쓰는 액티브, 예: 미스디렉션. `{augmentId, targetStoneId, targetX, targetY}` = 옮길 내 돌과 옮길 자리) |
 | `USE_AUGMENT` | 액티브 사용 | `augmentId`, `targetStoneId?`, `targetX?`, `targetY?` (지점을 고르는 증강만, 예: 영역전개. 메테오 잼은 `targetStoneId`와 지점을 둘 다 보낸다), `borrowAugmentId?` (빌려 쓰는 증강만, 예: 대화가 된다. 이번에 쓸 상대의 액티브 ID) |
 | `PLACE_STONE` | 진.보 성공 뒤 보너스 돌을 놓을 곳 (`PLACEMENT_START`를 받은 사람만) | `x`, `y` |
 
@@ -47,7 +47,7 @@
 | `ROUND_START` | 라운드 시작 | `round`, `boardHalfSize` (이번 매치 판 반폭, 클라는 판 그림·판 밖 판정·카메라를 맞춘다), `stones[]` (자리 순서대로 아래·왼쪽·위·오른쪽 변에 한 줄씩, 3명은 위 생략), `charges{}` |
 | `TURN_START` | 턴 시작 (시간 초과로 넘어간 턴, 쏠 돌이 없어 건너뛴 턴 포함) | `playerId`, `turn`, `deadlineMs` (쏘기까지 남은 ms, 0이면 제한 없음), `skippedPlayerIds[]` (바로 앞에서 쏠 수 있는 돌이 없어 건너뛴 플레이어. 클라는 안내 문구를 띄운다), `zones[]` (판에 남아 있는 영역 전부 `{playerId, augmentId, x, y, radius}`. 클라는 받은 목록으로 통째로 바꾼다), `passivesOff[]` (이번 턴 패시브가 꺼진 플레이어, 샷이 맛있어야지. 클라는 이 목록으로 통째로 바꾼다), `stacks[]` (중첩이 1 이상인 증강 전부 `{playerId, augmentId, count}`, 예: 돌바오. 클라는 받은 목록으로 통째로 바꾸고 상태칸 타일 오른쪽 아래에 숫자로 보여준다) |
 | `SNAPSHOT_RELAY` | 슈터 스냅샷 중계 (슈터를 뺀 나머지에게) | `tick`, `stones[]`, `hits[]`, `beams[]` |
-| `AUGMENT_USED` | 액티브 사용 승인 | `playerId`, `augmentId`, `targetStoneId?`, `targetX?`, `targetY?`, `borrowAugmentId?`, `chargesLeft` (`augmentId`의 남은 횟수. 지점이 있으면 클라는 그 자리에 영역을 바로 그리고 이번 샷부터 적용. `borrowAugmentId`가 있으면 그 증강이 이번 턴 동안 `playerId`의 것처럼 동작한다. 발사를 대신하는 증강(메테오 잼)이면 이게 이번 턴의 발사다: 권한 주체는 `SHOOT`를 받은 것처럼 `Simulating`으로 넘어가고(대상 돌이 슈터), 슈터 클라가 비행·착지·충격파를 시뮬레이션한 뒤 평소처럼 `SNAPSHOT`, `TURN_COMMIT`을 보낸다. 다른 클라는 받는 즉시 그림자·떠오름 연출을 직접 그리고, 돌 위치는 스냅샷을 따른다) |
+| `AUGMENT_USED` | 액티브 사용 승인 | `playerId`, `augmentId`, `targetStoneId?`, `targetX?`, `targetY?`, `borrowAugmentId?`, `chargesLeft` (`augmentId`의 남은 횟수. 지점이 있으면 클라는 그 자리에 영역을 바로 그리고 이번 샷부터 적용. `borrowAugmentId`가 있으면 그 증강이 이번 턴 동안 `playerId`의 것처럼 동작한다. 발사를 대신하는 증강(메테오 잼)이면 이게 이번 턴의 발사다: 권한 주체는 `SHOOT`를 받은 것처럼 `Simulating`으로 넘어가고(대상 돌이 슈터), 슈터 클라가 비행·착지·충격파를 시뮬레이션한 뒤 평소처럼 `SNAPSHOT`, `TURN_COMMIT`을 보낸다. 다른 클라는 받는 즉시 그림자·떠오름 연출을 직접 그리고, 돌 위치는 스냅샷을 따른다). `ghostX?`, `ghostY?` (미스디렉션: 잔상이 남는 원래 자리). 턴 종료 때 쓴 증강이면 그 턴의 `TURN_RESULT`보다 먼저 온다 |
 | `AUGMENT_REJECTED` | 액티브 사용 거절 | `augmentId`, `reason` |
 | `AUGMENT_TRIGGERED` | 권한 주체가 직접 판정한 증강이 발동 (경화수월 되돌리기, 내가 만든 내 세상이야 승리, 진.보 성공·실패, 돌바오 성공·실패). `TURN_RESULT` 바로 **앞** (클라가 바뀌기 전 판 위에서 연출을 시작할 수 있게. 예: 경화수월은 돌이 사라진 판을 깨뜨린 뒤 되돌아온 돌을 보여준다), 돌 놓기 결과도 마찬가지로 그 `TURN_RESULT` 앞. 클라는 이름 팝업을 띄우고, `failed`면 실패 안내를 띄운다 | `playerId`, `augmentId`, `failed` |
 | `PLACEMENT_START` | 진.보 성공: 그 사람이 보너스 돌을 놓을 차례 (턴은 아직 안 끝남) | `playerId`, `deadlineMs` (턴 시간제한과 같은 길이, 0이면 제한 없음) |
@@ -60,7 +60,7 @@
 
 ## 객체
 ```json
-// stone (effects: 턴을 넘어 유지되는 상태. untilTurn 턴이 끝나면 사라짐. id: "frozen", "in_the_zone" — in_the_zone은 사라질 때 돌도 판에서 빠짐)
+// stone (effects: 턴을 넘어 유지되는 상태. untilTurn 턴이 끝나면 사라짐. id: "frozen", "in_the_zone", "misdirection" — in_the_zone은 사라질 때 돌도 판에서 빠짐. misdirection은 숨은 돌: 규칙은 보통 돌과 같고 화면 표시만 다름, 다음 턴이 끝날 때 풀림)
 { "id": 3, "owner": "p1", "x": 1.25, "y": -0.5, "vx": 0.0, "vy": 0.0, "radius": 0.3,
   "effects": [ { "id": "frozen", "untilTurn": 3 } ] }
 
@@ -111,7 +111,7 @@
 - `USE_AUGMENT`:
   - 보유 중인 액티브 증강인가
   - 남은 횟수 > 0 인가
-  - 현재 상태가 증강의 Window(`Aim` / `Simulating`)와 맞는가
+  - 현재 상태가 증강의 Window(`Aim` / `Simulating`)와 맞는가. `TurnEnd` 증강은 `USE_AUGMENT`로 쓸 수 없다 (`WRONG_PHASE`, `TURN_COMMIT.turnEndAugment`로만)
   - `targetStoneId`가 필요한 증강이면 유효한 대상인가 (예: 얼음!은 상대 돌)
   - 조준 중 쓴 증강으로 쏠 돌이 하나도 안 남으면(얼음!으로 내 마지막 돌을 얼림) `AUGMENT_USED` 바로 뒤에 시간 초과와 똑같이 턴을 넘긴다 (`TURN_START`)
   - 돌과 지점을 둘 다 고르는 증강(메테오 잼)이면: `targetStoneId`가 내 돌이고 쏠 수 있는 돌(얼음 아님), 지점이 그 돌 중심에서 에셋 거리(기본 돌 6개 너비) 이내, 돌이 판 안에 다 들어가고, 네 모서리 구역(에셋 크기, 기본 1.2) 밖, 다른 돌과 안 겹치는가 (아니면 `INVALID_TARGET`). 통과하면 `Simulating`이 되므로 그 턴엔 `SHOOT`를 받지 않는다 (`WRONG_PHASE`)
@@ -125,6 +125,7 @@
 - 진짜 보내야 돼! 진.보! (이번 턴에 썼으면, 커밋 반영 뒤): 상대 돌이 전멸했으면 그냥 라운드 승리. 상대 돌을 하나라도 내보냈으면 `PLACEMENT_START` 후 `PLACE_STONE`을 기다린다 (그 사이 다른 요청은 `WRONG_PHASE`). 못 내보냈으면(내 돌만 나간 것 포함) `AUGMENT_TRIGGERED(failed)` 후 상대의 라운드 승리. 경화수월로 되돌아온 상대 돌은 내보낸 것으로 치지 않는다 (진.보의 카운터)
 - `PLACE_STONE`: `PLACEMENT_START`를 받은 사람인가(`NOT_YOUR_TURN`), 판 안이고 다른 돌과 겹치지 않는가(`INVALID_PLACEMENT`, 계속 기다림). 통과하면 새 id로 돌을 만들고 `TURN_RESULT` 후 턴 끝 처리(모서리 세기, 다음 `TURN_START`). 시간이 다 되면 돌 없이 같은 순서로 진행
 - `TURN_COMMIT.contacts[]`: 두 돌 모두 턴 시작 때 판 위에 있던 돌인가 (아니면 `INVALID_STONE`). 이번 턴에 쓴 턴 끝 효과 액티브가 있으면 커밋을 반영한 뒤 적용한다
+- `TURN_COMMIT.turnEndAugment` (미스디렉션, 커밋 전체(되돌리기 등)를 반영한 뒤 검사): 보낸 사람이 그 `TurnEnd` 액티브를 갖고 횟수가 남았는가, `targetStoneId`가 슈터 자신의 돌이고 아직 판 위에 있는가, 자리가 그 돌의 확정 위치에서 에셋 거리(기본 돌 5개 너비) 이내이고 돌이 판 안에 다 들어가며 네 모서리 구역(1.2) 밖이고 다른 돌과 안 겹치는가. 통과하면 차감, 돌을 옮기고 `misdirection` 효과(다음 턴 끝까지)를 붙인 뒤 `AUGMENT_USED`(`ghostX/Y` = 원래 자리)를 브로드캐스트하고 평소처럼 `TURN_RESULT`. 실패하거나 그 턴에 라운드가 끝나면 커밋은 그대로 반영하고 증강만 무시한다 (요청자에게만 `AUGMENT_REJECTED`, 차감 없음)
   - 알을 가져가: 슈터 돌과 닿은 상대 돌 중 판에 남은 돌의 `owner`를 슈터로
   - 돌이 복사가 된다고: 슈터 돌과 상대 돌이 처음 닿은 쌍 하나. 슈터 돌이 남아 있으면 옆에 복사, 이번 턴에 나간 상대 돌이 없으면 상대 돌도 옆에 복사. 새 돌 id는 라운드 안에서 계속 증가하고, 판 안·다른 돌과 겹치지 않는 가장 가까운 자리(판 중앙 쪽 우선)에 놓는다. 자리가 없으면 만들지 않는다
   - 판정은 샷 전의 주인 기준. 바뀐 주인 때문에 라운드가 끝날 수 있다 (상대 돌이 0개면 승리)

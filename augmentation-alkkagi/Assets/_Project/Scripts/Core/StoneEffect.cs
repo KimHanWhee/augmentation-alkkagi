@@ -23,6 +23,9 @@ namespace Alkkagi.Core
         /// <summary>존: can't be knocked out and isn't pushed by opponent stones; breaks (leaves the board) when it ends.</summary>
         public const string InTheZone = "in_the_zone";
 
+        /// <summary>미스디렉션: moved in secret. Only how other players' screens draw it changes; rules treat it as any stone.</summary>
+        public const string Misdirection = "misdirection";
+
         public static bool PreventsShooting(string effectId) => effectId == Frozen;
 
         /// <summary>The stone leaves the board when the last turn of this effect ends, like any other lost stone.</summary>

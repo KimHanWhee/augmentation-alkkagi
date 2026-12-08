@@ -39,6 +39,9 @@ namespace Alkkagi.Gameplay.Config
         [Tooltip("Extra space around the board in the camera view, in Unity units.")]
         [SerializeField, Min(0f)] private float _cameraPadding = 1f;
 
+        [Tooltip("미스디렉션 (reserved during the turn): seconds to pick the stone and spot once the stones stop; then the turn ends without it.")]
+        [SerializeField, Min(1f)] private float _turnEndPickSeconds = 8f;
+
         [Header("Online (docs/NETWORK.md)")]
         [Tooltip("SNAPSHOT messages per second the shooter sends while stones move.")]
         [SerializeField, Min(1f)] private float _snapshotRate = 20f;
@@ -89,6 +92,7 @@ namespace Alkkagi.Gameplay.Config
         public FeelSettings Feel => _feel;
         public BotSettings Bots => _bots;
         public float SnapshotInterval => 1f / _snapshotRate;
+        public float TurnEndPickSeconds => _turnEndPickSeconds;
         public float RemoteSmoothing => _remoteSmoothing;
         public float MaxExtrapolation => _maxExtrapolation;
         public System.Collections.Generic.IReadOnlyList<int> TurnSecondOptions => _turnSecondOptions;

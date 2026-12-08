@@ -34,7 +34,9 @@ namespace Alkkagi.Gameplay.Augments
         /// <summary>OwnStoneAndPoint: side of the no-landing square in each board corner, world units.</summary>
         public virtual float LaunchCornerZone => 0f;
         /// <summary>Using it is the turn's shot (메테오 잼): the shooter's client simulates from the approval on.</summary>
-        public bool LaunchesStone => _target == AugmentTarget.OwnStoneAndPoint;
+        public bool LaunchesStone => _target == AugmentTarget.OwnStoneAndPoint && _window == AugmentWindow.Aim;
+        /// <summary>Picked after the shooter's stones stop and sent with TURN_COMMIT (미스디렉션); pressing it only reserves it.</summary>
+        public bool UsedAtTurnEnd => _window == AugmentWindow.TurnEnd;
 
         public override AugmentDef ToDef() => new AugmentDef(Id, AugmentKind.Active, _window, ChargesPerRound, _target,
             string.IsNullOrEmpty(_targetEffectId) ? null : _targetEffectId, _targetEffectTurns, _turnEffect,

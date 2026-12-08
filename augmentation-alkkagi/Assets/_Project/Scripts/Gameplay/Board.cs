@@ -46,6 +46,122 @@ namespace Alkkagi.Gameplay
         private InTheZoneSpec _inTheZone = InTheZoneSpec.Plain;
         private readonly List<Stone> _appeared = new List<Stone>();
 
+        /// <summary>미스디렉션's look: the owner's faint afterimage and the smoke it scatters into when revealed.</summary>
+        public readonly struct MisdirectionLook
+        {
+            public readonly float OwnerGhostAlpha;
+            public readonly float RevealSeconds;
+            public readonly float RevealScale;
+            public readonly Color SmokeColor;
+            /// <summary>A stone passing over the afterimage reveals it once their overlap is this fraction of touching.</summary>
+            public readonly float PassThroughOverlap;
+
+            public MisdirectionLook(float ownerGhostAlpha, float revealSeconds, float revealScale, Color smokeColor, float passThroughOverlap)
+            {
+                OwnerGhostAlpha = ownerGhostAlpha;
+                RevealSeconds = revealSeconds;
+                RevealScale = revealScale;
+                SmokeColor = smokeColor;
+                PassThroughOverlap = passThroughOverlap;
+            }
+        }
+
+        private sealed class HiddenStone
+        {
+            public Stone Stone;
+            public SpriteRenderer Ghost;
+            public MisdirectionLook Look;
+        }
+
+        private readonly List<HiddenStone> _hidden = new List<HiddenStone>();
+
+        /// <summary>
+        /// 미스디렉션: leave an afterimage where the stone was. On other players' screens the real stone isn't drawn and the
+        /// afterimage looks like the stone; the owner sees the stone and a faint afterimage. Display only: it still collides.
+        /// </summary>
+        public void Hide(Stone stone, Vector2 ghostAt, bool ownerView, MisdirectionLook look)
+        {
+            if (stone == null || stone.IsOut) return;
+            RevealNow(stone, false);
+            var ghost = stone.CreateLookAlike(transform, ghostAt, "MisdirectionGhost");
+            if (ownerView) ghost.color = new Color(ghost.color.r, ghost.color.g, ghost.color.b, ghost.color.a * look.OwnerGhostAlpha);
+            else stone.SetConcealed(true);
+            _hidden.Add(new HiddenStone { Stone = stone, Ghost = ghost, Look = look });
+        }
+
+        /// <summary>The stone is drawn on this screen only as an afterimage somewhere else (can't be picked here).</summary>
+        public bool IsConcealed(Stone stone) => stone != null && stone.IsConcealed;
+
+        /// <summary>Show the stone again and blow its afterimage away (or just drop it, e.g. for a new round).</summary>
+        private void RevealNow(Stone stone, bool animate)
+        {
+            for (int i = _hidden.Count - 1; i >= 0; i--)
+            {
+                var hidden = _hidden[i];
+                if (hidden.Stone != stone) continue;
+                _hidden.RemoveAt(i);
+                if (hidden.Stone != null) hidden.Stone.SetConcealed(false);
+                if (hidden.Ghost == null) continue;
+                if (animate) StartCoroutine(Disperse(hidden.Ghost, hidden.Look));
+                else Destroy(hidden.Ghost.gameObject);
+            }
+        }
+
+        private System.Collections.IEnumerator Disperse(SpriteRenderer ghost, MisdirectionLook look)
+        {
+            Vector3 start = ghost.transform.localScale;
+            Color from = ghost.color;
+            PlayRing(ghost.transform.position, start.x, start.x * look.RevealScale, look.RevealSeconds, look.SmokeColor);
+            for (float t = 0f; t < look.RevealSeconds && ghost != null; t += Time.deltaTime)
+            {
+                float k = t / look.RevealSeconds;
+                // Swells and greys out as it fades: a puff of smoke rather than a stone vanishing.
+                ghost.transform.localScale = start * Mathf.Lerp(1f, look.RevealScale, k);
+                ghost.color = Color.Lerp(from, look.SmokeColor, k) * new Color(1f, 1f, 1f, 1f - k);
+                yield return null;
+            }
+            if (ghost != null) Destroy(ghost.gameObject);
+        }
+
+        /// <summary>Reveal when another stone passes over an afterimage, and forget stones that left the board.</summary>
+        private void CheckHidden()
+        {
+            for (int i = _hidden.Count - 1; i >= 0; i--)
+            {
+                var hidden = _hidden[i];
+                if (hidden.Stone == null || hidden.Stone.IsOut)
+                {
+                    RevealNow(hidden.Stone, false);
+                    continue;
+                }
+                Vector2 ghostAt = hidden.Ghost.transform.position;
+                foreach (var stone in _stones)
+                {
+                    if (stone == hidden.Stone || stone.IsOut) continue;
+                    float touching = (stone.Radius + hidden.Stone.Radius) * hidden.Look.PassThroughOverlap;
+                    if ((stone.Position - ghostAt).sqrMagnitude >= touching * touching) continue;
+                    RevealNow(hidden.Stone, true);
+                    break;
+                }
+            }
+        }
+
+        private void RevealOnHit(CollisionInfo hit)
+        {
+            if (_hidden.Count == 0) return;
+            if (hit.A != null && HasAfterimage(hit.A)) RevealNow(hit.A, true);
+            if (hit.B != null && HasAfterimage(hit.B)) RevealNow(hit.B, true);
+        }
+
+        private bool HasAfterimage(Stone stone)
+        {
+            foreach (var hidden in _hidden)
+            {
+                if (hidden.Stone == stone) return true;
+            }
+            return false;
+        }
+
         /// <summary>Stones the last confirmed state brought onto the board (copies, returns), e.g. for a return's look.</summary>
         public IReadOnlyList<Stone> LastAppeared => _appeared;
         // 존: how many physics steps ahead an incoming opponent stone braces the stone it is about to hit.
@@ -214,9 +330,17 @@ namespace Alkkagi.Gameplay
             ApplyConfig();
         }
 
-        private void OnEnable() => GameEvents.OnShoot += HandleShoot;
+        private void OnEnable()
+        {
+            GameEvents.OnShoot += HandleShoot;
+            GameEvents.OnCollision += RevealOnHit;
+        }
 
-        private void OnDisable() => GameEvents.OnShoot -= HandleShoot;
+        private void OnDisable()
+        {
+            GameEvents.OnShoot -= HandleShoot;
+            GameEvents.OnCollision -= RevealOnHit;
+        }
 
         private void Start()
         {
@@ -234,6 +358,11 @@ namespace Alkkagi.Gameplay
         public void Spawn(IEnumerable<StoneData> stones)
         {
             ApplyConfig();
+            foreach (var hidden in _hidden)
+            {
+                if (hidden.Ghost != null) Destroy(hidden.Ghost.gameObject);
+            }
+            _hidden.Clear();
             foreach (var stone in _stones) Destroy(stone.gameObject);
             _stones.Clear();
             _outThisShot.Clear();
@@ -324,6 +453,8 @@ namespace Alkkagi.Gameplay
                 stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint, _frozenOverlay);
                 // Also re-colors the lightning when the stone changed hands.
                 SetInTheZone(stone, data.HasEffect(StoneEffects.InTheZone));
+                // 미스디렉션 ran out (the next turn ended) without anything giving it away.
+                if (!data.HasEffect(StoneEffects.Misdirection)) RevealNow(stone, true);
             }
             // Whatever is left is new to this board, or came back after falling (a rewind).
             _appeared.Clear();
@@ -822,6 +953,7 @@ namespace Alkkagi.Gameplay
 
         private void FixedUpdate()
         {
+            if (_hidden.Count > 0) CheckHidden();
             if (_remote)
             {
                 StepRemote();

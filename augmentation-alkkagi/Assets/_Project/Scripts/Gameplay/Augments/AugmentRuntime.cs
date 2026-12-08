@@ -16,6 +16,11 @@ namespace Alkkagi.Gameplay.Augments
         public int User { get; internal set; }
         /// <summary>The spot the active being applied was aimed at, or null (set just before ActiveAugment.Apply).</summary>
         public Vector2? TargetPoint { get; internal set; }
+        /// <summary>미스디렉션: where the moved stone was (its afterimage), or null.</summary>
+        public Vector2? GhostPoint { get; internal set; }
+
+        /// <summary>The player plays on this device (their own view of hidden things).</summary>
+        public bool IsLocalPlayer(int player) => _runtime.IsLocalPlayer != null && _runtime.IsLocalPlayer(player);
 
         internal AugmentContext(AugmentRuntime runtime, Board board)
         {
@@ -346,12 +351,16 @@ namespace Alkkagi.Gameplay.Augments
             ApplyActive(player, borrowedId, target, point);
         }
 
-        public void ApplyActive(int player, string augmentId, Stone target, Vector2? point = null)
+        /// <summary>Which players play on this device; set by the match.</summary>
+        public System.Func<int, bool> IsLocalPlayer { get; set; }
+
+        public void ApplyActive(int player, string augmentId, Stone target, Vector2? point = null, Vector2? ghost = null)
         {
             if (!(_library.Find(augmentId) is ActiveAugment active)) return;
             _usedThisTurn.Add((player, augmentId));
             _context.User = player;
             _context.TargetPoint = point;
+            _context.GhostPoint = ghost;
             active.Apply(_context, target);
         }
     }

@@ -259,7 +259,7 @@ namespace Alkkagi.Gameplay
             }
             if (_effectOverlay == null) return;
             _effectOverlay.sprite = sprite;
-            _effectOverlay.enabled = sprite != null;
+            _effectOverlay.enabled = sprite != null && !IsConcealed;
         }
 
         /// <summary>Remote stones are kinematic and only move where snapshots put them.</summary>
@@ -313,6 +313,36 @@ namespace Alkkagi.Gameplay
         }
 
         private const int LiftSortingBoost = 20;
+
+        /// <summary>미스디렉션: not drawn at all on this screen (it still collides). Its afterimage stands in for it.</summary>
+        public bool IsConcealed { get; private set; }
+
+        public void SetConcealed(bool concealed)
+        {
+            if (IsConcealed == concealed) return;
+            IsConcealed = concealed;
+            foreach (var renderer in GetComponentsInChildren<Renderer>(true))
+            {
+                // A highlight ring only shows while it's a target; leave its own on/off to SetHighlight.
+                if (_highlight != null && renderer == _highlight) continue;
+                renderer.enabled = !concealed;
+            }
+            if (concealed && _highlight != null) _highlight.enabled = false;
+        }
+
+        /// <summary>An unmoving look-alike of the stone as it is drawn now (미스디렉션's afterimage).</summary>
+        public SpriteRenderer CreateLookAlike(Transform parent, Vector2 at, string name)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = at;
+            go.transform.localScale = _lifted ? _groundScale : transform.localScale;
+            var copy = go.AddComponent<SpriteRenderer>();
+            copy.sprite = _renderer.sprite;
+            copy.color = _renderer.color;
+            copy.sortingOrder = GroundSortingOrder;
+            return copy;
+        }
 
         /// <summary>Draw order of the stone on the ground, e.g. to put a mark just under it.</summary>
         public int GroundSortingOrder => _lifted ? _groundSortingOrder : _renderer.sortingOrder;
@@ -443,6 +473,8 @@ namespace Alkkagi.Gameplay
             var renderer = particles.GetComponent<ParticleSystemRenderer>();
             // Behind the stone: the flames lick out around it rather than covering it.
             renderer.sortingOrder = _renderer.sortingOrder - 1;
+            // Flames added while concealed (미스디렉션) mustn't give the stone away.
+            renderer.enabled = !IsConcealed;
             return particles;
         }
 

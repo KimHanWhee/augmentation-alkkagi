@@ -133,6 +133,16 @@ namespace Alkkagi.Net
         public string augmentId;
     }
 
+    /// <summary>A turn-end active (미스디렉션) sent with TURN_COMMIT: move this own stone to this spot.</summary>
+    [Serializable]
+    public sealed class TurnEndAugmentDto
+    {
+        public string augmentId;
+        public int targetStoneId;
+        public float targetX;
+        public float targetY;
+    }
+
     /// <summary>Waiting-room options (docs/GDD.md §2.2). 0 seconds = no limit.</summary>
     [Serializable]
     public sealed class RoomSettingsDto
@@ -292,6 +302,8 @@ namespace Alkkagi.Net
         public List<ChargeUseDto> chargeUses = new List<ChargeUseDto>();
         /// <summary>Each touching pair once, first touch order. Augments such as 알을 가져가 resolve from it.</summary>
         public List<ContactDto> contacts = new List<ContactDto>();
+        /// <summary>Turn-end active (미스디렉션), or null. A bad one is dropped; the commit still applies.</summary>
+        public TurnEndAugmentDto turnEndAugment;
 
         public TurnCommitMsg() : base(MessageTypes.TurnCommit) { }
     }
@@ -381,6 +393,9 @@ namespace Alkkagi.Net
         /// <summary>The opponent's active that acted this time (대화가 된다), or null. chargesLeft stays augmentId's.</summary>
         public string borrowAugmentId;
         public int chargesLeft;
+        /// <summary>미스디렉션: where the stone was, which other players keep seeing (the afterimage). Null otherwise.</summary>
+        public float? ghostX;
+        public float? ghostY;
 
         public AugmentUsedMsg() : base(MessageTypes.AugmentUsed) { }
     }

@@ -14,6 +14,8 @@ namespace Alkkagi.Core.Augments
         None,
         Aim,
         Simulating,
+        /// <summary>After the shooter's stones stop, sent with TURN_COMMIT (미스디렉션). Serialized: appended.</summary>
+        TurnEnd,
     }
 
     /// <summary>Which stone an active augment is aimed at. Values are serialized in assets: only append.</summary>
@@ -26,8 +28,9 @@ namespace Alkkagi.Core.Augments
         /// <summary>A spot on the board rather than a stone (e.g. a zone's center).</summary>
         Point,
         /// <summary>
-        /// One of the user's own stones and where it lands (메테오 잼). Using it is the turn's shot: the stone flies
-        /// there without touching anything, and the turn goes straight to Simulating.
+        /// One of the user's own stones and where it goes. Used while aiming (메테오 잼) it is the turn's shot: the stone
+        /// flies there without touching anything and the turn goes straight to Simulating. At the turn end (미스디렉션)
+        /// the authority moves it there once the commit is applied.
         /// </summary>
         OwnStoneAndPoint,
     }
@@ -163,8 +166,12 @@ namespace Alkkagi.Core.Augments
                 throw new ArgumentException($"Passive augment '{id}' cannot switch off passives.", nameof(suppressPassiveTurns));
             if (replacesShot && (kind != AugmentKind.Active || window != AugmentWindow.Aim))
                 throw new ArgumentException($"Augment '{id}' replaces the shot, so it must be an active used while aiming.");
-            if (target == AugmentTarget.OwnStoneAndPoint && (!replacesShot || launchReachWidths <= 0f || launchCornerZone < 0f))
-                throw new ArgumentException($"Augment '{id}' launches a stone: it replaces the shot and needs a reach.");
+            if (target == AugmentTarget.OwnStoneAndPoint && (launchReachWidths <= 0f || launchCornerZone < 0f))
+                throw new ArgumentException($"Augment '{id}' moves a stone to a spot: it needs a reach.");
+            if (target == AugmentTarget.OwnStoneAndPoint && window == AugmentWindow.Aim && !replacesShot)
+                throw new ArgumentException($"Augment '{id}' launches a stone while aiming, so it replaces the shot.");
+            if (window == AugmentWindow.TurnEnd && target != AugmentTarget.OwnStoneAndPoint)
+                throw new ArgumentException($"Turn-end augment '{id}' must move one of the user's stones to a spot.");
 
             Id = id;
             Kind = kind;
@@ -189,6 +196,7 @@ namespace Alkkagi.Core.Augments
 
         public bool NeedsTarget => Target != AugmentTarget.None;
         public bool TargetsPoint => Target == AugmentTarget.Point;
-        public bool LaunchesStone => Target == AugmentTarget.OwnStoneAndPoint;
+        public bool LaunchesStone => Target == AugmentTarget.OwnStoneAndPoint && Window == AugmentWindow.Aim;
+        public bool UsedAtTurnEnd => Window == AugmentWindow.TurnEnd;
     }
 }

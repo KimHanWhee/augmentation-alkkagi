@@ -31,6 +31,42 @@ namespace Alkkagi.Core
         InvalidPlacement,
     }
 
+    /// <summary>A turn-end active the shooter sent with TURN_COMMIT (미스디렉션): which stone goes where.</summary>
+    public readonly struct TurnEndUse
+    {
+        public string AugmentId { get; }
+        public int StoneId { get; }
+        public Vector2 Spot { get; }
+
+        public TurnEndUse(string augmentId, int stoneId, Vector2 spot)
+        {
+            AugmentId = augmentId;
+            StoneId = stoneId;
+            Spot = spot;
+        }
+    }
+
+    /// <summary>A turn-end active the authority applied: the stone moved From → To.</summary>
+    public sealed class TurnEndMove
+    {
+        public int Player { get; }
+        public string AugmentId { get; }
+        public int StoneId { get; }
+        public Vector2 From { get; }
+        public Vector2 To { get; }
+        public int ChargesLeft { get; }
+
+        public TurnEndMove(int player, string augmentId, int stoneId, Vector2 from, Vector2 to, int chargesLeft)
+        {
+            Player = player;
+            AugmentId = augmentId;
+            StoneId = stoneId;
+            From = from;
+            To = to;
+            ChargesLeft = chargesLeft;
+        }
+    }
+
     public enum TurnOutcome
     {
         None,
@@ -96,6 +132,11 @@ namespace Alkkagi.Core
         // Actives used this turn whose effect lands when the turn is committed.
         private readonly List<AugmentDef> _turnEffects = new List<AugmentDef>();
         private readonly List<BoardZone> _zones = new List<BoardZone>();
+
+        /// <summary>The turn-end active applied by the last commit, or null (none sent, refused, or the round ended).</summary>
+        public TurnEndMove LastTurnEndMove { get; private set; }
+        /// <summary>Why the last commit's turn-end active was refused; Ok when it applied or none was sent.</summary>
+        public CommandResult LastTurnEndResult { get; private set; } = CommandResult.Ok;
         // An augment that takes the place of the shot was used this turn (only one may be).
         private bool _shotReplaced;
         // 철심: where each stone started the round, and the lost stone each holder is waiting for.
@@ -396,7 +437,15 @@ namespace Alkkagi.Core
         /// <param name="chargeUses">Round-limited passives that fired during the shot.</param>
         /// <param name="contacts">Stones that touched during the shot, in order; drives turn-end augment effects.</param>
         public CommandResult CommitTurn(int player, IReadOnlyList<StoneData> stones, IReadOnlyCollection<int> outStoneIds,
-            IReadOnlyList<ChargeUse> chargeUses, IReadOnlyList<StoneContact> contacts, out TurnOutcome outcome)
+            IReadOnlyList<ChargeUse> chargeUses, IReadOnlyList<StoneContact> contacts, out TurnOutcome outcome) =>
+            CommitTurn(player, stones, outStoneIds, chargeUses, contacts, null, out outcome);
+
+        /// <param name="turnEndUse">
+        /// A turn-end active (미스디렉션), checked once everything else in the commit is applied. A bad one is only
+        /// dropped (see <see cref="LastTurnEndResult"/>): the commit itself still goes through.
+        /// </param>
+        public CommandResult CommitTurn(int player, IReadOnlyList<StoneData> stones, IReadOnlyCollection<int> outStoneIds,
+            IReadOnlyList<ChargeUse> chargeUses, IReadOnlyList<StoneContact> contacts, TurnEndUse? turnEndUse, out TurnOutcome outcome)
         {
             outcome = TurnOutcome.None;
             if (Phase != MatchPhase.Simulating) return CommandResult.WrongPhase;
@@ -453,8 +502,37 @@ namespace Alkkagi.Core
                 if (ownerBefore.TryGetValue(id, out int owner) && owner != player && !rewound.Contains(owner)) knockedOutOpponent = true;
             }
 
+            LastTurnEndMove = null;
+            LastTurnEndResult = turnEndUse.HasValue ? ApplyTurnEndUse(player, turnEndUse.Value) : CommandResult.Ok;
+
             // Exactly one rewind takes the next turn; with several, nobody gains and the order stays (docs/GDD.md §4.6).
             outcome = ResolveTurn(rewound.Count == 1 ? rewound[0] : NoPlayer, knockoutOrLose, knockedOutOpponent);
+            // The round is over: the board is about to be reset, so the move means nothing (and isn't announced).
+            if (LastTurnEndMove != null && (outcome == TurnOutcome.RoundWon || outcome == TurnOutcome.RoundDraw || outcome == TurnOutcome.MatchWon))
+            {
+                LastTurnEndMove = null;
+                LastTurnEndResult = CommandResult.WrongPhase;
+            }
+            return CommandResult.Ok;
+        }
+
+        /// <summary>미스디렉션: move one of the shooter's stones that is still on the board to a free spot nearby.</summary>
+        private CommandResult ApplyTurnEndUse(int player, TurnEndUse use)
+        {
+            var instance = _loadouts[player].Find(use.AugmentId);
+            if (instance == null || instance.Def.Kind != AugmentKind.Active || !instance.Def.UsedAtTurnEnd) return CommandResult.InvalidAugment;
+            if (!instance.CanUse) return CommandResult.NoCharges;
+            if (!_stones.TryGetValue(use.StoneId, out var stone) || stone.Owner != player) return CommandResult.InvalidTarget;
+            var def = instance.Def;
+            float reach = def.LaunchReachWidths * _settings.StoneRadius * 2f;
+            if (!LaunchLanding.IsValid(_settings.BoardHalfSize, _stones.Values, stone, use.Spot, reach, def.LaunchCornerZone))
+                return CommandResult.InvalidTarget;
+
+            instance.Consume();
+            _stones[stone.Id] = stone.WithMotion(use.Spot, Vector2.Zero);
+            if (def.TargetEffectId != null)
+                AddEffect(_stones[stone.Id], new StoneEffect(def.TargetEffectId, Turn + def.TargetEffectTurns));
+            LastTurnEndMove = new TurnEndMove(player, def.Id, stone.Id, stone.Position, use.Spot, instance.ChargesLeft);
             return CommandResult.Ok;
         }
 

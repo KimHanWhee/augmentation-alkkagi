@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0e22b8fa78d71d8419ccd646e0a31348, type: 3}
+  m_Name: misdirection
+  m_EditorClassIdentifier: Alkkagi.Augments::Alkkagi.Augments.MisdirectionAugment
+  _id: misdirection
+  _displayName: "\uBBF8\uC2A4\uB514\uB809\uC158"
+  _description: "\uD134 \uC885\uB8CC \uC2DC \uC0AC\uC6A9 \xB7 \uB77C\uC6B4\uB4DC
+    1\uD68C \xB7 \uB0B4 \uD134 \uC911\uC5D0 \uB20C\uB7EC \uC608\uC57D\n\uB3CC\uC774
+    \uB2E4 \uBA48\uCD94\uBA74 \uB0B4 \uB3CC \uD558\uB098\uB97C \uB3CC 5\uAC1C \uB108\uBE44
+    \uC548\uC758 \uBE48\uC790\uB9AC\uB85C \uBAB0\uB798 \uC62E\uAE41\uB2C8\uB2E4(\uBAA8\uC11C\uB9AC
+    \uAD6C\uC5ED \uC81C\uC678).\n\uC0C1\uB300 \uD654\uBA74\uC5D4 \uC6D0\uB798 \uC790\uB9AC\uC5D0
+    \uC794\uC0C1\uB9CC \uBCF4\uC5EC\uC694. \uC794\uC0C1\uC744 \uB3CC\uC774 \uC9C0\uB098\uAC00\uAC70\uB098,
+    \uC228\uC740 \uB3CC\uC774 \uBD80\uB52A\uD788\uAC70\uB098, \uB2E4\uC74C \uD134\uC774
+    \uB05D\uB098\uBA74 \uB4E4\uD1B5\uB0A9\uB2C8\uB2E4."
+  _icon: {fileID: 0}
+  _chargesPerRound: 1
+  _window: 3
+  _target: 5
+  _targetEffectId: misdirection
+  _targetEffectTurns: 1
+  _turnEffect: 0
+  _zoneRadius: 0
+  _zoneTurns: 0
+  _suppressPassiveTurns: 0
+  _reachWidths: 5
+  _cornerZone: 1.2
+  _ownerGhostAlpha: 0.35
+  _revealSeconds: 0.5
+  _revealScale: 1.8
+  _smokeColor: {r: 0.75, g: 0.75, b: 0.75, a: 0.8}
+  _passThroughOverlap: 0.8

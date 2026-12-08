@@ -136,9 +136,19 @@ namespace Alkkagi.Editor
                     SetInt(so, "_chargesPerRound", 1);
                     so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
                 }));
+            augments.Add(Make<MisdirectionAugment>("misdirection", "미스디렉션",
+                "턴 종료 시 사용 · 라운드 1회 · 내 턴 중에 눌러 예약\n돌이 다 멈추면 내 돌 하나를 돌 5개 너비 안의 빈자리로 몰래 옮깁니다(모서리 구역 제외).\n상대 화면엔 원래 자리에 잔상만 보여요. 잔상을 돌이 지나가거나, 숨은 돌이 부딪히거나, 다음 턴이 끝나면 들통납니다.",
+                so =>
+                {
+                    SetInt(so, "_chargesPerRound", 1);
+                    SetInt(so, "_targetEffectTurns", 1);
+                    so.FindProperty("_targetEffectId").stringValue = StoneEffects.Misdirection;
+                }));
 
             SetObject(augments.Find(a => a.Id == "mirror"), "_crack", UiFactory.LoadSprite(CrackSpritePath));
             SetEnum(augments.Find(a => a.Id == "meteor_jam"), "_target", (int)AugmentTarget.OwnStoneAndPoint);
+            SetEnum(augments.Find(a => a.Id == "misdirection"), "_target", (int)AugmentTarget.OwnStoneAndPoint);
+            SetEnum(augments.Find(a => a.Id == "misdirection"), "_window", (int)AugmentWindow.TurnEnd);
             SetObject(augments.Find(a => a.Id == "iron_heart"), "_auraMaterial", GoldFlameMaterial());
             SetObject(augments.Find(a => a.Id == "ignite_pass"), "_trailMaterial", TrailMaterial());
             SetObject(augments.Find(a => a.Id == "in_the_zone"), "_look._material", TrailMaterial());
