@@ -49,3 +49,7 @@ resized to 512px into `Art/Effects/effect_zone.png`; the game tints it with the 
 `source/emotes_sheet.png` is the Scenario output: five white go-stone faces in one row on a transparent background
 (thumbs, laugh, angry, beg, snicker). Each is cut on the empty columns between them, trimmed to its visible
 pixels, padded square and saved at 256px as `Art/Emotes/emote_<id>.png`.
+
+Later: `source/emotes_sheet_2.png` and `emotes_sheet_2_alt.png` are two Scenario takes (GPT Image 2.5 Flare, the first
+sheet as style reference) of the same pair, sweating/glancing and sticking the tongue out. `sweat` is cut from the left
+face of `emotes_sheet_2.png`, `tongue` from the right face of `emotes_sheet_2_alt.png`, the same way.

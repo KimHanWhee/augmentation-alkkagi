@@ -28,7 +28,7 @@
 | `ROOM_SETTINGS` | 대기방에서 방장만. 설정 전체를 한 번에 교체. 바뀌면 다른 사람의 준비가 풀린다 | `turnSeconds`, `pickSeconds`, `disabledAugments[]`, `hideAugments` (상대 칸 증강 숨기기, 화면 표시만), `boardSize` (0 자동: 2명 보통·3~4명 크게, 1~4 작게·보통·크게·아주 크게), `targetScore` (매치 우승 점수, 0 자동 = 라운드 승리 수 × (인원−1), 그 외는 허용 목록 값만) |
 | `START_MATCH` | 대기방에서 방장만. 2명 이상이고 나머지 전원이 준비됐을 때. 지금 방에 있는 인원(2~4)으로 매치를 만든다 | - |
 | `END_VOTE` | 매치 중(대기방 밖) 온라인만. 열린 투표가 없으면 `agree=true`로 제안, 있으면 찬성/반대 | `agree` (기본 `true`) |
-| `SEND_EMOTE` | 매치 중(대기방 밖) 온라인만. 언제든(턴 무관) | `emoteId` (`thumbs` / `laugh` / `angry` / `beg` / `snicker`) |
+| `SEND_EMOTE` | 매치 중(대기방 밖) 온라인만. 언제든(턴 무관) | `emoteId` (`thumbs` / `laugh` / `angry` / `beg` / `snicker` / `sweat` / `tongue`) |
 | `PICK_AUGMENT` | 증강 선택 | `augmentId` |
 | `REROLL_AUGMENT` | 리롤 (패배자 1회) | - |
 | `SHOOT` | 발사 (슈터) | `stoneId`, `dirX`, `dirY`, `power` |
