@@ -91,8 +91,18 @@ namespace Alkkagi.Gameplay.Feel
             var go = new GameObject("Lightning");
             go.transform.SetParent(stone.transform, false);
             var self = go.AddComponent<StoneLightning>();
-            self.Build(stone, look, color);
+            self.Build(stone.Radius, stone.TryGetComponent(out SpriteRenderer sprite) ? sprite.sortingOrder : 0, look, color);
             return self;
+        }
+
+        /// <summary>The same crackle on a still copy of the stone (미스디렉션's afterimage), if the stone has it now.</summary>
+        public static void CopyOnto(Stone stone, Transform host, int stoneOrder)
+        {
+            var existing = stone.GetComponentInChildren<StoneLightning>();
+            if (existing == null || !existing.enabled) return;
+            var go = new GameObject("Lightning");
+            go.transform.SetParent(host, false);
+            go.AddComponent<StoneLightning>().Build(existing._radius, stoneOrder, existing._look, existing._color);
         }
 
         public static void Detach(Stone stone)
@@ -101,14 +111,13 @@ namespace Alkkagi.Gameplay.Feel
             if (existing != null) existing.Release();
         }
 
-        private void Build(Stone stone, in Look look, Color color)
+        private void Build(float radius, int order, in Look look, Color color)
         {
             _look = look;
-            _radius = stone.Radius;
+            _radius = radius;
             // The stone is scaled to its width (Stone.Init); undo that so the arcs are drawn in world units yet still
             // ride along. From the radius, not the live scale, which is mid-animation while a stone pops in.
             if (_radius > 0f) transform.localScale = Vector3.one / (_radius * 2f);
-            int order = stone.TryGetComponent(out SpriteRenderer sprite) ? sprite.sortingOrder : 0;
 
             _arcs = new LineRenderer[look.Arcs];
             _glows = new LineRenderer[look.Arcs];

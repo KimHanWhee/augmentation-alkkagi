@@ -333,8 +333,11 @@ namespace Alkkagi.Gameplay
             if (concealed && _highlight != null) _highlight.enabled = false;
         }
 
-        /// <summary>An unmoving look-alike of the stone as it is drawn now (미스디렉션's afterimage).</summary>
-        public SpriteRenderer CreateLookAlike(Transform parent, Vector2 at, string name)
+        /// <summary>
+        /// An unmoving look-alike of the stone as it is drawn now (미스디렉션's afterimage). With effects, it also carries
+        /// the ice, flames and lightning the stone shows, so a stone in 존 doesn't leave a plain, telltale copy.
+        /// </summary>
+        public SpriteRenderer CreateLookAlike(Transform parent, Vector2 at, string name, bool withEffects = false)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -344,6 +347,23 @@ namespace Alkkagi.Gameplay
             copy.sprite = _renderer.sprite;
             copy.color = _renderer.color;
             copy.sortingOrder = GroundSortingOrder;
+            if (!withEffects) return copy;
+
+            if (_effectOverlay != null && _effectOverlay.sprite != null)
+            {
+                var overlay = new GameObject("EffectOverlay").AddComponent<SpriteRenderer>();
+                overlay.transform.SetParent(go.transform, false);
+                overlay.transform.localScale = Vector3.one * EffectOverlayScale;
+                overlay.sprite = _effectOverlay.sprite;
+                overlay.sortingOrder = copy.sortingOrder + 1;
+            }
+            if (_auraMaterial != null)
+            {
+                var aura = CreateAura(go.transform, copy.sortingOrder, true);
+                aura.GetComponent<ParticleSystemRenderer>().sharedMaterial = _auraMaterial;
+                aura.Play();
+            }
+            Feel.StoneLightning.CopyOnto(this, go.transform, copy.sortingOrder);
             return copy;
         }
 
@@ -422,15 +442,16 @@ namespace Alkkagi.Gameplay
                 if (_aura != null) _aura.Stop(true, ParticleSystemStopBehavior.StopEmitting);
                 return;
             }
-            if (_aura == null) _aura = CreateAura();
+            // Flames added while concealed (미스디렉션) mustn't give the stone away.
+            if (_aura == null) _aura = CreateAura(transform, _renderer.sortingOrder, !IsConcealed);
             _aura.GetComponent<ParticleSystemRenderer>().sharedMaterial = material;
             _aura.Play();
         }
 
-        private ParticleSystem CreateAura()
+        private ParticleSystem CreateAura(Transform host, int stoneOrder, bool visible)
         {
             var go = new GameObject("Aura");
-            go.transform.SetParent(transform, false);
+            go.transform.SetParent(host, false);
             // The stone is scaled to its diameter; undo that so the numbers above are world units. The rest scale,
             // not the live one: a stone that pops in (e.g. 철심 bringing it back) is tiny for a moment.
             go.transform.localScale = Vector3.one / Mathf.Max(_restScale.x, 0.0001f);
@@ -476,9 +497,8 @@ namespace Alkkagi.Gameplay
 
             var renderer = particles.GetComponent<ParticleSystemRenderer>();
             // Behind the stone: the flames lick out around it rather than covering it.
-            renderer.sortingOrder = _renderer.sortingOrder - 1;
-            // Flames added while concealed (미스디렉션) mustn't give the stone away.
-            renderer.enabled = !IsConcealed;
+            renderer.sortingOrder = stoneOrder - 1;
+            renderer.enabled = visible;
             return particles;
         }
 

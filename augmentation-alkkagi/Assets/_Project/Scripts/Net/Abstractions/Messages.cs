@@ -47,8 +47,10 @@ namespace Alkkagi.Net
         public const string Angry = "angry";
         public const string Beg = "beg";
         public const string Snicker = "snicker";
+        public const string Sweat = "sweat";
+        public const string Tongue = "tongue";
 
-        public static readonly IReadOnlyList<string> All = new[] { Thumbs, Laugh, Angry, Beg, Snicker };
+        public static readonly IReadOnlyList<string> All = new[] { Thumbs, Laugh, Angry, Beg, Snicker, Sweat, Tongue };
     }
 
     public static class ErrorCodes

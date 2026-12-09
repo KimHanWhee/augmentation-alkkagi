@@ -47,6 +47,16 @@ namespace Alkkagi.Tests.EditMode
             Assert.AreEqual(EmoteIds.Laugh, emote.msg.emoteId);
         }
 
+        [TestCase(EmoteIds.Sweat)]
+        [TestCase(EmoteIds.Tongue)]
+        public void NewerEmotes_AreBroadcastToo(string emoteId)
+        {
+            Create();
+            Start();
+            _authority.Emote("p1", emoteId);
+            Assert.AreEqual(emoteId, Emotes().Single().msg.emoteId);
+        }
+
         [Test]
         public void UnknownEmote_IsDropped()
         {
