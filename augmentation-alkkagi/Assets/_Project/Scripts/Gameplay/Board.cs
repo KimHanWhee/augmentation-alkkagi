@@ -90,7 +90,8 @@ namespace Alkkagi.Gameplay
         {
             if (stone == null || stone.IsOut) return;
             RevealNow(stone, false);
-            var ghost = stone.CreateLookAlike(transform, ghostAt, "MisdirectionGhost");
+            // Others see the afterimage as the stone itself, effects and all; the owner's faint copy stays plain.
+            var ghost = stone.CreateLookAlike(transform, ghostAt, "MisdirectionGhost", withEffects: !ownerView);
             if (ownerView) ghost.color = new Color(ghost.color.r, ghost.color.g, ghost.color.b, ghost.color.a * look.OwnerGhostAlpha);
             else stone.SetConcealed(true);
             _hidden.Add(new HiddenStone { Stone = stone, Ghost = ghost, Look = look });
@@ -122,6 +123,10 @@ namespace Alkkagi.Gameplay
         {
             Vector3 start = ghost.transform.localScale;
             Color from = ghost.color;
+            // The effects it carried go out with the puff: flames stop rising, the crackle stops.
+            foreach (var aura in ghost.GetComponentsInChildren<ParticleSystem>()) aura.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            foreach (var lightning in ghost.GetComponentsInChildren<Feel.StoneLightning>()) Destroy(lightning.gameObject);
+            var overlays = ghost.GetComponentsInChildren<SpriteRenderer>();
             PlayRing(ghost.transform.position, start.x, start.x * look.RevealScale, look.RevealSeconds, look.SmokeColor);
             for (float t = 0f; t < look.RevealSeconds && ghost != null; t += Time.deltaTime)
             {
@@ -129,6 +134,10 @@ namespace Alkkagi.Gameplay
                 // Swells and greys out as it fades: a puff of smoke rather than a stone vanishing.
                 ghost.transform.localScale = start * Mathf.Lerp(1f, look.RevealScale, k);
                 ghost.color = Color.Lerp(from, look.SmokeColor, k) * new Color(1f, 1f, 1f, 1f - k);
+                foreach (var overlay in overlays)
+                {
+                    if (overlay != ghost && overlay != null) overlay.color = new Color(1f, 1f, 1f, 1f - k);
+                }
                 yield return null;
             }
             if (ghost != null) Destroy(ghost.gameObject);
