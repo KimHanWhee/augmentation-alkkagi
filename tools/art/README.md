@@ -52,4 +52,6 @@ pixels, padded square and saved at 256px as `Art/Emotes/emote_<id>.png`.
 
 Later: `source/emotes_sheet_2.png` and `emotes_sheet_2_alt.png` are two Scenario takes (GPT Image 2.5 Flare, the first
 sheet as style reference) of the same pair, sweating/glancing and sticking the tongue out. `sweat` is cut from the left
-face of `emotes_sheet_2.png`, `tongue` from the right face of `emotes_sheet_2_alt.png`, the same way.
+face of `emotes_sheet_2.png`, `tongue` from the right face of `emotes_sheet_2_alt.png`, the same way, except that the
+trim ignores nearly clear pixels (alpha 32 or less: those sheets carry faint specks that otherwise shrink the face) and
+the result is scaled to 240px inside the 256px square, to match the margin of the first five.
