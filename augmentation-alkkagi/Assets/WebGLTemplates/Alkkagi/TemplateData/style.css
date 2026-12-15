@@ -66,6 +66,26 @@ body {
   font-weight: 700;
 }
 
+/* Loaded: waiting for the tap that unlocks audio. Covers the menu so the first tap can't hit a button. */
+#loading.ready {
+  background: #DDF2EE;
+  cursor: pointer;
+}
+
+#loading.ready #loading-bar {
+  display: none;
+}
+
+#loading.ready #loading-text {
+  font-size: 28px;
+  animation: tap-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes tap-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
 #banner {
   position: absolute;
   top: 12px;

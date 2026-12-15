@@ -22,4 +22,4 @@ MonoBehaviour:
   _massMultiplier: 1.5
   _dampingMultiplier: 1
   _bouncinessBonus: 0
-  _impulseMultiplier: 1
+  _impulseMultiplier: 1.5

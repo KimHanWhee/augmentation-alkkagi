@@ -69,6 +69,9 @@ namespace Alkkagi.Gameplay
         public Vector2 Velocity => _body.linearVelocity;
         public float Speed => _body.linearVelocity.magnitude;
         public float Radius { get; private set; }
+        /// <summary>나혼자만 레벨업 level, as the authority last confirmed it.</summary>
+        public int Level { get; private set; }
+        private LevelBadge _levelBadge;
 
         private void Awake()
         {
@@ -347,6 +350,7 @@ namespace Alkkagi.Gameplay
             copy.sprite = _renderer.sprite;
             copy.color = _renderer.color;
             copy.sortingOrder = GroundSortingOrder;
+            if (_levelBadge != null) _levelBadge.CopyOnto(go.transform);
             if (!withEffects) return copy;
 
             if (_effectOverlay != null && _effectOverlay.sprite != null)
@@ -410,6 +414,15 @@ namespace Alkkagi.Gameplay
             _baseColor = color;
             _renderer.sprite = sprite != null ? sprite : PlaceholderSprites.Circle;
             if (!IsFrozen) _renderer.color = color;
+        }
+
+        /// <summary>The authority's level for this stone; shows or updates the "Lv" badge.</summary>
+        public void SetLevel(int level, in LevelBadge.Look look)
+        {
+            Level = level;
+            if (level > 0 && _levelBadge == null)
+                _levelBadge = LevelBadge.Create(transform, Radius, _renderer.sortingOrder + 3, look);
+            if (_levelBadge != null) _levelBadge.Show(level);
         }
 
         /// <summary>Grow in from small, so a stone that changed or appeared catches the eye.</summary>

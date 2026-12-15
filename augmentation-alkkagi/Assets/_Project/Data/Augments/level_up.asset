@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 51b127b7a9cab1345a44727cdf5702fa, type: 3}
+  m_Name: level_up
+  m_EditorClassIdentifier: Alkkagi.Augments::Alkkagi.Augments.LevelUpAugment
+  _id: level_up
+  _displayName: "\uB098\uD63C\uC790\uB9CC \uB808\uBCA8\uC5C5"
+  _description: "\uB0B4 \uB3CC\uB85C \uC0C1\uB300 \uB3CC\uC744 \uC544\uC6C3\uC2DC\uD0AC
+    \uB54C\uB9C8\uB2E4 \uADF8 \uB3CC\uC758 \uB808\uBCA8\uC774 \uC624\uB985\uB2C8\uB2E4(\uCD5C\uB300
+    Lv5).\n\uB808\uBCA8\uB9C8\uB2E4 \uADF8 \uB3CC\uC758 \uBB34\uAC8C +15% \xB7 \uBC1C\uC0AC
+    \uC138\uAE30 +15%.\n\uB77C\uC6B4\uB4DC\uAC00 \uB05D\uB098\uBA74 \uCD08\uAE30\uD654\uB429\uB2C8\uB2E4."
+  _icon: {fileID: 6571085618070029427, guid: 7fa47cc1d9b04094dbe085a090f17d01, type: 3}
+  _chargesPerRound: 0
+  _maxLevel: 5
+  _massPerLevel: 0.15
+  _impulsePerLevel: 0.15

@@ -69,7 +69,7 @@ namespace Alkkagi.UI
                 if (!visible) continue;
                 var augment = _match.Augments.Library.Find(_shownOptions[i]);
                 _cardNames[i].text = augment != null ? augment.DisplayName : _shownOptions[i];
-                _cardDescriptions[i].text = augment != null ? augment.Description : string.Empty;
+                _cardDescriptions[i].text = augment != null ? AugmentTooltip.DescriptionOf(augment) : string.Empty;
                 var icon = augment != null ? augment.Icon : null;
                 _cardIcons[i].sprite = icon;
                 _cardIcons[i].enabled = icon != null;

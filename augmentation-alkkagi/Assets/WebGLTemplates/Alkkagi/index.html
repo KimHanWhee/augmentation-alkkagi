@@ -80,7 +80,19 @@
           document.querySelector("#loading-fill").style.width = (100 * progress) + "%";
           document.querySelector("#loading-text").textContent = "불러오는 중… " + Math.round(100 * progress) + "%";
         }).then(function () {
-          document.querySelector("#loading").style.display = "none";
+          // Browsers keep audio muted until the first click or key, so the title track would start silent.
+          // One tap on this screen unlocks it and the music starts with the menu.
+          var loading = document.querySelector("#loading");
+          loading.classList.add("ready");
+          document.querySelector("#loading-text").textContent = "화면을 눌러 시작";
+          function start() {
+            loading.style.display = "none";
+            canvas.focus();
+            loading.removeEventListener("pointerdown", start);
+            window.removeEventListener("keydown", start);
+          }
+          loading.addEventListener("pointerdown", start);
+          window.addEventListener("keydown", start);
         }).catch(function (message) {
           showBanner("게임을 불러오지 못했어요. 새로고침해 보세요.<br><small>" + message + "</small>", "error");
         });

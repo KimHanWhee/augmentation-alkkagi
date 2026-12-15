@@ -97,10 +97,16 @@ namespace Alkkagi.UI
             Builder.Clear();
             Builder.Append("<b>").Append(augment.DisplayName).Append("</b>  <size=80%><color=#E07A1F>")
                 .Append(augment is ActiveAugment ? "액티브" : "패시브").Append("</color></size>\n");
-            Builder.Append(augment.Description);
+            Builder.Append(DescriptionOf(augment));
             if (chargesLeft != AugmentRuntime.Untracked)
                 Builder.Append("\n<color=#E07A1F>이번 라운드 남은 횟수 ").Append(chargesLeft).Append("</color>");
             return Builder.ToString();
         }
+
+        /// <summary>The description, plus a red note on actives that 대화가 된다 can't borrow.</summary>
+        public static string DescriptionOf(Augment augment) =>
+            augment is ActiveAugment active && !active.Borrowable
+                ? $"{augment.Description}\n<color=#D93A3A>복사 불가</color>"
+                : augment.Description;
     }
 }

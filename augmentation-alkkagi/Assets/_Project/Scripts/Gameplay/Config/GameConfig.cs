@@ -59,8 +59,8 @@ namespace Alkkagi.Gameplay.Config
         [SerializeField] private int[] _pickSecondOptions = { 0, 10, 15, 30 };
         [Tooltip("Pick limit a new room starts with. Must be one of the options.")]
         [SerializeField, Min(0)] private int _defaultPickSeconds = 15;
-        [Tooltip("The turn countdown turns red at this many seconds left.")]
-        [SerializeField, Min(0)] private int _turnWarningSeconds = 5;
+        [Tooltip("At this many seconds left the countdown turns red, the turn pill bumps every second and the shooter's screen edges flash.")]
+        [SerializeField, Min(0)] private int _turnWarningSeconds = 10;
         [Tooltip("Seconds an end-match vote stays open before it lapses.")]
         [SerializeField, Min(1f)] private float _endVoteSeconds = 20f;
         [Tooltip("Online: a player's emotes closer together than this are dropped by the host.")]

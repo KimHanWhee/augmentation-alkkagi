@@ -116,7 +116,9 @@ namespace Alkkagi.UI
             }
 
             string name = _match.GetPlayerLabel(_match.CurrentPlayer);
-            string text = _match.IsBotTurn && _match.View == MatchView.Aiming ? $"{name} 생각 중…" : $"{name}의 차례";
+            string text = _match.IsReplaying ? $"{name}의 예약된 샷"
+                : _match.IsBotTurn && _match.View == MatchView.Aiming ? $"{name} 생각 중…" : $"{name}의 차례";
+            if (_match.IsReserving) text += " (예약)";
             _shownSeconds = CountdownSeconds();
             if (_shownSeconds >= 0) text += $"  <color=#{CountdownColor(_shownSeconds)}>{_shownSeconds}</color>";
             _turnText.text = text;

@@ -27,6 +27,12 @@ namespace Alkkagi.Gameplay.Augments
         public float ZoneRadius => _zoneRadius;
         /// <summary>대화가 된다: pressing it first asks which opponent active to borrow (MatchController.BorrowOptions).</summary>
         public virtual bool BorrowsActive => false;
+
+        /// <summary>
+        /// Whether 대화가 된다 can stand in for it. Not another borrower, and not a turn-end one: that rides on the
+        /// commit, which a borrow can't.
+        /// </summary>
+        public bool Borrowable => !BorrowsActive && !UsedAtTurnEnd;
         /// <summary>Takes the place of this turn's shot (에네르기파, 메테오 잼): the authority allows one per turn.</summary>
         public virtual bool ReplacesShot => false;
         /// <summary>OwnStoneAndPoint: farthest landing spot from the stone, in stone widths.</summary>
@@ -36,6 +42,11 @@ namespace Alkkagi.Gameplay.Augments
         /// <summary>OwnStoneAndPoint: radius around the landing spot the move affects (메테오 잼's shockwave), stone widths; 0 = none.</summary>
         public virtual float LandingAreaWidths => 0f;
         public virtual Color LandingAreaColor => Color.white;
+        /// <summary>늦게 내는 권리: using it passes the turn and makes the next turns store their shots for later.</summary>
+        public virtual bool DefersShots => false;
+        /// <summary>DefersShots: power range of the random shot stored when a reserving turn times out.</summary>
+        public virtual float RandomShotMinPower => 0f;
+        public virtual float RandomShotMaxPower => 0f;
         /// <summary>Using it is the turn's shot (메테오 잼): the shooter's client simulates from the approval on.</summary>
         public bool LaunchesStone => _target == AugmentTarget.OwnStoneAndPoint && _window == AugmentWindow.Aim;
         /// <summary>Picked after the shooter's stones stop and sent with TURN_COMMIT (미스디렉션); pressing it only reserves it.</summary>
@@ -44,7 +55,8 @@ namespace Alkkagi.Gameplay.Augments
         public override AugmentDef ToDef() => new AugmentDef(Id, AugmentKind.Active, _window, ChargesPerRound, _target,
             string.IsNullOrEmpty(_targetEffectId) ? null : _targetEffectId, _targetEffectTurns, _turnEffect,
             zoneRadius: _zoneRadius, zoneTurns: _zoneTurns, suppressPassiveTurns: _suppressPassiveTurns,
-            replacesShot: ReplacesShot, launchReachWidths: LaunchReachWidths, launchCornerZone: LaunchCornerZone);
+            replacesShot: ReplacesShot, launchReachWidths: LaunchReachWidths, launchCornerZone: LaunchCornerZone,
+            defersShots: DefersShots, randomShotMinPower: RandomShotMinPower, randomShotMaxPower: RandomShotMaxPower);
 
         /// <summary>Called after the authority approved the use (AUGMENT_USED). Target is null when not needed.</summary>
         public abstract void Apply(AugmentContext context, Stone target);

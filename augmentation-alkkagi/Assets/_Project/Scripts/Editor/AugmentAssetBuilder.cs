@@ -25,7 +25,12 @@ namespace Alkkagi.Editor
             var augments = new List<Augment>
             {
                 Make<StatAugment>("heavy", "무거운 돌", "내 돌의 질량이 1.5배가 됩니다.\n잘 밀리지 않고, 부딪힌 돌을 더 세게 밀어냅니다.",
-                    so => SetFloat(so, "_massMultiplier", 1.5f)),
+                    so =>
+                    {
+                        SetFloat(so, "_massMultiplier", 1.5f);
+                        // Speed = impulse / mass: the same scale on the shot keeps the launch as fast as a plain stone's.
+                        SetFloat(so, "_impulseMultiplier", 1.5f);
+                    }),
                 Make<StatAugment>("power_up", "강타", "발사 세기가 20% 강해집니다.",
                     so => SetFloat(so, "_impulseMultiplier", 1.2f)),
                 Make<KnockbackAugment>("knockback", "철권", "상대 돌을 밀어내는 힘이 1.4배 강해집니다.", null),
@@ -143,6 +148,15 @@ namespace Alkkagi.Editor
                     SetInt(so, "_chargesPerRound", 1);
                     SetInt(so, "_targetEffectTurns", 1);
                     so.FindProperty("_targetEffectId").stringValue = StoneEffects.Misdirection;
+                }));
+            augments.Add(Make<LevelUpAugment>("level_up", "나혼자만 레벨업",
+                "내 돌로 상대 돌을 아웃시킬 때마다 그 돌의 레벨이 오릅니다(최대 Lv5).\n레벨마다 그 돌의 무게 +15% · 발사 세기 +15%.\n라운드가 끝나면 초기화됩니다.", null));
+            augments.Add(Make<LateRightAugment>("late_right", "늦게 내는 권리",
+                "조준 중 사용 · 라운드 1회\n내 턴을 넘깁니다. 다시 내 턴이 올 때까지 상대의 샷은 바로 실행되지 않고 예약됩니다.\n내 턴에 예약된 샷이 보이고, 내가 쏜 뒤 예약된 샷이 순서대로 실행됩니다. (예약 턴에는 액티브 사용 불가)",
+                so =>
+                {
+                    SetInt(so, "_chargesPerRound", 1);
+                    so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
                 }));
 
             SetObject(augments.Find(a => a.Id == "mirror"), "_crack", UiFactory.LoadSprite(CrackSpritePath));

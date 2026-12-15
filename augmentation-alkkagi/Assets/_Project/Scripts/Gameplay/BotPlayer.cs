@@ -88,7 +88,8 @@ namespace Alkkagi.Gameplay
             {
                 if (stone.Id != decision.StoneId || stone.IsOut) continue;
                 var shot = decision.Shot;
-                stone.ApplyShot(shot);
+                // A reserving turn (늦게 내는 권리) only stores the shot: the stone stays put.
+                if (!_match.IsReserving) stone.ApplyShot(shot);
                 GameEvents.RaiseShoot(stone, shot);
                 yield break;
             }

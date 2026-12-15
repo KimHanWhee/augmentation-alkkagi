@@ -343,7 +343,7 @@ namespace Alkkagi.UI
                 toggle.transform.Find("Label").GetComponent<TMP_Text>().text = augment is ActiveAugment
                     ? $"{augment.DisplayName}  <size=70%><color=#E07A1F>액티브</color></size>"
                     : $"{augment.DisplayName}  <size=70%><color=#2E8C7A>패시브</color></size>";
-                toggle.transform.Find("Description").GetComponent<TMP_Text>().text = augment.Description;
+                toggle.transform.Find("Description").GetComponent<TMP_Text>().text = AugmentTooltip.DescriptionOf(augment);
                 var icon = toggle.transform.Find("Icon").GetComponent<Image>();
                 icon.sprite = augment.Icon;
                 icon.enabled = augment.Icon != null;

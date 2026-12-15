@@ -374,6 +374,11 @@ namespace Alkkagi.Net.Authority
         private void PassTurn()
         {
             _state.SkipTurn(out var outcome);
+            AnnouncePass(outcome);
+        }
+
+        private void AnnouncePass(TurnOutcome outcome)
+        {
             // A passed turn is still a turn end: a corner win can end the round here.
             BroadcastTriggers();
             // The next turn's start can bring a stone back (돌바오) even though nothing was shot.
@@ -460,6 +465,15 @@ namespace Alkkagi.Net.Authority
                 return;
             }
 
+            // 늦게 내는 권리: a reserving turn's shot is stored and the turn ends; nothing moves now.
+            if (_state.IsReserving)
+            {
+                var reserved = _state.ReserveShot(index, msg.stoneId, new Vector2(msg.dirX, msg.dirY), msg.power, out var outcome);
+                if (reserved != CommandResult.Ok) SendRejection(playerId, reserved);
+                else AnnouncePass(outcome);
+                return;
+            }
+
             var result = _state.Shoot(index, msg.stoneId);
             if (result != CommandResult.Ok) SendRejection(playerId, result);
         }
@@ -493,7 +507,8 @@ namespace Alkkagi.Net.Authority
                 chargesLeft = _state.GetLoadout(index).Find(msg.augmentId).ChargesLeft,
             });
             // Freezing your own last stone leaves nothing to shoot; don't wait out the timer (or forever).
-            if (_state.Phase == MatchPhase.Aim && !_state.CurrentPlayerCanShoot) PassTurn();
+            // 늦게 내는 권리 gives the turn away on purpose.
+            if (_state.Phase == MatchPhase.Aim && (!_state.CurrentPlayerCanShoot || _state.DeferredThisTurn)) PassTurn();
         }
 
         public void TurnCommit(string playerId, TurnCommitMsg msg)
@@ -573,6 +588,14 @@ namespace Alkkagi.Net.Authority
             {
                 case TurnOutcome.NextTurn:
                     BroadcastTurnStart();
+                    break;
+                case TurnOutcome.ReservedShot:
+                    var shot = _state.ReplayingShot.Value;
+                    Broadcast(new ReservedShotMsg
+                    {
+                        playerId = _players[shot.Player].Id, stoneId = shot.StoneId,
+                        dirX = shot.Direction.X, dirY = shot.Direction.Y, power = shot.Power,
+                    });
                     break;
                 case TurnOutcome.AwaitingPlacement:
                     _placementElapsed = 0f;
@@ -659,6 +682,15 @@ namespace Alkkagi.Net.Authority
                     if (instance.Stacks > 0)
                         msg.stacks.Add(new StackDto { playerId = _players[i].Id, augmentId = instance.Def.Id, count = instance.Stacks });
                 }
+            }
+            msg.reserving = _state.IsReserving;
+            foreach (var shot in _state.ReservedShotsToShow)
+            {
+                msg.reservedShots.Add(new ReservedShotDto
+                {
+                    playerId = _players[shot.Player].Id, stoneId = shot.StoneId,
+                    dirX = shot.Direction.X, dirY = shot.Direction.Y, power = shot.Power,
+                });
             }
             foreach (var zone in _state.Zones)
             {
@@ -778,6 +810,7 @@ namespace Alkkagi.Net.Authority
                 vx = s.Velocity.X,
                 vy = s.Velocity.Y,
                 radius = s.Radius,
+                level = s.Level,
             };
             foreach (var effect in s.Effects) dto.effects.Add(new StoneEffectDto { id = effect.Id, untilTurn = effect.UntilTurn });
             return dto;

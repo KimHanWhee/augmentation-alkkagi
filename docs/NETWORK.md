@@ -45,11 +45,12 @@
 | `AUGMENT_OFFER` | 증강 선택 페이즈 (해당 플레이어에게만) | `playerId`, `options[]`, `canReroll`, `deadlineMs` (남은 시간 ms, 0이면 제한 없음) |
 | `AUGMENT_PICKED` | 선택 확정 | `playerId`, `augmentId` |
 | `ROUND_START` | 라운드 시작 | `round`, `boardHalfSize` (이번 매치 판 반폭, 클라는 판 그림·판 밖 판정·카메라를 맞춘다), `stones[]` (자리 순서대로 아래·왼쪽·위·오른쪽 변에 한 줄씩, 3명은 위 생략), `charges{}` |
-| `TURN_START` | 턴 시작 (시간 초과로 넘어간 턴, 쏠 돌이 없어 건너뛴 턴 포함) | `playerId`, `turn`, `deadlineMs` (쏘기까지 남은 ms, 0이면 제한 없음), `skippedPlayerIds[]` (바로 앞에서 쏠 수 있는 돌이 없어 건너뛴 플레이어. 클라는 안내 문구를 띄운다), `zones[]` (판에 남아 있는 영역 전부 `{playerId, augmentId, x, y, radius}`. 클라는 받은 목록으로 통째로 바꾼다), `passivesOff[]` (이번 턴 패시브가 꺼진 플레이어, 샷이 맛있어야지. 클라는 이 목록으로 통째로 바꾼다), `stacks[]` (중첩이 1 이상인 증강 전부 `{playerId, augmentId, count}`, 예: 돌바오. 클라는 받은 목록으로 통째로 바꾸고 상태칸 타일 오른쪽 아래에 숫자로 보여준다) |
+| `TURN_START` | 턴 시작 (시간 초과로 넘어간 턴, 쏠 돌이 없어 건너뛴 턴 포함) | `playerId`, `turn`, `deadlineMs` (쏘기까지 남은 ms, 0이면 제한 없음), `skippedPlayerIds[]` (바로 앞에서 쏠 수 있는 돌이 없어 건너뛴 플레이어. 클라는 안내 문구를 띄운다), `zones[]` (판에 남아 있는 영역 전부 `{playerId, augmentId, x, y, radius}`. 클라는 받은 목록으로 통째로 바꾼다), `passivesOff[]` (이번 턴 패시브가 꺼진 플레이어, 샷이 맛있어야지. 클라는 이 목록으로 통째로 바꾼다), `stacks[]` (중첩이 1 이상인 증강 전부 `{playerId, augmentId, count}`, 예: 돌바오. 클라는 받은 목록으로 통째로 바꾸고 상태칸 타일 오른쪽 아래에 숫자로 보여준다), `reserving` (늦게 내는 권리: 이번 턴의 샷은 예약만 된다. `SHOOT`를 보내도 돌은 안 움직이고 턴이 끝난다, 액티브 불가), `reservedShots[]` (늦게 내는 권리 보유자가 돌아온 턴에만: 예약된 샷 전부 `{playerId, stoneId, dirX, dirY, power}`, 실행될 순서대로. 클라는 반투명 화살표로 보여준다) |
 | `SNAPSHOT_RELAY` | 슈터 스냅샷 중계 (슈터를 뺀 나머지에게) | `tick`, `stones[]`, `hits[]`, `beams[]` |
 | `AUGMENT_USED` | 액티브 사용 승인 | `playerId`, `augmentId`, `targetStoneId?`, `targetX?`, `targetY?`, `borrowAugmentId?`, `chargesLeft` (`augmentId`의 남은 횟수. 지점이 있으면 클라는 그 자리에 영역을 바로 그리고 이번 샷부터 적용. `borrowAugmentId`가 있으면 그 증강이 이번 턴 동안 `playerId`의 것처럼 동작한다. 발사를 대신하는 증강(메테오 잼)이면 이게 이번 턴의 발사다: 권한 주체는 `SHOOT`를 받은 것처럼 `Simulating`으로 넘어가고(대상 돌이 슈터), 슈터 클라가 비행·착지·충격파를 시뮬레이션한 뒤 평소처럼 `SNAPSHOT`, `TURN_COMMIT`을 보낸다. 다른 클라는 받는 즉시 그림자·떠오름 연출을 직접 그리고, 돌 위치는 스냅샷을 따른다). `ghostX?`, `ghostY?` (미스디렉션: 잔상이 남는 원래 자리). 턴 종료 때 쓴 증강이면 그 턴의 `TURN_RESULT`보다 먼저 온다 |
 | `AUGMENT_REJECTED` | 액티브 사용 거절 | `augmentId`, `reason` |
-| `AUGMENT_TRIGGERED` | 권한 주체가 직접 판정한 증강이 발동 (경화수월 되돌리기, 내가 만든 내 세상이야 승리, 진.보 성공·실패, 돌바오 성공·실패). `TURN_RESULT` 바로 **앞** (클라가 바뀌기 전 판 위에서 연출을 시작할 수 있게. 예: 경화수월은 돌이 사라진 판을 깨뜨린 뒤 되돌아온 돌을 보여준다), 돌 놓기 결과도 마찬가지로 그 `TURN_RESULT` 앞. 클라는 이름 팝업을 띄우고, `failed`면 실패 안내를 띄운다 | `playerId`, `augmentId`, `failed` |
+| `AUGMENT_TRIGGERED` | 권한 주체가 직접 판정한 증강이 발동 (경화수월 되돌리기, 내가 만든 내 세상이야 승리, 진.보 성공·실패, 돌바오 성공·실패, 나혼자만 레벨업 레벨 업). `TURN_RESULT` 바로 **앞** (클라가 바뀌기 전 판 위에서 연출을 시작할 수 있게. 예: 경화수월은 돌이 사라진 판을 깨뜨린 뒤 되돌아온 돌을 보여준다), 돌 놓기 결과도 마찬가지로 그 `TURN_RESULT` 앞. 클라는 이름 팝업을 띄우고, `failed`면 실패 안내를 띄운다 | `playerId`, `augmentId`, `failed` |
+| `RESERVED_SHOT` | 늦게 내는 권리: 보유자의 돌아온 턴이 끝난 뒤(쐈든 시간 초과든), 예약된 샷을 하나씩. 그 샷 주인의 턴으로 친다(턴 수 +1, 차례 시작·턴 끝 처리 포함) 다만 `TURN_START`는 없고 시간제한도 없다 | `playerId` (샷 주인), `stoneId`, `dirX`, `dirY` (단위 방향), `power` (0~1). 샷 주인 클라는 받은 그대로 그 돌을 쏘고 평소처럼 `SNAPSHOT`, `TURN_COMMIT`을 보낸다. 다른 클라는 스냅샷을 따라간다. 커밋 결과 `TURN_RESULT` 뒤 다음 예약 샷의 `RESERVED_SHOT`, 다 끝나면 마지막으로 실행된 샷 주인의 다음 자리 `TURN_START` (하나도 실행 안 됐으면 보유자 다음 자리) |
 | `PLACEMENT_START` | 진.보 성공: 그 사람이 보너스 돌을 놓을 차례 (턴은 아직 안 끝남) | `playerId`, `deadlineMs` (턴 시간제한과 같은 길이, 0이면 제한 없음) |
 | `TURN_RESULT` | 턴 확정 (정답 상태) | `stones[]`, `outStoneIds[]`, `charges{}`, `ranks{}` (이번 라운드에 이미 순위가 정해진 사람만, 1 = 1등. 3인 이상에서 탈락·모서리 승리로 먼저 빠진 사람 표시용). 증강 때문에 `owner`가 바뀐 돌이나 새 `id`의 돌(복사)이 있을 수 있다. 클라는 주인을 바꾸고 새 돌을 만든다 |
 | `ROUND_END` | 라운드 종료 | `winnerId` (단독 1등, 무승부면 `null`), `ranks{}` (플레이어별 순위, 1 = 1등, 무승부면 빈 맵), `points{}` (이번 라운드 순위 점수: 인원−1 … 0), `score{}` (누적 점수), `decidedBy[]` (라운드를 결정한 증강 `{playerId, augmentId, failed}`: 모서리 승리, 진.보 실패. 보통 전멸 승리면 빈 배열. 결과 카드에 이름·설명 표시) |
@@ -61,8 +62,9 @@
 ## 객체
 ```json
 // stone (effects: 턴을 넘어 유지되는 상태. untilTurn 턴이 끝나면 사라짐. id: "frozen", "in_the_zone", "misdirection" — in_the_zone은 사라질 때 돌도 판에서 빠짐. misdirection은 숨은 돌: 규칙은 보통 돌과 같고 화면 표시만 다름, 다음 턴이 끝날 때 풀림)
+// level: 나혼자만 레벨업 레벨 (0~5, 기본 0). 권한 주체가 판정: 보유자가 SHOOT한 돌(메테오 잼이면 날린 돌)이 그 턴 TURN_COMMIT outStoneIds 중 상대 돌 수만큼 오름 (경화수월로 되돌아온 돌은 안 셈). 라운드마다 0. TURN_COMMIT·SNAPSHOT의 level은 무시
 { "id": 3, "owner": "p1", "x": 1.25, "y": -0.5, "vx": 0.0, "vy": 0.0, "radius": 0.3,
-  "effects": [ { "id": "frozen", "untilTurn": 3 } ] }
+  "effects": [ { "id": "frozen", "untilTurn": 3 } ], "level": 0 }
 
 // chargeUses[]: 시뮬레이션 중 발동한 라운드 횟수제 패시브 (예: 쿠션). 슈터가 보고, 권한 주체가 검증·차감
 [ { "playerId": "p2", "augmentId": "cushion" } ]
@@ -122,6 +124,13 @@
   - 통과 시 차감 후 `AUGMENT_USED` 브로드캐스트, 실패 시 요청자에게만 `AUGMENT_REJECTED`
 - `PICK_AUGMENT`: 받은 `options[]` 안의 ID인가, 데드라인 전인가. 같은 기기에서는 아직 안 고른 플레이어 중 자리 순서가 가장 빠른 사람의 선택으로 처리
 - `TURN_COMMIT.chargeUses[]`: 해당 플레이어가 보유한 라운드 횟수제 패시브이고 남은 횟수 안인가
+- 나혼자만 레벨업 (보유자의 커밋, 되돌리기 반영 뒤): 이번 턴 SHOOT한 돌(메테오 잼이면 날린 돌)이 판에 남아 있고 여전히 슈터 것이면, `outStoneIds` 중 턴 시작 때 상대 것이던 돌 수만큼 `level` +1 (최대 에셋 값 5). 오르면 `AUGMENT_TRIGGERED`. 패시브가 꺼져 있으면(샷이 맛있어야지) 안 오름
+- 늦게 내는 권리 (`USE_AUGMENT`, `Aim`): 통과하면 `AUGMENT_USED` 뒤 그 턴은 발사 없이 끝난다(시간 초과와 같은 턴 끝 처리). 보유자 턴이 다시 올 때까지 다른 사람의 턴은 `reserving`:
+  - `SHOOT`는 돌을 움직이지 않고 저장만 한 뒤 턴을 끝낸다. 자기 돌이고 쏠 수 있는 돌(얼음 아님), `power`가 0 초과 1 이하, 방향이 0이 아니어야 한다 (아니면 `INVALID_STONE`). `USE_AUGMENT`는 `WRONG_PHASE`
+  - 시간 초과면 그 사람의 쏠 수 있는 돌 하나에 무작위 방향·세기(에셋 범위, 기본 0.3~0.8)로 예약된다
+  - 보유자의 돌아온 턴은 보통 턴(액티브 가능)이고 `TURN_START.reservedShots`로 예약된 샷을 보여준다. 그 턴이 끝나면(쏘고 커밋, 시간 초과, 쏠 돌이 없어 건너뜀, 진.보 돌 놓기 후 모두) 예약된 순서대로 `RESERVED_SHOT`. 돌이 판에 없거나 주인이 바뀌었거나 얼었거나 주인이 이미 순위가 정해졌으면 그 샷은 무효로 건너뛴다. 실행되는 샷은 그 주인의 턴이다(턴 수 +1, 차례 시작 패시브, 턴 끝 모서리 세기). 실행 중 `USE_AUGMENT`는 `WRONG_PHASE`. 무효로 건너뛴 샷은 턴을 쓰지 않는다
+  - 보유자 턴에 라운드가 끝나면 예약은 버린다. 보유자가 먼저 라운드에서 빠지면 예약도 버린다
+  - 예약하는 턴과 실행되는 턴 둘 다 그 사람의 턴이다. 다 끝나면 마지막으로 실행된 샷 주인의 다음 자리부터 순서대로 (1:1이면 보유자 → 상대(예약) → 보유자 → 상대(실행) → 보유자. 실행 중 되돌리기가 나면 그 사람이 다음)
 - 진짜 보내야 돼! 진.보! (이번 턴에 썼으면, 커밋 반영 뒤): 상대 돌이 전멸했으면 그냥 라운드 승리. 상대 돌을 하나라도 내보냈으면 `PLACEMENT_START` 후 `PLACE_STONE`을 기다린다 (그 사이 다른 요청은 `WRONG_PHASE`). 못 내보냈으면(내 돌만 나간 것 포함) `AUGMENT_TRIGGERED(failed)` 후 상대의 라운드 승리. 경화수월로 되돌아온 상대 돌은 내보낸 것으로 치지 않는다 (진.보의 카운터)
 - `PLACE_STONE`: `PLACEMENT_START`를 받은 사람인가(`NOT_YOUR_TURN`), 판 안이고 다른 돌과 겹치지 않는가(`INVALID_PLACEMENT`, 계속 기다림). 통과하면 새 id로 돌을 만들고 `TURN_RESULT` 후 턴 끝 처리(모서리 세기, 다음 `TURN_START`). 시간이 다 되면 돌 없이 같은 순서로 진행
 - `TURN_COMMIT.contacts[]`: 두 돌 모두 턴 시작 때 판 위에 있던 돌인가 (아니면 `INVALID_STONE`). 이번 턴에 쓴 턴 끝 효과 액티브가 있으면 커밋을 반영한 뒤 적용한다
@@ -195,6 +204,7 @@ public interface IGameNetwork {
     event Action<AugmentPickedMsg> OnAugmentPicked;
     event Action<RoundStartMsg> OnRoundStart;
     event Action<TurnStartMsg> OnTurnStart;
+    event Action<ReservedShotMsg> OnReservedShot;
     event Action<SnapshotRelayMsg> OnSnapshot;
     event Action<AugmentUsedMsg> OnAugmentUsed;
     event Action<AugmentRejectedMsg> OnAugmentRejected;

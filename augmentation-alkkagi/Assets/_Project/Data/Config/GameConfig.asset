@@ -27,6 +27,7 @@ MonoBehaviour:
   - {r: 0.93, g: 0.27, b: 0.2, a: 1}
   - {r: 0.2, g: 0.56, b: 0.95, a: 1}
   _cameraPadding: 1.25
+  _turnEndPickSeconds: 8
   _snapshotRate: 20
   _remoteSmoothing: 15
   _maxExtrapolation: 0.1
@@ -34,9 +35,11 @@ MonoBehaviour:
   _defaultTurnSeconds: 30
   _pickSecondOptions: 000000000a0000000f0000001e000000
   _defaultPickSeconds: 15
-  _turnWarningSeconds: 5
+  _turnWarningSeconds: 10
   _endVoteSeconds: 20
+  _emoteCooldownSeconds: 1.5
   _minEnabledAugments: 5
+  _targetScoreOptions: 030000000400000005000000060000000700000008000000090000000a0000000c0000000f00000014000000190000001e000000
   _boardSizes:
   - 4
   - 5

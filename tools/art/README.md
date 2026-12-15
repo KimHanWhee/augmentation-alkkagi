@@ -39,7 +39,7 @@ python tools/art/slice_icons.py tools/art/source/icons_sheet_2.png augmentation-
 
 Later sheets so far: `icons_sheet_2.png` (hawaii, domain, energy_wave), `icons_sheet_3.png`
 (dolbao, talk, tasty_hand) and `icons_sheet_4.png` (misdirection, in_the_zone, iron_heart, ignite_pass,
-meteor_jam: 2 rows), all 3 columns.
+meteor_jam: 2 rows), all 3 columns, and `icons_sheet_5.png` (2 columns: level_up, late_right). Sheet 5 used `Art/Icons/icon_iron_heart.png` as the style reference.
 
 ## Zone circle (영역전개)
 `source/zone_circle_raw.png` is the Scenario output (white circle with navy outlines, transparent). It is
@@ -55,3 +55,10 @@ sheet as style reference) of the same pair, sweating/glancing and sticking the t
 face of `emotes_sheet_2.png`, `tongue` from the right face of `emotes_sheet_2_alt.png`, the same way, except that the
 trim ignores nearly clear pixels (alpha 32 or less: those sheets carry faint specks that otherwise shrink the face) and
 the result is scaled to 240px inside the 256px square, to match the margin of the first five.
+
+## Aim arrow
+
+`Art/Match/aim_arrow.png` is drawn by `make_aim_arrow.py` (white fill, navy outline, pointing right), not by
+Scenario. The left 110px (tail) and the right 248px (head) are the sprite's slice borders, so the shaft stretches
+with shot power; `GameSceneBuilder.LoadAimArrow` sets the borders, pixels per unit and full-rect mesh on import.
+The game tints it white → orange → red by power (`AimIndicator`).

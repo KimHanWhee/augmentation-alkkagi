@@ -34,6 +34,7 @@ namespace Alkkagi.Net.Local
         public event Action<AugmentUsedMsg> OnAugmentUsed;
         public event Action<AugmentTriggeredMsg> OnAugmentTriggered;
         public event Action<PlacementStartMsg> OnPlacementStart;
+        public event Action<ReservedShotMsg> OnReservedShot;
         public event Action<AugmentRejectedMsg> OnAugmentRejected;
         public event Action<TurnResultMsg> OnTurnResult;
         public event Action<RoundEndMsg> OnRoundEnd;
@@ -173,6 +174,11 @@ namespace Alkkagi.Net.Local
                 case AugmentRejectedMsg m: OnAugmentRejected?.Invoke(m); break;
                 case AugmentTriggeredMsg m: OnAugmentTriggered?.Invoke(m); break;
                 case PlacementStartMsg m: OnPlacementStart?.Invoke(m); break;
+                case ReservedShotMsg m:
+                    // The stored shot's owner simulates and commits it, as on their own turn.
+                    _currentTurnPlayer = m.playerId;
+                    OnReservedShot?.Invoke(m);
+                    break;
                 case TurnResultMsg m: OnTurnResult?.Invoke(m); break;
                 case RoundEndMsg m: OnRoundEnd?.Invoke(m); break;
                 case MatchEndMsg m: OnMatchEnd?.Invoke(m); break;
