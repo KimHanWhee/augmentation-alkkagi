@@ -77,8 +77,8 @@ namespace Alkkagi.Core
         /// <summary>The turn waits for PlaceStone (or SkipPlacement) before it ends.</summary>
         AwaitingPlacement,
         /// <summary>
-        /// 늦게 내는 권리: a reserved shot is played now (<see cref="MatchState.ReplayingShot"/>). Its owner simulates it
-        /// and commits like a normal shot; it is not a new turn.
+        /// 늦게 내는 권리: a reserved shot is played now (<see cref="MatchState.ReplayingShot"/>). It is its owner's turn:
+        /// they simulate and commit it like a normal shot, and the order goes on from them.
         /// </summary>
         ReservedShot,
     }
@@ -170,10 +170,9 @@ namespace Alkkagi.Core
         private bool _lateReturned;
         private AugmentDef _lateDef;
         private readonly List<ReservedShot> _reserved = new List<ReservedShot>();
-        // Reserved shots being played after the holder's turn, and who/what the turn order resumes from after them.
+        // Reserved shots being played after the holder's turn, and who a rewind during them hands the next turn to.
         private readonly Queue<ReservedShot> _replay = new Queue<ReservedShot>();
         private bool _replaying;
-        private int _replayAfter = NoPlayer;
         private int _replayForced = NoPlayer;
         // 철심: where each stone started the round, and the lost stone each holder is waiting for.
         private readonly Dictionary<int, Vector2> _roundStartSpots = new Dictionary<int, Vector2>();
@@ -848,8 +847,7 @@ namespace Alkkagi.Core
         /// <summary>Everything that happens once a turn is really over: corner counting, then the next player.</summary>
         private TurnOutcome EndTurn(int forcedNext)
         {
-            // A replayed shot isn't a turn of its own: the holder's turn end already counted the corners.
-            var corner = _replaying ? TurnOutcome.None : CountCornerTurnEnd();
+            var corner = CountCornerTurnEnd();
             if (corner != TurnOutcome.None) return corner;
 
             // Strict alternation: knocking out a stone never grants an extra turn (only a rewind takes one).
@@ -1060,7 +1058,6 @@ namespace Alkkagi.Core
             {
                 foreach (var shot in _reserved) _replay.Enqueue(shot);
                 _replaying = true;
-                _replayAfter = CurrentPlayer;
                 _replayForced = forcedNext;
                 ClearLate();
             }
@@ -1071,7 +1068,8 @@ namespace Alkkagi.Core
 
         /// <summary>
         /// Start the next reserved shot that can still be played (its stone is on the board, still the owner's and not
-        /// frozen, and the owner is still in), or resume the turn order after the holder once none is left.
+        /// frozen, and the owner is still in) as its owner's turn, or go on to whoever is after the last one played
+        /// (the holder if none was) once none is left.
         /// </summary>
         private TurnOutcome PlayNextReserved(int forcedNext)
         {
@@ -1082,10 +1080,12 @@ namespace Alkkagi.Core
                 var shot = _replay.Dequeue();
                 if (!IsStillIn(shot.Player) || !_stones.TryGetValue(shot.StoneId, out var stone) || stone.Owner != shot.Player || !stone.CanBeShot)
                     continue;
-                CurrentPlayer = shot.Player;
+                // A played reservation is the owner's turn, start of turn included (it may bring a stone back, or
+                // end an effect on the very stone: checked again below).
+                StepTurn(shot.Player);
+                if (!_stones.TryGetValue(shot.StoneId, out stone) || stone.Owner != shot.Player || !stone.CanBeShot)
+                    return EndTurn(NoPlayer);
                 ReplayingShot = shot;
-                _turnEffects.Clear();
-                _shotReplaced = false;
                 _shotStoneId = shot.StoneId;
                 Phase = MatchPhase.Simulating;
                 return TurnOutcome.ReservedShot;
@@ -1093,9 +1093,7 @@ namespace Alkkagi.Core
 
             _replaying = false;
             ReplayingShot = null;
-            CurrentPlayer = _replayAfter;
             int forced = _replayForced;
-            _replayAfter = NoPlayer;
             _replayForced = NoPlayer;
             StepTurn(forced != NoPlayer && IsStillIn(forced) ? forced : NextPlayer(CurrentPlayer));
             return PassBlockedTurns();
@@ -1238,7 +1236,6 @@ namespace Alkkagi.Core
             _replay.Clear();
             _replaying = false;
             ReplayingShot = null;
-            _replayAfter = NoPlayer;
             _replayForced = NoPlayer;
             _placer = NoPlayer;
             _afterPlacement = NoPlayer;

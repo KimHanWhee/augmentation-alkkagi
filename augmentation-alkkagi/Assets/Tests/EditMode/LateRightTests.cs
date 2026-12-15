@@ -12,7 +12,7 @@ namespace Alkkagi.Tests.EditMode
 {
     /// <summary>
     /// 늦게 내는 권리: the holder passes; the other turns until theirs comes back only store their shots; after the
-    /// holder's next turn the stored shots play in order, then the turn order goes on from the holder.
+    /// holder's next turn the stored shots play in order, each as its owner's turn, and the order goes on from the last.
     /// </summary>
     public class LateRightTests
     {
@@ -116,7 +116,7 @@ namespace Alkkagi.Tests.EditMode
         }
 
         [Test]
-        public void HolderShot_ThenReservedShotPlays_ThenTheOrderGoesOn()
+        public void HolderShot_ThenReservedShotPlaysAsItsOwnersTurn_ThenTheOrderGoesOn()
         {
             var state = P0WithLateRight();
             Defer(state);
@@ -130,14 +130,14 @@ namespace Alkkagi.Tests.EditMode
             Assert.AreEqual(MatchPhase.Simulating, state.Phase);
             Assert.AreEqual(1, state.CurrentPlayer, "the reserved shot's owner simulates it");
             Assert.AreEqual(4, state.ReplayingShot.Value.StoneId);
-            Assert.AreEqual(turn, state.Turn, "a replayed shot is not a turn");
+            Assert.AreEqual(turn + 1, state.Turn, "a replayed shot is its owner's turn");
             Assert.AreEqual(CommandResult.WrongPhase, state.UseAugment(1, "freeze", 0));
 
             Assert.AreEqual(CommandResult.Ok, state.CommitTurn(1, Array.Empty<StoneData>(), new[] { 0 }, out outcome));
             Assert.AreEqual(TurnOutcome.NextTurn, outcome);
             Assert.IsNull(state.ReplayingShot);
-            Assert.AreEqual(1, state.CurrentPlayer, "the player after the holder");
-            Assert.AreEqual(turn + 1, state.Turn);
+            Assert.AreEqual(0, state.CurrentPlayer, "P1 used their turn on the replayed shot: back to the holder");
+            Assert.AreEqual(turn + 2, state.Turn);
             Assert.IsFalse(state.IsReserving);
             Assert.AreEqual(2, state.AliveCount(0), "the replayed shot's knockout counts");
         }
@@ -153,7 +153,7 @@ namespace Alkkagi.Tests.EditMode
             state.CommitTurn(0, Array.Empty<StoneData>(), new[] { 4 }, out var outcome);
 
             Assert.AreEqual(TurnOutcome.NextTurn, outcome, "nothing left to play");
-            Assert.AreEqual(1, state.CurrentPlayer);
+            Assert.AreEqual(1, state.CurrentPlayer, "a void shot uses no turn: the order goes on from the holder");
             Assert.AreEqual(MatchPhase.Aim, state.Phase);
         }
 
@@ -220,7 +220,7 @@ namespace Alkkagi.Tests.EditMode
             Assert.AreEqual(2, state.CurrentPlayer);
             state.CommitTurn(2, Array.Empty<StoneData>(), Array.Empty<int>(), out outcome);
             Assert.AreEqual(TurnOutcome.NextTurn, outcome);
-            Assert.AreEqual(1, state.CurrentPlayer);
+            Assert.AreEqual(0, state.CurrentPlayer, "after P2's replayed turn comes the holder");
             Assert.AreEqual(MatchPhase.Aim, state.Phase);
         }
 
@@ -276,7 +276,7 @@ namespace Alkkagi.Tests.EditMode
                 sent.Clear();
                 authority.TurnCommit("p2", new TurnCommitMsg());
                 CollectionAssert.AreEqual(new[] { MessageTypes.TurnResult, MessageTypes.TurnStart }, sent.Select(m => m.type).ToArray());
-                Assert.AreEqual("p2", ((TurnStartMsg)sent[1]).playerId);
+                Assert.AreEqual("p1", ((TurnStartMsg)sent[1]).playerId, "p2's replayed shot was their turn");
                 Assert.IsFalse(((TurnStartMsg)sent[1]).reserving);
                 Assert.IsEmpty(((TurnStartMsg)sent[1]).reservedShots);
                 return;

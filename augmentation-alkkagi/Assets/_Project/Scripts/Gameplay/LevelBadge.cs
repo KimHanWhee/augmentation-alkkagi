@@ -5,7 +5,7 @@ namespace Alkkagi.Gameplay
 {
     /// <summary>
     /// "Lv3" over a stone's top right (나혼자만 레벨업). A child of the stone so it hides, pops and goes away with it,
-    /// but kept upright and at a fixed world offset because stones spin.
+    /// but kept upright on this screen (the camera may be turned for the viewer's side) because stones spin.
     /// </summary>
     public sealed class LevelBadge : MonoBehaviour
     {
@@ -34,6 +34,14 @@ namespace Alkkagi.Gameplay
 
         private TextMeshPro _text;
         private Vector3 _offset;
+        // Each screen turns its camera so its own side is at the bottom; the badge follows that roll to read upright.
+        private Transform _camera;
+
+        private void Awake()
+        {
+            var cam = Camera.main;
+            _camera = cam != null ? cam.transform : null;
+        }
 
         public static LevelBadge Create(Transform stone, float radius, int sortingOrder, in Look look)
         {
@@ -81,7 +89,9 @@ namespace Alkkagi.Gameplay
 
         private void LateUpdate()
         {
-            transform.SetPositionAndRotation(transform.parent.position + _offset, Quaternion.identity);
+            var roll = _camera != null ? Quaternion.Euler(0f, 0f, _camera.eulerAngles.z) : Quaternion.identity;
+            // Top right as seen on this screen, not of the board.
+            transform.SetPositionAndRotation(transform.parent.position + roll * _offset, roll);
         }
     }
 }
