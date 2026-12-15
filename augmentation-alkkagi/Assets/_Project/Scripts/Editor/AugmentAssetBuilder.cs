@@ -149,6 +149,8 @@ namespace Alkkagi.Editor
                     SetInt(so, "_targetEffectTurns", 1);
                     so.FindProperty("_targetEffectId").stringValue = StoneEffects.Misdirection;
                 }));
+            augments.Add(Make<LevelUpAugment>("level_up", "나혼자만 레벨업",
+                "내 돌로 상대 돌을 아웃시킬 때마다 그 돌의 레벨이 오릅니다(최대 Lv5).\n레벨마다 그 돌의 무게 +15% · 발사 세기 +15%.\n라운드가 끝나면 초기화됩니다.", null));
 
             SetObject(augments.Find(a => a.Id == "mirror"), "_crack", UiFactory.LoadSprite(CrackSpritePath));
             SetEnum(augments.Find(a => a.Id == "meteor_jam"), "_target", (int)AugmentTarget.OwnStoneAndPoint);

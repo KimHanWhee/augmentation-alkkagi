@@ -3,6 +3,7 @@ using System;
 using Alkkagi.Core;
 using Alkkagi.Gameplay.Augments;
 using Alkkagi.Gameplay.Config;
+using TMPro;
 using UnityEngine;
 
 namespace Alkkagi.Gameplay
@@ -27,6 +28,15 @@ namespace Alkkagi.Gameplay
         [SerializeField] private Sprite _frozenOverlay;
         [Tooltip("Color blended onto frozen stones.")]
         [SerializeField] private Color _frozenTint = new Color(0.55f, 0.85f, 1f);
+        [Header("Level badge (나혼자만 레벨업)")]
+        [SerializeField] private TMP_FontAsset _levelFont;
+        [Tooltip("Badge text height, in world units.")]
+        [SerializeField, Min(0.05f)] private float _levelTextHeight = 0.24f;
+        [SerializeField] private Color _levelColor = new Color(1f, 0.8f, 0.2f);
+        [SerializeField] private Color _levelOutline = new Color(0.12f, 0.17f, 0.32f);
+        [Tooltip("Floating text when a stone levels up; {0} is the new level.")]
+        [SerializeField] private string _levelUpText = "레벨 업! Lv{0}";
+
         [Tooltip("Placement preview over a free spot / a blocked one.")]
         [SerializeField] private Color _ghostValidColor = new Color(1f, 1f, 1f, 0.55f);
         [SerializeField] private Color _ghostInvalidColor = new Color(1f, 0.35f, 0.3f, 0.45f);
@@ -340,8 +350,8 @@ namespace Alkkagi.Gameplay
         /// <summary>Another client is simulating this shot; stones follow its snapshots.</summary>
         public bool IsRemoteControlled => _remote;
 
-        /// <summary>Per-player stone stats; null uses the config baseline (sandbox).</summary>
-        public Func<int, StoneStats, StoneStats> StatsProvider { get; set; }
+        /// <summary>Stone stats from its owner's augments (and its level); null uses the config baseline (sandbox).</summary>
+        public Func<Stone, StoneStats, StoneStats> StatsProvider { get; set; }
         /// <summary>Asked when a stone crosses the edge; return true if something (e.g. cushion) kept it in play.</summary>
         public Func<Stone, bool> OutRescue { get; set; }
 
@@ -399,7 +409,7 @@ namespace Alkkagi.Gameplay
             {
                 if (stone.IsOut) continue;
                 var stats = StoneStats.FromConfig(_physicsConfig);
-                if (StatsProvider != null) stats = StatsProvider(stone.Owner, stats);
+                if (StatsProvider != null) stats = StatsProvider(stone, stats);
                 stone.ApplyStats(stats, MaterialFor(stats.Bounciness));
                 stone.SetAura(AuraProvider?.Invoke(stone.Owner));
             }
@@ -415,7 +425,7 @@ namespace Alkkagi.Gameplay
                 if (stone.IsOut) continue;
                 // Effects are authority-owned; frozen is mirrored so local consumers (the bot) can see it.
                 var effects = stone.IsFrozen ? FrozenEffect : null;
-                liveStones.Add(new StoneData(stone.Id, stone.Owner, stone.Position.ToNumerics(), stone.Velocity.ToNumerics(), stone.Radius, effects));
+                liveStones.Add(new StoneData(stone.Id, stone.Owner, stone.Position.ToNumerics(), stone.Velocity.ToNumerics(), stone.Radius, effects, stone.Level));
             }
             outStoneIds.AddRange(_outThisShot);
         }
@@ -429,11 +439,14 @@ namespace Alkkagi.Gameplay
             var stats = StoneStats.FromConfig(_physicsConfig);
             stone.Init(data.Id, data.Owner, StoneSpriteFor(data.Owner), StoneTintFor(data.Owner), _physicsConfig, stats, MaterialFor(stats.Bounciness));
             stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint, _frozenOverlay);
+            stone.SetLevel(data.Level, LevelLook);
             stone.SetRemote(_remote);
             if (data.HasEffect(StoneEffects.InTheZone)) SetInTheZone(stone, true);
             _stones.Add(stone);
             return stone;
         }
+
+        private LevelBadge.Look LevelLook => new LevelBadge.Look(_levelFont, _levelTextHeight, _levelColor, _levelOutline);
 
         // Real art already carries the player's look; only the placeholder needs tinting.
         private Color StoneTintFor(int owner) => StoneSpriteFor(owner) != null ? Color.white : _gameConfig.GetPlayerColor(owner);
@@ -471,6 +484,16 @@ namespace Alkkagi.Gameplay
                     changed = true;
                 }
                 stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint, _frozenOverlay);
+                if (data.Level != stone.Level)
+                {
+                    if (data.Level > stone.Level)
+                    {
+                        GameEvents.RaiseFloatingText(string.Format(_levelUpText, data.Level), stone.Position);
+                        stone.PopIn();
+                    }
+                    stone.SetLevel(data.Level, LevelLook);
+                    changed = true;
+                }
                 // Also re-colors the lightning when the stone changed hands.
                 SetInTheZone(stone, data.HasEffect(StoneEffects.InTheZone));
                 // 미스디렉션 ran out (the next turn ended) without anything giving it away.

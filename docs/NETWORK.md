@@ -49,7 +49,7 @@
 | `SNAPSHOT_RELAY` | 슈터 스냅샷 중계 (슈터를 뺀 나머지에게) | `tick`, `stones[]`, `hits[]`, `beams[]` |
 | `AUGMENT_USED` | 액티브 사용 승인 | `playerId`, `augmentId`, `targetStoneId?`, `targetX?`, `targetY?`, `borrowAugmentId?`, `chargesLeft` (`augmentId`의 남은 횟수. 지점이 있으면 클라는 그 자리에 영역을 바로 그리고 이번 샷부터 적용. `borrowAugmentId`가 있으면 그 증강이 이번 턴 동안 `playerId`의 것처럼 동작한다. 발사를 대신하는 증강(메테오 잼)이면 이게 이번 턴의 발사다: 권한 주체는 `SHOOT`를 받은 것처럼 `Simulating`으로 넘어가고(대상 돌이 슈터), 슈터 클라가 비행·착지·충격파를 시뮬레이션한 뒤 평소처럼 `SNAPSHOT`, `TURN_COMMIT`을 보낸다. 다른 클라는 받는 즉시 그림자·떠오름 연출을 직접 그리고, 돌 위치는 스냅샷을 따른다). `ghostX?`, `ghostY?` (미스디렉션: 잔상이 남는 원래 자리). 턴 종료 때 쓴 증강이면 그 턴의 `TURN_RESULT`보다 먼저 온다 |
 | `AUGMENT_REJECTED` | 액티브 사용 거절 | `augmentId`, `reason` |
-| `AUGMENT_TRIGGERED` | 권한 주체가 직접 판정한 증강이 발동 (경화수월 되돌리기, 내가 만든 내 세상이야 승리, 진.보 성공·실패, 돌바오 성공·실패). `TURN_RESULT` 바로 **앞** (클라가 바뀌기 전 판 위에서 연출을 시작할 수 있게. 예: 경화수월은 돌이 사라진 판을 깨뜨린 뒤 되돌아온 돌을 보여준다), 돌 놓기 결과도 마찬가지로 그 `TURN_RESULT` 앞. 클라는 이름 팝업을 띄우고, `failed`면 실패 안내를 띄운다 | `playerId`, `augmentId`, `failed` |
+| `AUGMENT_TRIGGERED` | 권한 주체가 직접 판정한 증강이 발동 (경화수월 되돌리기, 내가 만든 내 세상이야 승리, 진.보 성공·실패, 돌바오 성공·실패, 나혼자만 레벨업 레벨 업). `TURN_RESULT` 바로 **앞** (클라가 바뀌기 전 판 위에서 연출을 시작할 수 있게. 예: 경화수월은 돌이 사라진 판을 깨뜨린 뒤 되돌아온 돌을 보여준다), 돌 놓기 결과도 마찬가지로 그 `TURN_RESULT` 앞. 클라는 이름 팝업을 띄우고, `failed`면 실패 안내를 띄운다 | `playerId`, `augmentId`, `failed` |
 | `PLACEMENT_START` | 진.보 성공: 그 사람이 보너스 돌을 놓을 차례 (턴은 아직 안 끝남) | `playerId`, `deadlineMs` (턴 시간제한과 같은 길이, 0이면 제한 없음) |
 | `TURN_RESULT` | 턴 확정 (정답 상태) | `stones[]`, `outStoneIds[]`, `charges{}`, `ranks{}` (이번 라운드에 이미 순위가 정해진 사람만, 1 = 1등. 3인 이상에서 탈락·모서리 승리로 먼저 빠진 사람 표시용). 증강 때문에 `owner`가 바뀐 돌이나 새 `id`의 돌(복사)이 있을 수 있다. 클라는 주인을 바꾸고 새 돌을 만든다 |
 | `ROUND_END` | 라운드 종료 | `winnerId` (단독 1등, 무승부면 `null`), `ranks{}` (플레이어별 순위, 1 = 1등, 무승부면 빈 맵), `points{}` (이번 라운드 순위 점수: 인원−1 … 0), `score{}` (누적 점수), `decidedBy[]` (라운드를 결정한 증강 `{playerId, augmentId, failed}`: 모서리 승리, 진.보 실패. 보통 전멸 승리면 빈 배열. 결과 카드에 이름·설명 표시) |
@@ -61,8 +61,9 @@
 ## 객체
 ```json
 // stone (effects: 턴을 넘어 유지되는 상태. untilTurn 턴이 끝나면 사라짐. id: "frozen", "in_the_zone", "misdirection" — in_the_zone은 사라질 때 돌도 판에서 빠짐. misdirection은 숨은 돌: 규칙은 보통 돌과 같고 화면 표시만 다름, 다음 턴이 끝날 때 풀림)
+// level: 나혼자만 레벨업 레벨 (0~5, 기본 0). 권한 주체가 판정: 보유자가 SHOOT한 돌(메테오 잼이면 날린 돌)이 그 턴 TURN_COMMIT outStoneIds 중 상대 돌 수만큼 오름 (경화수월로 되돌아온 돌은 안 셈). 라운드마다 0. TURN_COMMIT·SNAPSHOT의 level은 무시
 { "id": 3, "owner": "p1", "x": 1.25, "y": -0.5, "vx": 0.0, "vy": 0.0, "radius": 0.3,
-  "effects": [ { "id": "frozen", "untilTurn": 3 } ] }
+  "effects": [ { "id": "frozen", "untilTurn": 3 } ], "level": 0 }
 
 // chargeUses[]: 시뮬레이션 중 발동한 라운드 횟수제 패시브 (예: 쿠션). 슈터가 보고, 권한 주체가 검증·차감
 [ { "playerId": "p2", "augmentId": "cushion" } ]
@@ -122,6 +123,7 @@
   - 통과 시 차감 후 `AUGMENT_USED` 브로드캐스트, 실패 시 요청자에게만 `AUGMENT_REJECTED`
 - `PICK_AUGMENT`: 받은 `options[]` 안의 ID인가, 데드라인 전인가. 같은 기기에서는 아직 안 고른 플레이어 중 자리 순서가 가장 빠른 사람의 선택으로 처리
 - `TURN_COMMIT.chargeUses[]`: 해당 플레이어가 보유한 라운드 횟수제 패시브이고 남은 횟수 안인가
+- 나혼자만 레벨업 (보유자의 커밋, 되돌리기 반영 뒤): 이번 턴 SHOOT한 돌(메테오 잼이면 날린 돌)이 판에 남아 있고 여전히 슈터 것이면, `outStoneIds` 중 턴 시작 때 상대 것이던 돌 수만큼 `level` +1 (최대 에셋 값 5). 오르면 `AUGMENT_TRIGGERED`. 패시브가 꺼져 있으면(샷이 맛있어야지) 안 오름
 - 진짜 보내야 돼! 진.보! (이번 턴에 썼으면, 커밋 반영 뒤): 상대 돌이 전멸했으면 그냥 라운드 승리. 상대 돌을 하나라도 내보냈으면 `PLACEMENT_START` 후 `PLACE_STONE`을 기다린다 (그 사이 다른 요청은 `WRONG_PHASE`). 못 내보냈으면(내 돌만 나간 것 포함) `AUGMENT_TRIGGERED(failed)` 후 상대의 라운드 승리. 경화수월로 되돌아온 상대 돌은 내보낸 것으로 치지 않는다 (진.보의 카운터)
 - `PLACE_STONE`: `PLACEMENT_START`를 받은 사람인가(`NOT_YOUR_TURN`), 판 안이고 다른 돌과 겹치지 않는가(`INVALID_PLACEMENT`, 계속 기다림). 통과하면 새 id로 돌을 만들고 `TURN_RESULT` 후 턴 끝 처리(모서리 세기, 다음 `TURN_START`). 시간이 다 되면 돌 없이 같은 순서로 진행
 - `TURN_COMMIT.contacts[]`: 두 돌 모두 턴 시작 때 판 위에 있던 돌인가 (아니면 `INVALID_STONE`). 이번 턴에 쓴 턴 끝 효과 액티브가 있으면 커밋을 반영한 뒤 적용한다

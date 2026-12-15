@@ -68,6 +68,11 @@ namespace Alkkagi.Core.Augments
         /// counts) at its round-start spot, or the nearest free one. That spends the round's charge.
         /// </summary>
         IronHeart,
+        /// <summary>
+        /// 나혼자만 레벨업: the stone the owner shot gains a level for every opponent stone knocked out that turn, up to
+        /// MaxLevel. Levels live on the stone (StoneData.Level) and are gone next round.
+        /// </summary>
+        LevelUp,
     }
 
     public static class AugmentTargeting
@@ -128,12 +133,14 @@ namespace Alkkagi.Core.Augments
         public float LaunchReachWidths { get; }
         /// <summary>OwnStoneAndPoint: side of the square in each board corner it may not land in, in world units.</summary>
         public float LaunchCornerZone { get; }
+        /// <summary>LevelUp: highest level a stone can reach.</summary>
+        public int MaxLevel { get; }
 
         public AugmentDef(string id, AugmentKind kind, AugmentWindow window = AugmentWindow.None, int chargesPerRound = 0,
             AugmentTarget target = AugmentTarget.None, string targetEffectId = null, int targetEffectTurns = 0,
             AugmentTurnEffect turnEffect = AugmentTurnEffect.None, AugmentRule rule = AugmentRule.None,
             float ruleZone = 0f, int ruleTurns = 0, float zoneRadius = 0f, int zoneTurns = 0, int suppressPassiveTurns = 0, float ruleChance = 0f, bool borrowsActive = false,
-            bool replacesShot = false, float launchReachWidths = 0f, float launchCornerZone = 0f)
+            bool replacesShot = false, float launchReachWidths = 0f, float launchCornerZone = 0f, int maxLevel = 0)
         {
             if (string.IsNullOrEmpty(id)) throw new ArgumentException("Augment id is required.", nameof(id));
             if (chargesPerRound < 0) throw new ArgumentOutOfRangeException(nameof(chargesPerRound));
@@ -170,6 +177,9 @@ namespace Alkkagi.Core.Augments
                 throw new ArgumentException($"Augment '{id}' moves a stone to a spot: it needs a reach.");
             if (target == AugmentTarget.OwnStoneAndPoint && window == AugmentWindow.Aim && !replacesShot)
                 throw new ArgumentException($"Augment '{id}' launches a stone while aiming, so it replaces the shot.");
+            if (rule == AugmentRule.LevelUp && maxLevel < 1)
+                throw new ArgumentException($"Augment '{id}' levels stones up: it needs a top level.", nameof(maxLevel));
+            if (maxLevel < 0) throw new ArgumentOutOfRangeException(nameof(maxLevel));
             if (window == AugmentWindow.TurnEnd && target != AugmentTarget.OwnStoneAndPoint)
                 throw new ArgumentException($"Turn-end augment '{id}' must move one of the user's stones to a spot.");
 
@@ -192,6 +202,7 @@ namespace Alkkagi.Core.Augments
             ReplacesShot = replacesShot;
             LaunchReachWidths = launchReachWidths;
             LaunchCornerZone = launchCornerZone;
+            MaxLevel = maxLevel;
         }
 
         public bool NeedsTarget => Target != AugmentTarget.None;

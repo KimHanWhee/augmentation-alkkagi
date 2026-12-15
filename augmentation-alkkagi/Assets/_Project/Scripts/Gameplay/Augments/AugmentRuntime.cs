@@ -258,10 +258,11 @@ namespace Alkkagi.Gameplay.Augments
         /// <summary>Round-limited passives that fired since the shot, for TURN_COMMIT.chargeUses.</summary>
         public IReadOnlyList<ChargeUse> PendingUses => _pendingUses;
 
-        public StoneStats StatsFor(int player, StoneStats baseline)
+        /// <param name="stoneLevel">The stone's 나혼자만 레벨업 level: stats are per stone once levels differ.</param>
+        public StoneStats StatsFor(int player, StoneStats baseline, int stoneLevel = 0)
         {
             var stats = baseline;
-            var context = new StatsContext(AliveStones(player), this, player);
+            var context = new StatsContext(AliveStones(player), this, player, stoneLevel);
             foreach (var augment in _owned[player])
             {
                 if (Works(player, augment)) augment.ModifyStats(ref stats, context);

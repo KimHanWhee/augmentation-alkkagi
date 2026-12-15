@@ -139,6 +139,8 @@ namespace Alkkagi.Core
         public CommandResult LastTurnEndResult { get; private set; } = CommandResult.Ok;
         // An augment that takes the place of the shot was used this turn (only one may be).
         private bool _shotReplaced;
+        /// <summary>The stone shot (or launched) this turn, or -1. 나혼자만 레벨업 levels it up.</summary>
+        private int _shotStoneId = -1;
         // 철심: where each stone started the round, and the lost stone each holder is waiting for.
         private readonly Dictionary<int, Vector2> _roundStartSpots = new Dictionary<int, Vector2>();
         private readonly Dictionary<int, IronHeartReturn> _ironHearts = new Dictionary<int, IronHeartReturn>();
@@ -336,6 +338,7 @@ namespace Alkkagi.Core
             if (!_stones.TryGetValue(stoneId, out var stone) || stone.Owner != player || !stone.CanBeShot)
                 return CommandResult.InvalidStone;
 
+            _shotStoneId = stoneId;
             Phase = MatchPhase.Simulating;
             return CommandResult.Ok;
         }
@@ -408,7 +411,11 @@ namespace Alkkagi.Core
                 _zones.Add(new BoardZone(player, def.Id, targetPoint.Value, def.ZoneRadius, LastTurnOf(def.ZoneTurns)));
             if (def.ReplacesShot) _shotReplaced = true;
             // The launch is this turn's shot: the shooter simulates it and commits like any other.
-            if (def.LaunchesStone) Phase = MatchPhase.Simulating;
+            if (def.LaunchesStone)
+            {
+                _shotStoneId = target.Id;
+                Phase = MatchPhase.Simulating;
+            }
             return CommandResult.Ok;
         }
 
@@ -502,6 +509,8 @@ namespace Alkkagi.Core
                 if (ownerBefore.TryGetValue(id, out int owner) && owner != player && !rewound.Contains(owner)) knockedOutOpponent = true;
             }
 
+            LevelUpShotStone(player, ownerBefore, outStoneIds, rewound);
+
             LastTurnEndMove = null;
             LastTurnEndResult = turnEndUse.HasValue ? ApplyTurnEndUse(player, turnEndUse.Value) : CommandResult.Ok;
 
@@ -514,6 +523,30 @@ namespace Alkkagi.Core
                 LastTurnEndResult = CommandResult.WrongPhase;
             }
             return CommandResult.Ok;
+        }
+
+        /// <summary>
+        /// 나혼자만 레벨업: the shooter's shot stone, if still on the board and still theirs, gains a level per opponent
+        /// stone that left the board this turn (one a rewind brought back doesn't count), up to the augment's top level.
+        /// </summary>
+        private void LevelUpShotStone(int player, Dictionary<int, int> ownerBefore, IReadOnlyCollection<int> outStoneIds, List<int> rewound)
+        {
+            if (!_stones.TryGetValue(_shotStoneId, out var shot) || shot.Owner != player) return;
+            foreach (var (holder, instance) in RuleHolders(AugmentRule.LevelUp))
+            {
+                if (holder != player) continue;
+                int knockedOut = 0;
+                foreach (int id in outStoneIds)
+                {
+                    if (_stones.ContainsKey(id) || !ownerBefore.TryGetValue(id, out int owner)) continue;
+                    if (owner != player && !rewound.Contains(owner)) knockedOut++;
+                }
+                int level = Math.Min(shot.Level + knockedOut, instance.Def.MaxLevel);
+                if (level == shot.Level) return;
+                _stones[shot.Id] = shot.WithLevel(level);
+                _triggers.Add(new AugmentTrigger(player, instance.Def.Id));
+                return;
+            }
         }
 
         /// <summary>미스디렉션: move one of the shooter's stones that is still on the board to a free spot nearby.</summary>
@@ -935,6 +968,7 @@ namespace Alkkagi.Core
             _zones.RemoveAll(zone => zone.UntilTurn < Turn);
             Phase = MatchPhase.Aim;
             _shotReplaced = false;
+            _shotStoneId = -1;
             ReturnIronHearts();
             RollReturn();
         }
@@ -1056,6 +1090,7 @@ namespace Alkkagi.Core
 
             Phase = MatchPhase.Aim;
             _shotReplaced = false;
+            _shotStoneId = -1;
             _skippedPlayers.Clear();
         }
 

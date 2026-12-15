@@ -143,6 +143,7 @@ namespace Alkkagi.Editor
                     UiFactory.LoadWorldSprite(string.Format(BoardArtPattern, half.ToString(System.Globalization.CultureInfo.InvariantCulture)));
             }
             so.FindProperty("_frozenOverlay").objectReferenceValue = UiFactory.LoadWorldSprite(FrozenArtPath);
+            so.FindProperty("_levelFont").objectReferenceValue = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(UiFactory.BoldFontPath);
             var stones = so.FindProperty("_stoneSprites");
             stones.arraySize = StoneArtPaths.Length;
             for (int i = 0; i < StoneArtPaths.Length; i++)

@@ -117,6 +117,8 @@ namespace Alkkagi.Net
         public float vy;
         public float radius;
         public List<StoneEffectDto> effects = new List<StoneEffectDto>();
+        /// <summary>나혼자만 레벨업 level, 0-5. Set by the authority; ignored in TURN_COMMIT and SNAPSHOT.</summary>
+        public int level;
     }
 
     [Serializable]

@@ -7,14 +7,17 @@ namespace Alkkagi.Gameplay.Augments
     {
         /// <summary>The owner's stones still on the board.</summary>
         public int AliveStones { get; }
+        /// <summary>나혼자만 레벨업 level of the stone the stats are for (0 when asked for the player as a whole).</summary>
+        public int StoneLevel { get; }
         private readonly AugmentRuntime _runtime;
         private readonly int _player;
 
-        public StatsContext(int aliveStones, AugmentRuntime runtime = null, int player = -1)
+        public StatsContext(int aliveStones, AugmentRuntime runtime = null, int player = -1, int stoneLevel = 0)
         {
             AliveStones = aliveStones;
             _runtime = runtime;
             _player = player;
+            StoneLevel = stoneLevel;
         }
 
         /// <summary>The owner's charges left this round for a round-limited augment (e.g. 철심 is on once it spent it).</summary>
