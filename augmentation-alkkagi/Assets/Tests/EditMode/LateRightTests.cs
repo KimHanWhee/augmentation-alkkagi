@@ -18,6 +18,7 @@ namespace Alkkagi.Tests.EditMode
     {
         // 3 stones each: P0 owns 0, 1, 2; P1 owns 3, 4, 5 (P2 owns 6, 7, 8 with three players).
         private static readonly MatchSettings Settings = new MatchSettings(3, 2, 2.5f, 1.2f, 0.3f, 4f);
+        private static readonly MatchSettings FourPlayers = new MatchSettings(3, 2, 2.5f, 1.2f, 0.3f, 4f, playerCount: 4);
         private static readonly MatchSettings ThreePlayers = new MatchSettings(3, 2, 2.5f, 1.2f, 0.3f, 4f, playerCount: 3);
 
         private static AugmentCatalog Catalog() => new AugmentCatalog(new[]
@@ -222,6 +223,83 @@ namespace Alkkagi.Tests.EditMode
             Assert.AreEqual(TurnOutcome.NextTurn, outcome);
             Assert.AreEqual(0, state.CurrentPlayer, "after P2's replayed turn comes the holder");
             Assert.AreEqual(MatchPhase.Aim, state.Phase);
+        }
+
+        [Test]
+        public void FourPlayers_TwoAlreadyOut_ReserveGoesBackToTheHolder()
+        {
+            // P2 owns 6-8 and P3 owns 9-11: both are knocked out before P0 uses it.
+            var state = P0WithLateRight(FourPlayers);
+            state.Shoot(0, 0);
+            state.CommitTurn(0, Array.Empty<StoneData>(), new[] { 6, 7, 8 }, out _);
+            Assert.AreEqual(1, state.CurrentPlayer);
+            state.Shoot(1, 3);
+            state.CommitTurn(1, Array.Empty<StoneData>(), new[] { 9, 10, 11 }, out _);
+            Assert.AreEqual(0, state.CurrentPlayer, "P2 and P3 are out");
+
+            Defer(state);
+            Assert.AreEqual(1, state.CurrentPlayer);
+            Assert.IsTrue(state.IsReserving);
+            Assert.AreEqual(CommandResult.Ok, state.ReserveShot(1, 4, Right, 0.5f, out var outcome));
+            Assert.AreEqual(TurnOutcome.NextTurn, outcome);
+            Assert.AreEqual(0, state.CurrentPlayer);
+            Assert.AreEqual(MatchPhase.Aim, state.Phase);
+            Assert.AreEqual(1, state.ReservedShotsToShow.Count);
+        }
+
+        [Test]
+        public void Authority_FourPlayers_TwoOut_ReserveMovesOn()
+        {
+            for (int seed = 0; seed < 5000; seed++)
+            {
+                var authority = new MatchAuthority(FourPlayers, new AugmentSetup(Catalog(), TestAugments.Rules, new Random(seed)));
+                var sent = new List<AuthorityMessage>();
+                authority.MessageSent += (to, msg) => sent.Add(msg);
+                foreach (var id in new[] { "p1", "p2", "p3", "p4" }) authority.Join(id, id);
+                foreach (var id in new[] { "p1", "p2", "p3", "p4" }) authority.Ready(id);
+                if (!sent.OfType<AugmentOfferMsg>().Last(m => m.playerId == "p1").options.Contains("late_right")) continue;
+                authority.PickAugment("p1", new PickAugmentMsg { augmentId = "late_right" });
+                foreach (var id in new[] { "p2", "p3", "p4" })
+                    authority.PickAugment(id, new PickAugmentMsg { augmentId = sent.OfType<AugmentOfferMsg>().Last(m => m.playerId == id).options.First(o => o != "late_right") });
+                if (sent.OfType<TurnStartMsg>().Last().playerId != "p1") continue;
+
+                authority.Shoot("p1", new ShootMsg { stoneId = 0 });
+                var c1 = new TurnCommitMsg();
+                c1.outStoneIds.AddRange(new[] { 6, 7, 8 });
+                authority.TurnCommit("p1", c1);
+                Assert.AreEqual("p2", sent.OfType<TurnStartMsg>().Last().playerId);
+                authority.Shoot("p2", new ShootMsg { stoneId = 3 });
+                var c2 = new TurnCommitMsg();
+                c2.outStoneIds.AddRange(new[] { 9, 10, 11 });
+                authority.TurnCommit("p2", c2);
+                Assert.AreEqual("p1", sent.OfType<TurnStartMsg>().Last().playerId);
+
+                sent.Clear();
+                authority.UseAugment("p1", new UseAugmentMsg { augmentId = "late_right" });
+                var reserving = sent.OfType<TurnStartMsg>().Last();
+                Assert.AreEqual("p2", reserving.playerId);
+                Assert.IsTrue(reserving.reserving);
+
+                sent.Clear();
+                authority.Shoot("p2", new ShootMsg { stoneId = 4, dirX = 1f, dirY = 0f, power = 0.5f });
+                Assert.IsEmpty(sent.OfType<ErrorMsg>(), string.Join(",", sent.OfType<ErrorMsg>().Select(e => e.code)));
+                var back = sent.OfType<TurnStartMsg>().Single();
+                Assert.AreEqual("p1", back.playerId);
+                Assert.AreEqual(1, back.reservedShots.Count);
+
+                sent.Clear();
+                authority.Shoot("p1", new ShootMsg { stoneId = 1 });
+                authority.TurnCommit("p1", new TurnCommitMsg());
+                Assert.IsEmpty(sent.OfType<ErrorMsg>(), string.Join(",", sent.OfType<ErrorMsg>().Select(e => e.code)));
+                Assert.AreEqual("p2", sent.OfType<ReservedShotMsg>().Single().playerId, string.Join(",", sent.Select(m => m.type)));
+
+                sent.Clear();
+                authority.TurnCommit("p2", new TurnCommitMsg());
+                Assert.IsEmpty(sent.OfType<ErrorMsg>(), string.Join(",", sent.OfType<ErrorMsg>().Select(e => e.code)));
+                Assert.AreEqual("p1", sent.OfType<TurnStartMsg>().Single().playerId, string.Join(",", sent.Select(m => m.type)));
+                return;
+            }
+            Assert.Fail("No seed offered late_right to p1 with p1 first");
         }
 
         [Test]

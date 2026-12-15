@@ -58,6 +58,8 @@ namespace Alkkagi.Gameplay
         private readonly HashSet<(int, int)> _turnContactPairs = new HashSet<(int, int)>();
         // Time.time when the current turn's shot window closes, or a negative value for no limit.
         private float _turnDeadlineAt = -1f;
+        // 늦게 내는 권리: a reserved shot was sent and its answer (the next TURN_START, or a refusal) is pending.
+        private bool _reserveSent;
         // Our SHOOT has gone out but no TURN_RESULT confirmed it yet.
         private bool _shotUnconfirmed;
         // Last authority-confirmed board, to undo a local shot the authority never accepted.
@@ -620,6 +622,7 @@ namespace Alkkagi.Gameplay
             {
                 // NETWORK.md TURN_START.reserving: the authority stores it and moves on; nothing to simulate.
                 // Set before sending: a local authority answers (the next TURN_START) inside SendShoot.
+                _reserveSent = true;
                 SetView(MatchView.WaitingForResult);
                 Notice?.Invoke("샷을 예약했어요");
                 _net.SendShoot(new ShootMsg { stoneId = stone.Id, dirX = shot.Direction.X, dirY = shot.Direction.Y, power = shot.Power01 });
@@ -808,6 +811,7 @@ namespace Alkkagi.Gameplay
         private void HandleTurnStart(TurnStartMsg msg)
         {
             if (!Accept(msg)) return;
+            _reserveSent = false;
             // The authority moved on without confirming our shot (turn timer won the race): put the board back.
             if (_shotUnconfirmed) _board.Spawn(_confirmedStones);
             _shotUnconfirmed = false;
@@ -968,6 +972,7 @@ namespace Alkkagi.Gameplay
         private void HandleReservedShot(ReservedShotMsg msg)
         {
             if (!Accept(msg)) return;
+            _reserveSent = false;
             _shooter.Indicator?.HideReserved();
             IsReserving = false;
             IsReplaying = true;
@@ -1047,6 +1052,14 @@ namespace Alkkagi.Gameplay
             if (!Accept(msg)) return;
             Debug.LogWarning($"[MatchController] Authority rejected request: {msg.code} {msg.message}");
             if (msg.code == ErrorCodes.InvalidPlacement) Notice?.Invoke("거기에는 놓을 수 없어요");
+            // A refused reservation would leave this screen waiting for a turn that isn't coming: aim again (the turn
+            // timer still runs on the authority).
+            if (_reserveSent && IsReserving && View == MatchView.WaitingForResult)
+            {
+                _reserveSent = false;
+                Notice?.Invoke("예약이 거절됐어요. 다시 쏴 주세요");
+                SetView(MatchView.Aiming);
+            }
             RequestRefused?.Invoke(msg.code);
         }
 
