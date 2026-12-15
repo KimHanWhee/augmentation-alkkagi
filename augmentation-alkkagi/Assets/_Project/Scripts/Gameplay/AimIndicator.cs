@@ -47,6 +47,8 @@ namespace Alkkagi.Gameplay
         private SpriteRenderer _ring;
         private SpriteRenderer[] _cross;
         private TextMeshPro _label;
+        // Each screen turns its camera so its own side is at the bottom (2-4 players); the label follows that roll.
+        private Transform _camera;
         private readonly List<SpriteRenderer> _dots = new List<SpriteRenderer>();
         private readonly List<SpriteRenderer> _reserved = new List<SpriteRenderer>();
 
@@ -84,6 +86,8 @@ namespace Alkkagi.Gameplay
                 CreateSprite("CancelCrossB", PlaceholderSprites.Square, _sortingOrder + 2),
             };
             _label = CreateLabel();
+            var cam = Camera.main;
+            _camera = cam != null ? cam.transform : null;
             Hide();
         }
 
@@ -188,7 +192,9 @@ namespace Alkkagi.Gameplay
                 bar.localScale = new Vector3(stoneRadius * 1.5f, stoneRadius * 0.28f, 1f);
                 _cross[i].color = _cancelColor;
             }
-            _label.transform.position = origin + Vector2.up * (ring + _labelGap);
+            var roll = _camera != null ? Quaternion.Euler(0f, 0f, _camera.eulerAngles.z) : Quaternion.identity;
+            // Above the ring as seen on this screen, and upright for this viewer.
+            _label.transform.SetPositionAndRotation(origin + (Vector2)(roll * Vector3.up) * (ring + _labelGap), roll);
             _label.color = _cancelColor;
         }
 
