@@ -642,6 +642,12 @@ namespace Alkkagi.Editor
             so.FindProperty("_reasonTitle").objectReferenceValue = reasonTitle;
             so.FindProperty("_reasonDescription").objectReferenceValue = reasonDescription;
             so.ApplyModifiedPropertiesWithoutUndo();
+
+            var warning = new SerializedObject(canvas.gameObject.AddComponent<TurnWarningHud>());
+            warning.FindProperty("_match").objectReferenceValue = match;
+            warning.FindProperty("_gameConfig").objectReferenceValue = gameConfig;
+            warning.FindProperty("_turnBadge").objectReferenceValue = turnBadge.rectTransform;
+            warning.ApplyModifiedPropertiesWithoutUndo();
             return canvas;
         }
 
