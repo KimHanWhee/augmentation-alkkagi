@@ -11,15 +11,7 @@ namespace Alkkagi.Gameplay
         [SerializeField] private Camera _camera;
         [SerializeField] private Board _board;
         [SerializeField] private PhysicsConfig _physicsConfig;
-        [SerializeField] private LineRenderer _pullLine;
-        [SerializeField] private LineRenderer _aimLine;
-
-        [Header("Aim visuals")]
-        [Tooltip("Aim line length at full power, in Unity units.")]
-        [SerializeField, Min(0f)] private float _aimLineMaxLength = 3f;
-        [SerializeField] private Color _weakColor = new Color(1f, 1f, 1f, 0.9f);
-        [SerializeField] private Color _strongColor = new Color(1f, 0.25f, 0.2f, 1f);
-        [SerializeField] private Color _cancelColor = new Color(1f, 1f, 1f, 0.25f);
+        [SerializeField] private AimIndicator _indicator;
 
         private Stone _selected;
         private ShotSettings _shotSettings;
@@ -38,11 +30,6 @@ namespace Alkkagi.Gameplay
 
         /// <summary>Where the pointer is over the board while nothing is being aimed (placement preview).</summary>
         public System.Action<Vector2> PointerHover { get; set; }
-
-        private void Awake()
-        {
-            HideLines();
-        }
 
         private void Update()
         {
@@ -83,7 +70,7 @@ namespace Alkkagi.Gameplay
                 return;
             }
 
-            DrawLines(world, shot);
+            _indicator.Show(_selected.Position, _selected.Radius, world, shot);
         }
 
         private void TrySelect(Vector2 world)
@@ -118,46 +105,10 @@ namespace Alkkagi.Gameplay
                 || (mouse != null && mouse.rightButton.wasPressedThisFrame);
         }
 
-        private void DrawLines(Vector2 pointerWorld, in Shot shot)
-        {
-            Vector2 origin = _selected.Position;
-
-            _pullLine.enabled = true;
-            _pullLine.SetPosition(0, origin);
-            _pullLine.SetPosition(1, pointerWorld);
-
-            if (!shot.IsValid)
-            {
-                SetLineColor(_pullLine, _cancelColor);
-                _aimLine.enabled = false;
-                return;
-            }
-
-            Color color = Color.Lerp(_weakColor, _strongColor, shot.Power01);
-            SetLineColor(_pullLine, color);
-
-            _aimLine.enabled = true;
-            SetLineColor(_aimLine, color);
-            _aimLine.SetPosition(0, origin);
-            _aimLine.SetPosition(1, origin + shot.Direction.ToUnity() * (_aimLineMaxLength * shot.Power01));
-        }
-
-        private static void SetLineColor(LineRenderer line, Color color)
-        {
-            line.startColor = color;
-            line.endColor = color;
-        }
-
         private void EndAim()
         {
             _selected = null;
-            HideLines();
-        }
-
-        private void HideLines()
-        {
-            _pullLine.enabled = false;
-            _aimLine.enabled = false;
+            _indicator.Hide();
         }
     }
 }

@@ -20,9 +20,10 @@ namespace Alkkagi.Editor
     {
         private const string PhysicsConfigPath = "Assets/_Project/Data/Config/PhysicsConfig.asset";
         private const string GameConfigPath = "Assets/_Project/Data/Config/GameConfig.asset";
-        private const string MaterialsFolder = "Assets/_Project/Data/Materials";
-        private const string LineMaterialPath = MaterialsFolder + "/Line.mat";
-        private const string LineShaderName = "Universal Render Pipeline/2D/Sprite-Unlit-Default";
+        private const string AimArrowArtPath = "Assets/_Project/Art/Match/aim_arrow.png";
+        // aim_arrow.png (tools/art/make_aim_arrow.py): 192px tall, drawn 0.42 units tall; tail and head are the slice borders.
+        private const float AimArrowPixelsPerUnit = 457f;
+        private static readonly Vector4 AimArrowBorder = new Vector4(110f, 0f, 248f, 0f);
 
         private static readonly string[] GeneratedRoots =
             { "Backdrop", "Board", "ShootController", "SandboxDebug", "Feedback", "Match", "Canvas", "EventSystem" };
@@ -48,9 +49,6 @@ namespace Alkkagi.Editor
         private static readonly Color SelectDimColor = new Color(0.12f, 0.17f, 0.32f, 0.55f);
 
         private const int SurfaceSortingOrder = -10;
-        private const int LineSortingOrder = 10;
-        private const float PullLineWidth = 0.04f;
-        private const float AimLineWidth = 0.08f;
 
         private const float HudFontSize = 44f;
         private const float LabelFontSize = 40f;
@@ -100,7 +98,7 @@ namespace Alkkagi.Editor
             CreateBackdrop(camera, gameConfig);
 
             var board = CreateBoard(gameConfig, physicsConfig, spawnSandboxOnStart: !isMatch);
-            var shooter = CreateShootController(camera, board, physicsConfig, GetOrCreateLineMaterial());
+            var shooter = CreateShootController(camera, board, physicsConfig);
             CreateFeedback(camera, gameConfig);
 
             if (isMatch) CreateMatch(board, shooter, gameConfig, physicsConfig);
@@ -173,37 +171,48 @@ namespace Alkkagi.Editor
             go.transform.localScale = Vector3.one * scale;
         }
 
-        private static ShootController CreateShootController(Camera camera, Board board, PhysicsConfig physicsConfig, Material lineMaterial)
+        private static ShootController CreateShootController(Camera camera, Board board, PhysicsConfig physicsConfig)
         {
             var go = new GameObject("ShootController");
-            var pullLine = CreateLine(go.transform, "PullLine", lineMaterial, PullLineWidth);
-            var aimLine = CreateLine(go.transform, "AimLine", lineMaterial, AimLineWidth);
+            var indicator = go.AddComponent<AimIndicator>();
+            var aim = new SerializedObject(indicator);
+            aim.FindProperty("_arrowSprite").objectReferenceValue = LoadAimArrow();
+            aim.FindProperty("_font").objectReferenceValue = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(UiFactory.BoldFontPath);
+            aim.ApplyModifiedPropertiesWithoutUndo();
 
             var controller = go.AddComponent<ShootController>();
             var so = new SerializedObject(controller);
             so.FindProperty("_camera").objectReferenceValue = camera;
             so.FindProperty("_board").objectReferenceValue = board;
             so.FindProperty("_physicsConfig").objectReferenceValue = physicsConfig;
-            so.FindProperty("_pullLine").objectReferenceValue = pullLine;
-            so.FindProperty("_aimLine").objectReferenceValue = aimLine;
+            so.FindProperty("_indicator").objectReferenceValue = indicator;
             so.ApplyModifiedPropertiesWithoutUndo();
             return controller;
         }
 
-        private static LineRenderer CreateLine(Transform parent, string name, Material material, float width)
+        // A sliced sprite needs its borders and a full-rect mesh; set them on import so a fresh clone builds the same.
+        private static Sprite LoadAimArrow()
         {
-            var go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            var line = go.AddComponent<LineRenderer>();
-            line.sharedMaterial = material;
-            line.positionCount = 2;
-            line.useWorldSpace = true;
-            line.startWidth = width;
-            line.endWidth = width;
-            line.numCapVertices = 4;
-            line.sortingOrder = LineSortingOrder;
-            line.enabled = false;
-            return line;
+            var importer = (TextureImporter)AssetImporter.GetAtPath(AimArrowArtPath);
+            var settings = new TextureImporterSettings();
+            importer.ReadTextureSettings(settings);
+            bool changed = importer.textureType != TextureImporterType.Sprite
+                || importer.spriteImportMode != SpriteImportMode.Single
+                || !Mathf.Approximately(importer.spritePixelsPerUnit, AimArrowPixelsPerUnit)
+                || importer.spriteBorder != AimArrowBorder
+                || settings.spriteMeshType != SpriteMeshType.FullRect;
+            if (changed)
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.spritePixelsPerUnit = AimArrowPixelsPerUnit;
+                importer.spriteBorder = AimArrowBorder;
+                importer.ReadTextureSettings(settings);
+                settings.spriteMeshType = SpriteMeshType.FullRect;
+                importer.SetTextureSettings(settings);
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Sprite>(AimArrowArtPath);
         }
 
         private static void CreateDebug(Board board)
@@ -1208,18 +1217,6 @@ namespace Alkkagi.Editor
             var array = so.FindProperty(property);
             array.arraySize = values.Length;
             for (int i = 0; i < values.Length; i++) array.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
-        }
-
-        private static Material GetOrCreateLineMaterial()
-        {
-            var material = AssetDatabase.LoadAssetAtPath<Material>(LineMaterialPath);
-            if (material != null) return material;
-
-            if (!AssetDatabase.IsValidFolder(MaterialsFolder)) AssetDatabase.CreateFolder("Assets/_Project/Data", "Materials");
-            material = new Material(Shader.Find(LineShaderName)) { name = "Line" };
-            AssetDatabase.CreateAsset(material, LineMaterialPath);
-            AssetDatabase.SaveAssets();
-            return material;
         }
     }
 }

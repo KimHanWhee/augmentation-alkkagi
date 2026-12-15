@@ -11,7 +11,7 @@ namespace Alkkagi.Editor
     /// <summary>Builds uGUI + TextMeshPro widgets from code for the scene builders.</summary>
     internal static class UiFactory
     {
-        private const string BoldFontPath = "Assets/_Project/Fonts/Pretendard-Bold SDF.asset";
+        public const string BoldFontPath = "Assets/_Project/Fonts/Pretendard-Bold SDF.asset";
         private const string RoundedSpritePath = "Assets/_Project/Art/UI/rounded_box.png";
         // Generated rounded box: size and corner radius in pixels; the radius doubles as the 9-slice border.
         private const int RoundedSpriteSize = 64;

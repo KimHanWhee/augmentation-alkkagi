@@ -55,3 +55,10 @@ sheet as style reference) of the same pair, sweating/glancing and sticking the t
 face of `emotes_sheet_2.png`, `tongue` from the right face of `emotes_sheet_2_alt.png`, the same way, except that the
 trim ignores nearly clear pixels (alpha 32 or less: those sheets carry faint specks that otherwise shrink the face) and
 the result is scaled to 240px inside the 256px square, to match the margin of the first five.
+
+## Aim arrow
+
+`Art/Match/aim_arrow.png` is drawn by `make_aim_arrow.py` (white fill, navy outline, pointing right), not by
+Scenario. The left 110px (tail) and the right 248px (head) are the sprite's slice borders, so the shaft stretches
+with shot power; `GameSceneBuilder.LoadAimArrow` sets the borders, pixels per unit and full-rect mesh on import.
+The game tints it white → orange → red by power (`AimIndicator`).

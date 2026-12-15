@@ -4,7 +4,8 @@
     "references": [
         "Alkkagi.Core",
         "Alkkagi.Net.Abstractions",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "Unity.TextMeshPro"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
