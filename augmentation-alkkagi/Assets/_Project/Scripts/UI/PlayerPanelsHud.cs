@@ -89,6 +89,15 @@ namespace Alkkagi.UI
             var first = (RectTransform)_panels[0].Root.transform;
             _fullSize = first.sizeDelta;
             _sideMargin = Mathf.Abs(first.anchoredPosition.x);
+            // Long nicknames are cut with an ellipsis; hovering the name shows it in full.
+            for (int seat = 0; seat < _panels.Length; seat++)
+            {
+                int index = seat;
+                var name = _panels[seat].Name;
+                name.raycastTarget = true;
+                var tooltip = name.gameObject.AddComponent<TooltipTrigger>();
+                tooltip.Content = () => _match.GetPlayerLabel(index);
+            }
         }
 
         private void OnEnable()

@@ -321,8 +321,7 @@ namespace Alkkagi.Gameplay
                 if (seat == CurrentPlayer) continue;
                 foreach (var augment in _augments.Owned(seat))
                 {
-                    // A turn-end one rides on the commit, which a borrow can't: not borrowable.
-                    if (augment is ActiveAugment active && !active.BorrowsActive && !active.UsedAtTurnEnd && InWindow(active.Window) && !options.Contains(active))
+                    if (augment is ActiveAugment active && active.Borrowable && InWindow(active.Window) && !options.Contains(active))
                         options.Add(active);
                 }
             }

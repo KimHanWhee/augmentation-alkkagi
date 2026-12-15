@@ -25,7 +25,12 @@ namespace Alkkagi.Editor
             var augments = new List<Augment>
             {
                 Make<StatAugment>("heavy", "무거운 돌", "내 돌의 질량이 1.5배가 됩니다.\n잘 밀리지 않고, 부딪힌 돌을 더 세게 밀어냅니다.",
-                    so => SetFloat(so, "_massMultiplier", 1.5f)),
+                    so =>
+                    {
+                        SetFloat(so, "_massMultiplier", 1.5f);
+                        // Speed = impulse / mass: the same scale on the shot keeps the launch as fast as a plain stone's.
+                        SetFloat(so, "_impulseMultiplier", 1.5f);
+                    }),
                 Make<StatAugment>("power_up", "강타", "발사 세기가 20% 강해집니다.",
                     so => SetFloat(so, "_impulseMultiplier", 1.2f)),
                 Make<KnockbackAugment>("knockback", "철권", "상대 돌을 밀어내는 힘이 1.4배 강해집니다.", null),

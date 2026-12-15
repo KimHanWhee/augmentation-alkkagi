@@ -24,7 +24,7 @@ namespace Alkkagi.UI
         [Tooltip("Speech bubble with a child Image 'Icon'. Kept inactive; one copy per seat is made under its panel.")]
         [SerializeField] private RectTransform _bubbleTemplate;
         [Tooltip("Gap between the panel's inner edge and the bubble.")]
-        [SerializeField] private Vector2 _bubbleOffset = new Vector2(12f, -16f);
+        [SerializeField] private Vector2 _bubbleOffset = new Vector2(8f, -16f);
         [SerializeField, Min(0.1f)] private float _showSeconds = 2.5f;
         [SerializeField, Min(0.01f)] private float _popSeconds = 0.2f;
         [SerializeField, Min(0.01f)] private float _fadeSeconds = 0.3f;

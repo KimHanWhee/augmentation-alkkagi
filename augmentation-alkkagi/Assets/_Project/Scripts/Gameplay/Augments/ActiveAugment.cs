@@ -27,6 +27,12 @@ namespace Alkkagi.Gameplay.Augments
         public float ZoneRadius => _zoneRadius;
         /// <summary>대화가 된다: pressing it first asks which opponent active to borrow (MatchController.BorrowOptions).</summary>
         public virtual bool BorrowsActive => false;
+
+        /// <summary>
+        /// Whether 대화가 된다 can stand in for it. Not another borrower, and not a turn-end one: that rides on the
+        /// commit, which a borrow can't.
+        /// </summary>
+        public bool Borrowable => !BorrowsActive && !UsedAtTurnEnd;
         /// <summary>Takes the place of this turn's shot (에네르기파, 메테오 잼): the authority allows one per turn.</summary>
         public virtual bool ReplacesShot => false;
         /// <summary>OwnStoneAndPoint: farthest landing spot from the stone, in stone widths.</summary>

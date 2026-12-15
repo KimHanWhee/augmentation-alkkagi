@@ -743,14 +743,16 @@ namespace Alkkagi.Editor
         // ---- Player panels ----
 
         private const int PanelSeats = 4;
-        private static readonly Vector2 PlayerPanelSize = new Vector2(440f, 600f);
-        private const float PanelMargin = 40f;
+        // Board edge is at x≈530 of 1920: margin + panel + bubble offset + bubble stay short of it, so a sent
+        // emote never covers the board.
+        private static readonly Vector2 PlayerPanelSize = new Vector2(380f, 600f);
+        private const float PanelMargin = 20f;
         private const float PanelPadding = 22f;
         private static readonly Vector2 PanelStoneSize = new Vector2(72f, 72f);
         private const float PanelNameSize = 40f;
         private const float PanelWinsSize = 40f;
         private const float PanelPlacingSize = 48f;
-        private static readonly Vector2 PanelPlacingBox = new Vector2(120f, 72f);
+        private static readonly Vector2 PanelPlacingBox = new Vector2(90f, 72f);
         private const float PanelLabelSize = 28f;
         private static readonly Vector2 AugmentTileSize = new Vector2(92f, 92f);
         private const float AugmentTileSpacing = 12f;
@@ -961,8 +963,8 @@ namespace Alkkagi.Editor
         private static readonly Vector2 EmoteButtonSize = new Vector2(110f, 110f);
         private const float EmoteIconInset = 10f;
         private const float EmoteSpacing = 12f;
-        private static readonly Vector2 EmoteBubbleSize = new Vector2(150f, 150f);
-        private static readonly Vector2 EmoteBubbleIconSize = new Vector2(124f, 124f);
+        private static readonly Vector2 EmoteBubbleSize = new Vector2(110f, 110f);
+        private static readonly Vector2 EmoteBubbleIconSize = new Vector2(92f, 92f);
         private static readonly Vector2 EmoteTailSize = new Vector2(30f, 30f);
         private static readonly Vector2 EmoteOutlineDistance = new Vector2(3f, -3f);
 
