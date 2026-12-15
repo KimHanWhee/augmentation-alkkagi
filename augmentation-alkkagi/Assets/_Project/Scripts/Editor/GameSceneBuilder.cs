@@ -750,6 +750,8 @@ namespace Alkkagi.Editor
         private const float PanelPadding = 22f;
         private static readonly Vector2 PanelStoneSize = new Vector2(72f, 72f);
         private const float PanelNameSize = 40f;
+        // Long nicknames shrink down to this before the ellipsis cuts them (the full name is in the hover tooltip).
+        private const float PanelNameMinSize = 24f;
         private const float PanelWinsSize = 40f;
         private const float PanelPlacingSize = 48f;
         private static readonly Vector2 PanelPlacingBox = new Vector2(90f, 72f);
@@ -800,6 +802,9 @@ namespace Alkkagi.Editor
                 var name = UiFactory.CreateText(card.transform, "Name", string.Empty, PanelNameSize, TextAlignmentOptions.MidlineLeft, nameSize, bold: true, color: UiFactory.InkColor);
                 name.textWrappingMode = TextWrappingModes.NoWrap;
                 name.overflowMode = TextOverflowModes.Ellipsis;
+                name.enableAutoSizing = true;
+                name.fontSizeMin = PanelNameMinSize;
+                name.fontSizeMax = PanelNameSize;
                 UiFactory.Anchor(name.rectTransform, new Vector2(0f, 1f), new Vector2(textLeft, -PanelPadding), nameSize);
 
                 var group = card.gameObject.AddComponent<CanvasGroup>();
