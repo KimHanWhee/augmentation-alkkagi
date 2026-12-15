@@ -30,6 +30,7 @@ namespace Alkkagi.Net
         public const string AugmentRejected = "AUGMENT_REJECTED";
         public const string AugmentTriggered = "AUGMENT_TRIGGERED";
         public const string PlacementStart = "PLACEMENT_START";
+        public const string ReservedShot = "RESERVED_SHOT";
         public const string RoundStart = "ROUND_START";
         public const string TurnStart = "TURN_START";
         public const string TurnResult = "TURN_RESULT";
@@ -94,6 +95,17 @@ namespace Alkkagi.Net
         public string playerId;
         public string augmentId;
         public int count;
+    }
+
+    /// <summary>A shot stored during a reserving turn (늦게 내는 권리), as aimed: unit direction and power 0-1.</summary>
+    [Serializable]
+    public sealed class ReservedShotDto
+    {
+        public string playerId;
+        public int stoneId;
+        public float dirX;
+        public float dirY;
+        public float power;
     }
 
     [Serializable]
@@ -427,6 +439,22 @@ namespace Alkkagi.Net
         public PlacementStartMsg() : base(MessageTypes.PlacementStart) { }
     }
 
+    /// <summary>
+    /// 늦게 내는 권리: a reserved shot plays now. Its owner simulates it exactly as sent and then sends SNAPSHOT and
+    /// TURN_COMMIT as for its own shot; everyone else watches the snapshots. Not a new turn (no TURN_START before it).
+    /// </summary>
+    [Serializable]
+    public sealed class ReservedShotMsg : AuthorityMessage
+    {
+        public string playerId;
+        public int stoneId;
+        public float dirX;
+        public float dirY;
+        public float power;
+
+        public ReservedShotMsg() : base(MessageTypes.ReservedShot) { }
+    }
+
     /// <summary>Sent only to the player whose USE_AUGMENT was refused.</summary>
     [Serializable]
     public sealed class AugmentRejectedMsg : AuthorityMessage
@@ -513,6 +541,10 @@ namespace Alkkagi.Net
         public List<string> passivesOff = new List<string>();
         /// <summary>Every augment stack count above 0 this turn (돌바오); replaces whatever the client showed.</summary>
         public List<StackDto> stacks = new List<StackDto>();
+        /// <summary>늦게 내는 권리: this turn's shot is stored, not played (SHOOT moves nothing; actives are refused).</summary>
+        public bool reserving;
+        /// <summary>늦게 내는 권리: on the holder's returning turn, the shots stored for them, in the order they will play.</summary>
+        public List<ReservedShotDto> reservedShots = new List<ReservedShotDto>();
 
         public TurnStartMsg() : base(MessageTypes.TurnStart) { }
     }

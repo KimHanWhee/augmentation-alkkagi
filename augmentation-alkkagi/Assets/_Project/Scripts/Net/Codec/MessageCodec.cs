@@ -39,6 +39,7 @@ namespace Alkkagi.Net.Codec
             [MessageTypes.AugmentRejected] = typeof(AugmentRejectedMsg),
             [MessageTypes.AugmentTriggered] = typeof(AugmentTriggeredMsg),
             [MessageTypes.PlacementStart] = typeof(PlacementStartMsg),
+            [MessageTypes.ReservedShot] = typeof(ReservedShotMsg),
             [MessageTypes.TurnResult] = typeof(TurnResultMsg),
             [MessageTypes.RoundEnd] = typeof(RoundEndMsg),
             [MessageTypes.MatchEnd] = typeof(MatchEndMsg),

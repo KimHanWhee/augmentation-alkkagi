@@ -121,6 +121,10 @@ namespace Alkkagi.Gameplay
 
         private readonly List<RoundReason> _roundReasons = new List<RoundReason>();
         public IReadOnlyList<RoundReason> RoundReasons => _roundReasons;
+        /// <summary>늦게 내는 권리: this turn's shot is stored, not played; actives are off.</summary>
+        public bool IsReserving { get; private set; }
+        /// <summary>늦게 내는 권리: the shot rolling now is a stored one being played (RESERVED_SHOT).</summary>
+        public bool IsReplaying { get; private set; }
         /// <summary>Waiting room: everyone in the room with their ready flags, in seat order.</summary>
         public IReadOnlyList<PlayerDto> RoomPlayers => _roomPlayers;
         public string HostId { get; private set; }
@@ -244,6 +248,7 @@ namespace Alkkagi.Gameplay
             _net.OnAugmentUsed += HandleAugmentUsed;
             _net.OnAugmentTriggered += HandleAugmentTriggered;
             _net.OnPlacementStart += HandlePlacementStart;
+            _net.OnReservedShot += HandleReservedShot;
             _net.OnAugmentRejected += HandleAugmentRejected;
             _net.OnTurnResult += HandleTurnResult;
             _net.OnRoundEnd += HandleRoundEnd;
@@ -302,10 +307,10 @@ namespace Alkkagi.Gameplay
         }
 
         private bool InWindow(AugmentWindow window) =>
-            (window == AugmentWindow.Aim && View == MatchView.Aiming && !TurnTimeUp)
+            (window == AugmentWindow.Aim && View == MatchView.Aiming && !TurnTimeUp && !IsReserving)
             || (window == AugmentWindow.Simulating && View == MatchView.Simulating)
             // Reserved any time during the own turn, then used when the stones stop.
-            || (window == AugmentWindow.TurnEnd && IsLocalTurn && !PickingTurnEnd
+            || (window == AugmentWindow.TurnEnd && IsLocalTurn && !PickingTurnEnd && !IsReserving
                 && ((View == MatchView.Aiming && !TurnTimeUp) || View == MatchView.Simulating));
 
         /// <summary>
@@ -393,7 +398,9 @@ namespace Alkkagi.Gameplay
         }
 
         private bool ReplaceShot(Stone stone, Shot shot) =>
-            _augments != null && View == MatchView.Aiming && IsLocalTurn && _augments.TryReplaceShot(CurrentPlayer, stone, shot);
+            // A reserving turn's release only stores the shot: the stone stays put.
+            (IsReserving && View == MatchView.Aiming && IsLocalTurn)
+            || (_augments != null && View == MatchView.Aiming && IsLocalTurn && _augments.TryReplaceShot(CurrentPlayer, stone, shot));
 
         private void OnEnable()
         {
@@ -420,6 +427,7 @@ namespace Alkkagi.Gameplay
             _net.OnAugmentUsed -= HandleAugmentUsed;
             _net.OnAugmentTriggered -= HandleAugmentTriggered;
             _net.OnPlacementStart -= HandlePlacementStart;
+            _net.OnReservedShot -= HandleReservedShot;
             _net.OnAugmentRejected -= HandleAugmentRejected;
             _net.OnTurnResult -= HandleTurnResult;
             _net.OnRoundEnd -= HandleRoundEnd;
@@ -608,6 +616,15 @@ namespace Alkkagi.Gameplay
         {
             // Only a shot this device may take; a release landing after the turn passed is ignored.
             if (View != MatchView.Aiming || !IsLocalTurn) return;
+            if (IsReserving)
+            {
+                // NETWORK.md TURN_START.reserving: the authority stores it and moves on; nothing to simulate.
+                // Set before sending: a local authority answers (the next TURN_START) inside SendShoot.
+                SetView(MatchView.WaitingForResult);
+                Notice?.Invoke("샷을 예약했어요");
+                _net.SendShoot(new ShootMsg { stoneId = stone.Id, dirX = shot.Direction.X, dirY = shot.Direction.Y, power = shot.Power01 });
+                return;
+            }
             _shotUnconfirmed = true;
             _augments?.BeginShot(stone);
             _net.SendShoot(new ShootMsg
@@ -811,6 +828,10 @@ namespace Alkkagi.Gameplay
             _board.SetRemoteControlled(!IsLocalTurn);
             _board.TurnPlayer = CurrentPlayer;
             _board.SetZones(ZoneViews(msg.zones));
+            IsReserving = msg.reserving;
+            IsReplaying = false;
+            if (IsReserving && IsHumanTurn) Notice?.Invoke("늦게 내는 권리: 이번 샷은 예약만 돼요");
+            ShowReservedShots(msg.reservedShots);
             if (_augments != null)
             {
                 for (int seat = 0; seat < _playerIds.Count; seat++) _augments.SetPassivesOff(seat, msg.passivesOff.Contains(_playerIds[seat]));
@@ -917,6 +938,64 @@ namespace Alkkagi.Gameplay
                 GameEvents.RaiseFloatingText($"{via.DisplayName}: {augment.DisplayName}", where);
             else if (augment != null) GameEvents.RaiseAugmentTriggered(augment, player, where);
             StateChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// 늦게 내는 권리: shots stored during the reserving turns, drawn on the holder's returning turn so they can play
+        /// around them. Empty hides them.
+        /// </summary>
+        private void ShowReservedShots(List<ReservedShotDto> shots)
+        {
+            var indicator = _shooter.Indicator;
+            if (indicator == null) return;
+            var arrows = new List<AimIndicator.ReservedArrow>(shots.Count);
+            foreach (var shot in shots)
+            {
+                var stone = FindStone(shot.stoneId);
+                if (stone == null || stone.IsOut) continue;
+                arrows.Add(new AimIndicator.ReservedArrow(stone.Position, stone.Radius, new Vector2(shot.dirX, shot.dirY).normalized,
+                    shot.power, _gameConfig.GetPlayerColor(_playerIds.IndexOf(shot.playerId))));
+            }
+            if (arrows.Count > 0) indicator.ShowReserved(arrows);
+            else indicator.HideReserved();
+            if (arrows.Count > 0 && IsHumanTurn) Notice?.Invoke("상대가 예약한 샷이에요. 내 샷이 끝나면 실행돼요");
+        }
+
+        /// <summary>
+        /// 늦게 내는 권리: a stored shot plays now. Its owner's client simulates and commits it like its own shot; the
+        /// rest watch the snapshots. It is not a turn: no timer, no actives.
+        /// </summary>
+        private void HandleReservedShot(ReservedShotMsg msg)
+        {
+            if (!Accept(msg)) return;
+            _shooter.Indicator?.HideReserved();
+            IsReserving = false;
+            IsReplaying = true;
+            TurnEndArmed = null;
+            PickingTurnEnd = false;
+            CurrentPlayer = _playerIds.IndexOf(msg.playerId);
+            SetTargeting(null);
+            _turnDeadlineAt = -1f;
+            _snapshotTick = 0;
+            _lastRemoteTick = 0;
+            _pendingHits.Clear();
+            _turnContacts.Clear();
+            _turnContactPairs.Clear();
+            _snapshotTimer = 0f;
+            _board.SetRemoteControlled(!IsLocalTurn);
+            _board.TurnPlayer = CurrentPlayer;
+            _augments?.EndTurn();
+
+            var stone = FindStone(msg.stoneId);
+            if (stone != null) GameEvents.RaiseFloatingText("예약된 샷!", stone.Position);
+            // Simulating first, so the shot event below isn't taken for a fresh local shot.
+            SetView(MatchView.Simulating);
+            if (!IsLocalTurn || stone == null || stone.IsOut) return;
+            var shot = _shooter.ShotFrom(new Vector2(msg.dirX, msg.dirY), msg.power);
+            _shotUnconfirmed = true;
+            _augments?.BeginShot(stone);
+            stone.ApplyShot(shot);
+            GameEvents.RaiseShoot(stone, shot);
         }
 
         private void HandleAugmentRejected(AugmentRejectedMsg msg)

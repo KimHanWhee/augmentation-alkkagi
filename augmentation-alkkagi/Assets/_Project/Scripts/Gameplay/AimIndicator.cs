@@ -30,6 +30,10 @@ namespace Alkkagi.Gameplay
         [SerializeField, Min(0.01f)] private float _dotSize = 0.08f;
         [SerializeField] private Color _dotColor = new Color(1f, 1f, 1f, 0.85f);
 
+        [Header("Reserved shots (늦게 내는 권리)")]
+        [Tooltip("Alpha of the arrows showing shots stored for later, tinted with their owner's color.")]
+        [SerializeField, Range(0f, 1f)] private float _reservedAlpha = 0.55f;
+
         [Header("Cancel")]
         [SerializeField] private Color _cancelColor = new Color(0.9f, 0.2f, 0.18f, 1f);
         [Tooltip("Cancel ring radius as a multiple of the stone radius.")]
@@ -44,6 +48,26 @@ namespace Alkkagi.Gameplay
         private SpriteRenderer[] _cross;
         private TextMeshPro _label;
         private readonly List<SpriteRenderer> _dots = new List<SpriteRenderer>();
+        private readonly List<SpriteRenderer> _reserved = new List<SpriteRenderer>();
+
+        /// <summary>A stored shot to draw: its stone, the way it will go and how hard, and whose it is.</summary>
+        public readonly struct ReservedArrow
+        {
+            public readonly Vector2 Origin;
+            public readonly float StoneRadius;
+            public readonly Vector2 Direction;
+            public readonly float Power;
+            public readonly Color Tint;
+
+            public ReservedArrow(Vector2 origin, float stoneRadius, Vector2 direction, float power, Color tint)
+            {
+                Origin = origin;
+                StoneRadius = stoneRadius;
+                Direction = direction;
+                Power = power;
+                Tint = tint;
+            }
+        }
 
         private void Awake()
         {
@@ -74,13 +98,45 @@ namespace Alkkagi.Gameplay
 
             Vector2 dir = shot.Direction.ToUnity();
             float length = Mathf.Lerp(_minArrowLength, _maxArrowLength, shot.Power01);
-            var t = _arrow.transform;
+            PlaceArrow(_arrow, origin, stoneRadius, dir, length);
+            _arrow.color = PowerColor(shot.Power01);
+        }
+
+        /// <summary>Translucent arrows for shots stored by 늦게 내는 권리; replaces whatever was shown.</summary>
+        public void ShowReserved(IReadOnlyList<ReservedArrow> arrows)
+        {
+            while (_reserved.Count < arrows.Count)
+            {
+                var arrow = CreateSprite("ReservedArrow", _arrowSprite != null ? _arrowSprite : PlaceholderSprites.Square, _sortingOrder - 2);
+                if (_arrowSprite != null) arrow.drawMode = SpriteDrawMode.Sliced;
+                _reserved.Add(arrow);
+            }
+            for (int i = 0; i < _reserved.Count; i++)
+            {
+                var arrow = _reserved[i];
+                arrow.enabled = i < arrows.Count;
+                if (!arrow.enabled) continue;
+                var shot = arrows[i];
+                PlaceArrow(arrow, shot.Origin, shot.StoneRadius, shot.Direction, Mathf.Lerp(_minArrowLength, _maxArrowLength, shot.Power));
+                var tint = shot.Tint;
+                tint.a = _reservedAlpha;
+                arrow.color = tint;
+            }
+        }
+
+        public void HideReserved()
+        {
+            foreach (var arrow in _reserved) arrow.enabled = false;
+        }
+
+        private void PlaceArrow(SpriteRenderer arrow, Vector2 origin, float stoneRadius, Vector2 dir, float length)
+        {
+            var t = arrow.transform;
             // The sprite's pivot is its center: place the middle so the tail starts at the stone's edge.
             t.position = origin + dir * (stoneRadius + length * 0.5f);
             t.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
-            if (_arrow.drawMode == SpriteDrawMode.Sliced) _arrow.size = new Vector2(length, _arrowHeight);
+            if (arrow.drawMode == SpriteDrawMode.Sliced) arrow.size = new Vector2(length, _arrowHeight);
             else t.localScale = new Vector3(length, _arrowHeight, 1f);
-            _arrow.color = PowerColor(shot.Power01);
         }
 
         public void Hide()

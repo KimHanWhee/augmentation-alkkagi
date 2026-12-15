@@ -39,8 +39,7 @@ python tools/art/slice_icons.py tools/art/source/icons_sheet_2.png augmentation-
 
 Later sheets so far: `icons_sheet_2.png` (hawaii, domain, energy_wave), `icons_sheet_3.png`
 (dolbao, talk, tasty_hand) and `icons_sheet_4.png` (misdirection, in_the_zone, iron_heart, ignite_pass,
-meteor_jam: 2 rows), all 3 columns, and `icons_sheet_5.png` (2 columns: level_up, then the 늦게 내는 권리
-icon still to be cut once that augment has its id). Sheet 5 used `Art/Icons/icon_iron_heart.png` as the style reference.
+meteor_jam: 2 rows), all 3 columns, and `icons_sheet_5.png` (2 columns: level_up, late_right). Sheet 5 used `Art/Icons/icon_iron_heart.png` as the style reference.
 
 ## Zone circle (영역전개)
 `source/zone_circle_raw.png` is the Scenario output (white circle with navy outlines, transparent). It is

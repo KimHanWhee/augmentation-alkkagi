@@ -31,6 +31,14 @@ namespace Alkkagi.Gameplay
         /// <summary>Where the pointer is over the board while nothing is being aimed (placement preview).</summary>
         public System.Action<Vector2> PointerHover { get; set; }
 
+        /// <summary>Draws aiming and the stored shots of 늦게 내는 권리.</summary>
+        public AimIndicator Indicator => _indicator;
+
+        /// <summary>The shot a direction and power stand for (a reserved shot played later), same impulse as a pull.</summary>
+        public Shot ShotFrom(Vector2 direction, float power01) =>
+            // Read from the config: this device may never have aimed (and cached the settings) this match.
+            new Shot(direction.normalized.ToNumerics(), power01, power01 * _physicsConfig.ToShotSettings().MaxImpulse);
+
         private void Update()
         {
             var pointer = Pointer.current;

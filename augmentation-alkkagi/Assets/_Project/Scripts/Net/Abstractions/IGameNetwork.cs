@@ -20,6 +20,7 @@ namespace Alkkagi.Net
         event Action<AugmentRejectedMsg> OnAugmentRejected;
         event Action<AugmentTriggeredMsg> OnAugmentTriggered;
         event Action<PlacementStartMsg> OnPlacementStart;
+        event Action<ReservedShotMsg> OnReservedShot;
         event Action<TurnResultMsg> OnTurnResult;
         event Action<RoundEndMsg> OnRoundEnd;
         event Action<MatchEndMsg> OnMatchEnd;
