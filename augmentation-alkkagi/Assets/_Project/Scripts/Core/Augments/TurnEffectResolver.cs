@@ -99,15 +99,15 @@ namespace Alkkagi.Core.Augments
             return false;
         }
 
-        /// <summary>Same owner and size, no effects, at the first free spot around the source (board side first).</summary>
+        /// <summary>Same owner, plain size (a 흡수 swallower's growth isn't copied), no effects, at the first free spot around the source (board side first).</summary>
         private void TrySpawnNextTo(StoneData source, ref int nextStoneId)
         {
             // Halfway between touching and the spawn row spacing: clearly separate, still "right next to it".
             float distance = Math.Max(source.Radius * 2f, (_settings.SpawnSpacing + source.Radius * 2f) * 0.5f);
-            if (!StonePlacement.TryFindSpot(_settings, _stones.Values, source.Position, source.Radius, false, distance, out var spot)) return;
+            if (!StonePlacement.TryFindSpot(_settings, _stones.Values, source.Position, _settings.StoneRadius, false, distance, out var spot)) return;
 
             int id = nextStoneId++;
-            _stones[id] = new StoneData(id, source.Owner, spot, Vector2.Zero, source.Radius);
+            _stones[id] = new StoneData(id, source.Owner, spot, Vector2.Zero, _settings.StoneRadius);
         }
     }
 }

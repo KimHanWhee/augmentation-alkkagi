@@ -811,6 +811,7 @@ namespace Alkkagi.Net.Authority
                 vy = s.Velocity.Y,
                 radius = s.Radius,
                 level = s.Level,
+                absorbed = s.Absorbs,
             };
             foreach (var effect in s.Effects) dto.effects.Add(new StoneEffectDto { id = effect.Id, untilTurn = effect.UntilTurn });
             return dto;

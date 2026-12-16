@@ -568,6 +568,7 @@ namespace Alkkagi.Core
 
             LevelUpShotStone(player, ownerBefore, outStoneIds, rewound);
             StackCleanShot(player, ownerBefore, outStoneIds, contacts);
+            AbsorbTouchedStones(player, ownerBefore, contacts);
 
             LastTurnEndMove = null;
             LastTurnEndResult = turnEndUse.HasValue ? ApplyTurnEndUse(player, turnEndUse.Value) : CommandResult.Ok;
@@ -619,6 +620,36 @@ namespace Alkkagi.Core
                 if (holder != player) continue;
                 if (HitAnOpponent(player, ownerBefore, outStoneIds, contacts)) instance.ClearStacks();
                 else if (instance.Stacks < instance.Def.MaxStacks) instance.AddStack();
+            }
+        }
+
+        /// <summary>
+        /// 흡수: the shooter's shot stone, if still on the board and still theirs, swallows the shooter's own stones it
+        /// touched this shot (owned before the shot and still theirs), in touch order, up to the top count per stone.
+        /// Each swallowed stone leaves the board and the swallower grows.
+        /// </summary>
+        private void AbsorbTouchedStones(int player, Dictionary<int, int> ownerBefore, IReadOnlyList<StoneContact> contacts)
+        {
+            foreach (var (holder, instance) in RuleHolders(AugmentRule.Absorb))
+            {
+                if (holder != player) continue;
+                if (!_stones.TryGetValue(_shotStoneId, out var shot) || shot.Owner != player) return;
+                bool swallowed = false;
+                foreach (var contact in contacts)
+                {
+                    if (shot.Absorbs >= instance.Def.MaxAbsorbs) break;
+                    int other = contact.A == shot.Id ? contact.B : contact.B == shot.Id ? contact.A : -1;
+                    if (other < 0 || other == shot.Id) continue;
+                    if (!ownerBefore.TryGetValue(other, out int owner) || owner != player) continue;
+                    if (!_stones.TryGetValue(other, out var prey) || prey.Owner != player) continue;
+                    _stones.Remove(other);
+                    shot = shot.WithAbsorb(shot.Radius * instance.Def.AbsorbGrowth);
+                    swallowed = true;
+                }
+                if (!swallowed) return;
+                _stones[shot.Id] = shot;
+                _triggers.Add(new AugmentTrigger(player, instance.Def.Id));
+                return;
             }
         }
 

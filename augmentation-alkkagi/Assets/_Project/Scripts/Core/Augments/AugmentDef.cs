@@ -79,6 +79,12 @@ namespace Alkkagi.Core.Augments
         /// one out) adds a stack, up to MaxStacks; a shot that does resets them. Stacks are gone next round.
         /// </summary>
         KingsReturn,
+        /// <summary>
+        /// 흡수: at the end of the owner's shot, the stone they shot swallows the owner's own stones it touched (in touch
+        /// order), up to MaxAbsorbs per stone. Swallowed stones leave the board; the swallower grows by AbsorbGrowth each
+        /// time. Absorbs live on the stone (StoneData.Absorbs) and are gone next round.
+        /// </summary>
+        Absorb,
     }
 
     public static class AugmentTargeting
@@ -145,6 +151,10 @@ namespace Alkkagi.Core.Augments
         public int MaxLevel { get; }
         /// <summary>KingsReturn: most stacks the owner can hold.</summary>
         public int MaxStacks { get; }
+        /// <summary>Absorb: most stones one stone can swallow in a round.</summary>
+        public int MaxAbsorbs { get; }
+        /// <summary>Absorb: the swallower's radius is multiplied by this for every stone it swallows.</summary>
+        public float AbsorbGrowth { get; }
         /// <summary>
         /// 늦게 내는 권리: using it ends the user's turn without a shot. Every other player's turn until the user's next
         /// one is reserving: their shot is stored, not played, and runs in order right after the user's next turn.
@@ -160,7 +170,8 @@ namespace Alkkagi.Core.Augments
             float ruleZone = 0f, int ruleTurns = 0, float zoneRadius = 0f, int zoneTurns = 0, int suppressPassiveTurns = 0, float ruleChance = 0f, bool borrowsActive = false,
             bool replacesShot = false, float launchReachWidths = 0f, float launchCornerZone = 0f, int maxLevel = 0,
             bool defersShots = false, float randomShotMinPower = 0f, float randomShotMaxPower = 0f,
-            IReadOnlyList<(float BoardHalfSize, float ZoneSize)> ruleZoneByBoard = null, int maxStacks = 0)
+            IReadOnlyList<(float BoardHalfSize, float ZoneSize)> ruleZoneByBoard = null, int maxStacks = 0,
+            int maxAbsorbs = 0, float absorbGrowth = 1f)
         {
             if (string.IsNullOrEmpty(id)) throw new ArgumentException("Augment id is required.", nameof(id));
             if (chargesPerRound < 0) throw new ArgumentOutOfRangeException(nameof(chargesPerRound));
@@ -210,6 +221,10 @@ namespace Alkkagi.Core.Augments
             if (rule == AugmentRule.KingsReturn && maxStacks < 1)
                 throw new ArgumentException($"Augment '{id}' builds stacks: it needs a top count.", nameof(maxStacks));
             if (maxStacks < 0) throw new ArgumentOutOfRangeException(nameof(maxStacks));
+            if (rule == AugmentRule.Absorb && maxAbsorbs < 1)
+                throw new ArgumentException($"Augment '{id}' swallows stones: it needs a top count.", nameof(maxAbsorbs));
+            if (maxAbsorbs < 0) throw new ArgumentOutOfRangeException(nameof(maxAbsorbs));
+            if (absorbGrowth < 1f) throw new ArgumentOutOfRangeException(nameof(absorbGrowth), "A stone that swallows another can't shrink.");
             if (defersShots && (kind != AugmentKind.Active || window != AugmentWindow.Aim || target != AugmentTarget.None))
                 throw new ArgumentException($"Augment '{id}' passes the turn, so it must be an untargeted active used while aiming.");
             if (defersShots && (randomShotMinPower < 0f || randomShotMaxPower > 1f || randomShotMinPower > randomShotMaxPower))
@@ -239,6 +254,8 @@ namespace Alkkagi.Core.Augments
             LaunchCornerZone = launchCornerZone;
             MaxLevel = maxLevel;
             MaxStacks = maxStacks;
+            MaxAbsorbs = maxAbsorbs;
+            AbsorbGrowth = absorbGrowth;
             DefersShots = defersShots;
             RandomShotMinPower = randomShotMinPower;
             RandomShotMaxPower = randomShotMaxPower;

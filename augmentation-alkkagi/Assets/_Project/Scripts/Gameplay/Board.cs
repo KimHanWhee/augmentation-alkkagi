@@ -425,7 +425,7 @@ namespace Alkkagi.Gameplay
                 if (stone.IsOut) continue;
                 // Effects are authority-owned; frozen is mirrored so local consumers (the bot) can see it.
                 var effects = stone.IsFrozen ? FrozenEffect : null;
-                liveStones.Add(new StoneData(stone.Id, stone.Owner, stone.Position.ToNumerics(), stone.Velocity.ToNumerics(), stone.Radius, effects, stone.Level));
+                liveStones.Add(new StoneData(stone.Id, stone.Owner, stone.Position.ToNumerics(), stone.Velocity.ToNumerics(), stone.Radius, effects, stone.Level, stone.Absorbs));
             }
             outStoneIds.AddRange(_outThisShot);
         }
@@ -440,11 +440,15 @@ namespace Alkkagi.Gameplay
             stone.Init(data.Id, data.Owner, StoneSpriteFor(data.Owner), StoneTintFor(data.Owner), _physicsConfig, stats, MaterialFor(stats.Bounciness));
             stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint, _frozenOverlay);
             stone.SetLevel(data.Level, LevelLook);
+            if (data.Radius > 0f) stone.SetRadius(data.Radius);
+            stone.Absorbs = data.Absorbs;
             stone.SetRemote(_remote);
             if (data.HasEffect(StoneEffects.InTheZone)) SetInTheZone(stone, true);
             _stones.Add(stone);
             return stone;
         }
+
+        private readonly Dictionary<int, Vector2> _swallowers = new Dictionary<int, Vector2>();
 
         private LevelBadge.Look LevelLook => new LevelBadge.Look(_levelFont, _levelTextHeight, _levelColor, _levelOutline);
 
@@ -461,6 +465,14 @@ namespace Alkkagi.Gameplay
             var byId = new Dictionary<int, StoneData>(liveStones.Count);
             foreach (var data in liveStones) byId[data.Id] = data;
 
+            // 흡수: a stone that swallowed more this turn; its owner's stones that disappeared slide into it.
+            _swallowers.Clear();
+            foreach (var stone in _stones)
+            {
+                if (!stone.IsOut && byId.TryGetValue(stone.Id, out var grown) && grown.Absorbs > stone.Absorbs)
+                    _swallowers[stone.Owner] = grown.Position.ToUnity();
+            }
+
             bool changed = false;
             foreach (var stone in _stones)
             {
@@ -468,7 +480,7 @@ namespace Alkkagi.Gameplay
                 if (!byId.TryGetValue(stone.Id, out var data))
                 {
                     if (stone.IsInTheZone) BreakInTheZone(stone);
-                    stone.Fall(_fallDuration);
+                    stone.Fall(_fallDuration, _swallowers.TryGetValue(stone.Owner, out var into) ? into : (Vector2?)null);
                     continue;
                 }
                 byId.Remove(stone.Id);
@@ -492,6 +504,13 @@ namespace Alkkagi.Gameplay
                         stone.PopIn();
                     }
                     stone.SetLevel(data.Level, LevelLook);
+                    changed = true;
+                }
+                if (data.Absorbs != stone.Absorbs || (data.Radius > 0f && !Mathf.Approximately(data.Radius, stone.Radius)))
+                {
+                    if (data.Radius > 0f) stone.SetRadius(data.Radius);
+                    if (data.Absorbs > stone.Absorbs) stone.PopIn();
+                    stone.Absorbs = data.Absorbs;
                     changed = true;
                 }
                 // Also re-colors the lightning when the stone changed hands.

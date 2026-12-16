@@ -236,7 +236,7 @@ namespace Alkkagi.Gameplay
             if (augmentLibrary != null)
             {
                 _augments = new AugmentRuntime(augmentLibrary, _board, MatchSettings.MaxPlayerCount);
-                _board.StatsProvider = (stone, baseline) => _augments.StatsFor(stone.Owner, baseline, stone.Level);
+                _board.StatsProvider = (stone, baseline) => _augments.StatsFor(stone.Owner, baseline, stone.Level, stone.Absorbs);
                 _board.AuraProvider = _augments.AuraFor;
                 _board.OutRescue = _augments.TryRescue;
                 _augments.IsLocalPlayer = IsLocalPlayer;
@@ -1130,7 +1130,7 @@ namespace Alkkagi.Gameplay
                 foreach (var e in d.effects) effects.Add(new StoneEffect(e.id, e.untilTurn));
             }
             return new StoneData(d.id, _playerIds.IndexOf(d.owner),
-                new System.Numerics.Vector2(d.x, d.y), new System.Numerics.Vector2(d.vx, d.vy), d.radius, effects, d.level);
+                new System.Numerics.Vector2(d.x, d.y), new System.Numerics.Vector2(d.vx, d.vy), d.radius, effects, d.level, d.absorbed);
         }
 
         private static bool Contains(IReadOnlyList<string> list, string value)

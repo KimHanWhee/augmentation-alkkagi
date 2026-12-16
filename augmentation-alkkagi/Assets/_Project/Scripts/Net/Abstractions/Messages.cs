@@ -131,6 +131,8 @@ namespace Alkkagi.Net
         public List<StoneEffectDto> effects = new List<StoneEffectDto>();
         /// <summary>나혼자만 레벨업 level, 0-5. Set by the authority; ignored in TURN_COMMIT and SNAPSHOT.</summary>
         public int level;
+        /// <summary>흡수: stones this stone swallowed this round (its radius already includes the growth). Set by the authority; ignored in TURN_COMMIT and SNAPSHOT.</summary>
+        public int absorbed;
     }
 
     [Serializable]

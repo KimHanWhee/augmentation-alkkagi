@@ -161,6 +161,8 @@ namespace Alkkagi.Editor
 
             augments.Add(Make<KingsReturnAugment>("kings_return", "왕의 귀환",
                 "내 샷이 상대 돌에 닿지 않으면 1중첩, 닿으면 초기화됩니다(최대 5중첩).\n중첩마다 발사 세기 +15%.\n라운드가 끝나면 초기화됩니다.", null));
+            augments.Add(Make<AbsorbAugment>("absorb", "흡수",
+                "내가 쏜 돌이 내 돌에 닿으면 샷이 끝날 때 그 돌을 흡수합니다(돌 하나당 최대 2개).\n흡수할 때마다 무게·발사 세기 2배, 크기 1.3배.\n흡수된 돌은 판에서 빠지고, 라운드가 끝나면 초기화됩니다.", null));
 
             SetObject(augments.Find(a => a.Id == "mirror"), "_crack", UiFactory.LoadSprite(CrackSpritePath));
             SetEnum(augments.Find(a => a.Id == "meteor_jam"), "_target", (int)AugmentTarget.OwnStoneAndPoint);

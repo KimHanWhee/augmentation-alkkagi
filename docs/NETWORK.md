@@ -49,7 +49,7 @@
 | `SNAPSHOT_RELAY` | 슈터 스냅샷 중계 (슈터를 뺀 나머지에게) | `tick`, `stones[]`, `hits[]`, `beams[]` |
 | `AUGMENT_USED` | 액티브 사용 승인 | `playerId`, `augmentId`, `targetStoneId?`, `targetX?`, `targetY?`, `borrowAugmentId?`, `chargesLeft` (`augmentId`의 남은 횟수. 지점이 있으면 클라는 그 자리에 영역을 바로 그리고 이번 샷부터 적용. `borrowAugmentId`가 있으면 그 증강이 이번 턴 동안 `playerId`의 것처럼 동작한다. 발사를 대신하는 증강(메테오 잼)이면 이게 이번 턴의 발사다: 권한 주체는 `SHOOT`를 받은 것처럼 `Simulating`으로 넘어가고(대상 돌이 슈터), 슈터 클라가 비행·착지·충격파를 시뮬레이션한 뒤 평소처럼 `SNAPSHOT`, `TURN_COMMIT`을 보낸다. 다른 클라는 받는 즉시 그림자·떠오름 연출을 직접 그리고, 돌 위치는 스냅샷을 따른다). `ghostX?`, `ghostY?` (미스디렉션: 잔상이 남는 원래 자리). 턴 종료 때 쓴 증강이면 그 턴의 `TURN_RESULT`보다 먼저 온다 |
 | `AUGMENT_REJECTED` | 액티브 사용 거절 | `augmentId`, `reason` |
-| `AUGMENT_TRIGGERED` | 권한 주체가 직접 판정한 증강이 발동 (경화수월 되돌리기, 내가 만든 내 세상이야 승리, 진.보 성공·실패, 돌바오 성공·실패, 나혼자만 레벨업 레벨 업). `TURN_RESULT` 바로 **앞** (클라가 바뀌기 전 판 위에서 연출을 시작할 수 있게. 예: 경화수월은 돌이 사라진 판을 깨뜨린 뒤 되돌아온 돌을 보여준다), 돌 놓기 결과도 마찬가지로 그 `TURN_RESULT` 앞. 클라는 이름 팝업을 띄우고, `failed`면 실패 안내를 띄운다 | `playerId`, `augmentId`, `failed` |
+| `AUGMENT_TRIGGERED` | 권한 주체가 직접 판정한 증강이 발동 (경화수월 되돌리기, 내가 만든 내 세상이야 승리, 진.보 성공·실패, 돌바오 성공·실패, 나혼자만 레벨업 레벨 업, 흡수). `TURN_RESULT` 바로 **앞** (클라가 바뀌기 전 판 위에서 연출을 시작할 수 있게. 예: 경화수월은 돌이 사라진 판을 깨뜨린 뒤 되돌아온 돌을 보여준다), 돌 놓기 결과도 마찬가지로 그 `TURN_RESULT` 앞. 클라는 이름 팝업을 띄우고, `failed`면 실패 안내를 띄운다 | `playerId`, `augmentId`, `failed` |
 | `RESERVED_SHOT` | 늦게 내는 권리: 보유자의 돌아온 턴이 끝난 뒤(쐈든 시간 초과든), 예약된 샷을 하나씩. 그 샷 주인의 턴으로 친다(턴 수 +1, 차례 시작·턴 끝 처리 포함) 다만 `TURN_START`는 없고 시간제한도 없다 | `playerId` (샷 주인), `stoneId`, `dirX`, `dirY` (단위 방향), `power` (0~1). 샷 주인 클라는 받은 그대로 그 돌을 쏘고 평소처럼 `SNAPSHOT`, `TURN_COMMIT`을 보낸다. 다른 클라는 스냅샷을 따라간다. 커밋 결과 `TURN_RESULT` 뒤 다음 예약 샷의 `RESERVED_SHOT`, 다 끝나면 마지막으로 실행된 샷 주인의 다음 자리 `TURN_START` (하나도 실행 안 됐으면 보유자 다음 자리) |
 | `PLACEMENT_START` | 진.보 성공: 그 사람이 보너스 돌을 놓을 차례 (턴은 아직 안 끝남) | `playerId`, `deadlineMs` (턴 시간제한과 같은 길이, 0이면 제한 없음) |
 | `TURN_RESULT` | 턴 확정 (정답 상태) | `stones[]`, `outStoneIds[]`, `charges{}`, `ranks{}` (이번 라운드에 이미 순위가 정해진 사람만, 1 = 1등. 3인 이상에서 탈락·모서리 승리로 먼저 빠진 사람 표시용). 증강 때문에 `owner`가 바뀐 돌이나 새 `id`의 돌(복사)이 있을 수 있다. 클라는 주인을 바꾸고 새 돌을 만든다 |
@@ -62,9 +62,10 @@
 ## 객체
 ```json
 // stone (effects: 턴을 넘어 유지되는 상태. untilTurn 턴이 끝나면 사라짐. id: "frozen", "in_the_zone", "misdirection" — in_the_zone은 사라질 때 돌도 판에서 빠짐. misdirection은 숨은 돌: 규칙은 보통 돌과 같고 화면 표시만 다름, 다음 턴이 끝날 때 풀림)
+// absorbed: 흡수로 이 돌이 삼킨 돌 수 (0~2, 기본 0). radius는 이미 커진 값이다(흡수마다 에셋 배율). 권한 주체가 판정하고 라운드마다 0. 클라는 TURN_RESULT의 radius로 돌 크기를 맞추고 absorbed로 무게·발사 세기를 올린다. TURN_COMMIT·SNAPSHOT의 absorbed·radius는 무시
 // level: 나혼자만 레벨업 레벨 (0~5, 기본 0). 권한 주체가 판정: 보유자가 SHOOT한 돌(메테오 잼이면 날린 돌)이 그 턴 TURN_COMMIT outStoneIds 중 상대 돌 수만큼 오름 (경화수월로 되돌아온 돌은 안 셈). 라운드마다 0. TURN_COMMIT·SNAPSHOT의 level은 무시
 { "id": 3, "owner": "p1", "x": 1.25, "y": -0.5, "vx": 0.0, "vy": 0.0, "radius": 0.3,
-  "effects": [ { "id": "frozen", "untilTurn": 3 } ], "level": 0 }
+  "effects": [ { "id": "frozen", "untilTurn": 3 } ], "level": 0, "absorbed": 0 }
 
 // chargeUses[]: 시뮬레이션 중 발동한 라운드 횟수제 패시브 (예: 쿠션). 슈터가 보고, 권한 주체가 검증·차감
 [ { "playerId": "p2", "augmentId": "cushion" } ]
@@ -148,6 +149,7 @@
   - 내가 만든 내 세상이야: "턴" = 모든 플레이어가 한 번씩 쏘는 한 바퀴 (아직 순위가 안 정해진 사람이 모두 한 번씩 차례를 마치면 한 바퀴 끝). 매 차례 끝(시간 초과·건너뛴 차례 포함)에 보유자의 돌이 모서리 구역(중심 기준 |x|, |y| ≥ 판 반폭 − 구역 크기) 밖이면 기록을 지운다. 한 바퀴가 끝날 때 구역 안에 있던 돌은 그다음 바퀴부터 세고, 그 바퀴 내내 머물렀으면 +1. 주인이 바뀌어도 0부터. 정해진 횟수에 닿으면 남은 최고 순위로 라운드에서 빠진다(1대1이면 승리), 둘 이상이 같은 바퀴 끝에 닿으면 공동 순위(남은 사람 전원이면 무승부) (`ROUND_END.winnerId = null`, 발동한 사람마다 `AUGMENT_TRIGGERED`)
 - 차례 시작 패시브:
   - 돌바오 돌아오는 주파수: 보유자의 차례가 시작될 때(건너뛴 차례 포함) 그 사람 돌이 라운드 시작 개수보다 적으면 중첩 +1, 중첩 × 에셋 확률로 판정. 성공하면 판 중앙에서 가장 가까운 빈 곳(경화수월 빈 자리 찾기와 같은 방식)에 새 id로 돌을 만들고 중첩을 0으로. 결과는 성공·실패 모두 `AUGMENT_TRIGGERED`(실패는 `failed`, 라운드와 무관). 직전 커밋의 `TURN_RESULT`에 돌아온 돌이 들어 있고, 시간 초과로 넘어간 턴이면 `AUGMENT_TRIGGERED` 뒤에 `TURN_RESULT`를 따로 보낸다. 패시브가 꺼진 동안엔 판정하지 않는다
+  - 흡수: 보유자가 쏜 턴의 `TURN_COMMIT`(되돌리기·턴 끝 효과 반영 뒤)에서 이번 턴 쏜 돌이 판에 남아 있고 여전히 보유자 것이면, `contacts[]` 중 그 돌과 닿은 쌍을 순서대로 보며 상대 돌이 샷 전에도 지금도 보유자 것이고 판에 남아 있으면 판에서 없앤다(`outStoneIds`가 아님, `TURN_RESULT.stones[]`에서 빠짐). 없앨 때마다 쏜 돌의 `absorbed` +1, `radius` × 에셋 배율(기본 1.3). 돌 하나당 라운드에 에셋 최대값(기본 2)까지. 하나라도 흡수하면 `AUGMENT_TRIGGERED`. 클라는 `absorbed`가 오른 돌 주인의 사라진 돌을 그 돌 쪽으로 빨려 들어가듯 줄이며 없앤다. 패시브가 꺼진 동안엔 판정하지 않는다
   - 왕의 귀환: 보유자가 쏜 턴의 `TURN_COMMIT`에서 `contacts[]` 중 보유자 돌(샷 전 기준)과 다른 사람 돌이 닿은 쌍이 있거나 `outStoneIds[]`에 다른 사람 돌이 있으면 중첩을 0으로, 없으면 +1 (에셋 최대값까지). 발동 알림은 없고 다음 `TURN_START.stacks[]`로 전해진다. 클라는 그 중첩으로 보유자 돌의 발사 세기를 올린다. 패시브가 꺼진 동안엔 판정하지 않는다
 - 대기방이 있는 건 온라인뿐이다. 같은 기기에서는 전원 `READY`로 바로 시작하고 시간제한이 없다
 - `END_VOTE`: 첫 찬성이 투표를 연다(제안자 = 찬성 1표). 이미 답한 사람의 재투표, 열린 투표 없이 반대는 무시. 한 명이라도 반대하면 `REJECTED`, `GameConfig.endVoteSeconds`(기본 20초) 안에 전원이 답하지 않으면 `EXPIRED`, 전원 찬성이면 `PASSED` 뒤 매치를 버리고 `ROOM_STATE(inLobby=true)`로 대기방 복귀. 투표 중에도 게임은 계속된다
