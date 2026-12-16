@@ -58,7 +58,7 @@ namespace Alkkagi.Editor
             // Visual references are wired on every build (not tuning numbers).
             SetObject(augments[augments.Count - 1], "_auraMaterial", FlameMaterial());
             augments.Add(Make<RopeAugment>("rope", "로프 반동",
-                "내가 쏜 돌이 다른 돌에 닿기 전에는 판 밖으로 나가지 않고 튕겨 돌아옵니다.\n튕길 때마다 30% 빨라집니다(최대 3번). 3번 튕긴 후 속도가 점차 줄어듭니다.", null));
+                "내가 쏜 돌이 다른 돌에 닿기 전에는 판 밖으로 나가지 않고 튕겨 돌아옵니다.\n튕길 때마다 50% 빨라집니다(최대 3번). 3번 튕긴 후 속도가 점차 줄어듭니다.", null));
 
             augments.Add(Make<StealAugment>("steal", "알을 가져가",
                 "조준 중 사용 · 라운드 1회\n이번 턴에 내 돌로 맞춘 상대 돌이 이번 라운드 동안 내 돌이 됩니다.", so => ConfigureTurnEffect(so, AugmentTurnEffect.ConvertHitStones)));
@@ -150,7 +150,7 @@ namespace Alkkagi.Editor
                     so.FindProperty("_targetEffectId").stringValue = StoneEffects.Misdirection;
                 }));
             augments.Add(Make<LevelUpAugment>("level_up", "나혼자만 레벨업",
-                "내 돌로 상대 돌을 아웃시킬 때마다 그 돌의 레벨이 오릅니다(최대 Lv5).\n레벨마다 그 돌의 무게 +15% · 발사 세기 +15%.\n라운드가 끝나면 초기화됩니다.", null));
+                "내 돌로 상대 돌을 아웃시킬 때마다 그 돌의 레벨이 오릅니다(최대 Lv5).\n레벨마다 그 돌의 무게 +15% · 발사 세기 +18%.\n라운드가 끝나면 초기화됩니다.", null));
             augments.Add(Make<LateRightAugment>("late_right", "늦게 내는 권리",
                 "조준 중 사용 · 라운드 1회\n내 턴을 넘깁니다. 다시 내 턴이 올 때까지 상대의 샷은 바로 실행되지 않고 예약됩니다.\n내 턴에 예약된 샷이 보이고, 내가 쏜 뒤 예약된 샷이 순서대로 실행됩니다. (예약 턴에는 액티브 사용 불가)",
                 so =>
