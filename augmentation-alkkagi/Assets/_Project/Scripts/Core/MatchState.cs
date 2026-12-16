@@ -741,7 +741,7 @@ namespace Alkkagi.Core
             {
                 if (half <= 0f) break;
                 if (!IsStillIn(player)) continue;
-                float inner = half - instance.Def.RuleZone;
+                float inner = half - instance.Def.RuleZoneFor(half);
                 foreach (var stone in _stones.Values)
                 {
                     if (stone.Owner != player) continue;

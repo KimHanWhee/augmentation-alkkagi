@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Alkkagi.Core.Augments
 {
@@ -110,8 +111,10 @@ namespace Alkkagi.Core.Augments
         /// <summary>Applied by the authority when the turn this augment was used in is committed.</summary>
         public AugmentTurnEffect TurnEffect { get; }
         public AugmentRule Rule { get; }
-        /// <summary>CornerWin: side of the square zone in each board corner, in world units.</summary>
+        /// <summary>CornerWin: side of the square zone in each board corner, in world units (boards the table misses).</summary>
         public float RuleZone { get; }
+        /// <summary>CornerWin: zone side by board half size, smallest board first. Empty uses <see cref="RuleZone"/>.</summary>
+        public IReadOnlyList<(float BoardHalfSize, float ZoneSize)> RuleZoneByBoard { get; }
         /// <summary>CornerWin: consecutive turn ends needed in a zone.</summary>
         public int RuleTurns { get; }
         /// <summary>ReturnChance: chance (0-1) added per stack.</summary>
@@ -149,7 +152,8 @@ namespace Alkkagi.Core.Augments
             AugmentTurnEffect turnEffect = AugmentTurnEffect.None, AugmentRule rule = AugmentRule.None,
             float ruleZone = 0f, int ruleTurns = 0, float zoneRadius = 0f, int zoneTurns = 0, int suppressPassiveTurns = 0, float ruleChance = 0f, bool borrowsActive = false,
             bool replacesShot = false, float launchReachWidths = 0f, float launchCornerZone = 0f, int maxLevel = 0,
-            bool defersShots = false, float randomShotMinPower = 0f, float randomShotMaxPower = 0f)
+            bool defersShots = false, float randomShotMinPower = 0f, float randomShotMaxPower = 0f,
+            IReadOnlyList<(float BoardHalfSize, float ZoneSize)> ruleZoneByBoard = null)
         {
             if (string.IsNullOrEmpty(id)) throw new ArgumentException("Augment id is required.", nameof(id));
             if (chargesPerRound < 0) throw new ArgumentOutOfRangeException(nameof(chargesPerRound));
@@ -166,6 +170,13 @@ namespace Alkkagi.Core.Augments
                 throw new ArgumentException($"Active augment '{id}' cannot have a passive rule.", nameof(rule));
             if (rule == AugmentRule.CornerWin && (ruleZone <= 0f || ruleTurns < 1))
                 throw new ArgumentException($"Augment '{id}' needs a corner zone size and turn count.");
+            ruleZoneByBoard = ruleZoneByBoard ?? Array.Empty<(float, float)>();
+            for (int i = 0; i < ruleZoneByBoard.Count; i++)
+            {
+                if (ruleZoneByBoard[i].ZoneSize <= 0f || ruleZoneByBoard[i].BoardHalfSize <= 0f
+                    || (i > 0 && ruleZoneByBoard[i].BoardHalfSize <= ruleZoneByBoard[i - 1].BoardHalfSize))
+                    throw new ArgumentException($"Augment '{id}' needs positive zone sizes for boards in growing order.", nameof(ruleZoneByBoard));
+            }
             if (borrowsActive && (kind != AugmentKind.Active || target != AugmentTarget.None || turnEffect != AugmentTurnEffect.None))
                 throw new ArgumentException($"Borrowing augment '{id}' must be a plain active: the borrowed one brings the effect.");
             if (rule == AugmentRule.IronHeart && (ruleTurns < 1 || chargesPerRound < 1))
@@ -206,6 +217,7 @@ namespace Alkkagi.Core.Augments
             TurnEffect = turnEffect;
             Rule = rule;
             RuleZone = ruleZone;
+            RuleZoneByBoard = ruleZoneByBoard;
             RuleTurns = ruleTurns;
             RuleChance = ruleChance;
             BorrowsActive = borrowsActive;
@@ -225,5 +237,21 @@ namespace Alkkagi.Core.Augments
         public bool TargetsPoint => Target == AugmentTarget.Point;
         public bool LaunchesStone => Target == AugmentTarget.OwnStoneAndPoint && Window == AugmentWindow.Aim;
         public bool UsedAtTurnEnd => Window == AugmentWindow.TurnEnd;
+
+        /// <summary>
+        /// CornerWin zone side on a board of this half size: the entry for the largest board not bigger than it
+        /// (the smallest entry below the table), or <see cref="RuleZone"/> without a table.
+        /// </summary>
+        public float RuleZoneFor(float boardHalfSize)
+        {
+            if (RuleZoneByBoard.Count == 0) return RuleZone;
+            float size = RuleZoneByBoard[0].ZoneSize;
+            foreach (var entry in RuleZoneByBoard)
+            {
+                // A small tolerance: board sizes come from config floats.
+                if (entry.BoardHalfSize <= boardHalfSize + 0.001f) size = entry.ZoneSize;
+            }
+            return size;
+        }
     }
 }

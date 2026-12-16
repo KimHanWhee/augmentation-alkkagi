@@ -13,7 +13,8 @@ namespace Alkkagi.Tests.EditMode
     /// <summary>내가 만든 내 세상이야 (corner win) and 깨져라, 경화수월 (rewind): passives the authority applies itself.</summary>
     public class RuleAugmentTests
     {
-        // Half board 4, zone 1.2: a stone is in a zone when |x| and |y| are both >= 2.8. Corner turns needed: 3 rotations.
+        // Half board 4, zone 1.8 from the board table (1.2 without it): a stone is in a zone when |x| and |y| are both
+        // >= 2.2. Corner turns needed: 3 rotations.
         // 2 stones each: P0 owns 0 (-0.6,-2.5), 1 (0.6,-2.5); P1 owns 2 (-0.6,2.5), 3 (0.6,2.5).
         private static readonly MatchSettings Settings = new MatchSettings(2, 2, 2.5f, 1.2f, 0.3f, 4f);
         private static readonly ChargeUse[] NoCharges = Array.Empty<ChargeUse>();
@@ -25,7 +26,8 @@ namespace Alkkagi.Tests.EditMode
         {
             new AugmentDef("heavy", AugmentKind.Passive),
             new AugmentDef("power_up", AugmentKind.Passive),
-            new AugmentDef("corner_world", AugmentKind.Passive, rule: AugmentRule.CornerWin, ruleZone: 1.2f, ruleTurns: 3),
+            new AugmentDef("corner_world", AugmentKind.Passive, rule: AugmentRule.CornerWin, ruleZone: 1.2f, ruleTurns: 3,
+                ruleZoneByBoard: new[] { (4f, 1.8f), (6f, 2.4f) }),
             new AugmentDef("mirror", AugmentKind.Passive, chargesPerRound: 1, rule: AugmentRule.RewindOnLoss),
             new AugmentDef("jinbo", AugmentKind.Active, AugmentWindow.Aim, 1, turnEffect: AugmentTurnEffect.KnockoutOrLose),
         });
@@ -89,6 +91,39 @@ namespace Alkkagi.Tests.EditMode
             Assert.AreEqual(0, state.RoundWinner);
             Assert.AreEqual("corner_world", state.LastTriggers.Single().AugmentId);
             Assert.AreEqual("corner_world", state.RoundDecidedBy.Single().AugmentId, "the result card names it");
+        }
+
+        [Test]
+        public void Corner_ZoneSizeComesFromTheBoardTable()
+        {
+            // 2.5 is inside a 1.8 zone on a half-4 board (>= 2.2) but would be outside the 1.2 fallback (>= 2.8).
+            var state = StartedWith("corner_world", "heavy");
+            Commit(state, NoOuts, Move(0, new Vector2(2.5f, -2.5f)));
+            Commit(state, NoOuts);
+            Assert.AreEqual(1, state.CornerTurns(0));
+        }
+
+        [Test]
+        public void RuleZoneFor_PicksTheLargestBoardNotBiggerThanThis()
+        {
+            var def = new AugmentDef("c", AugmentKind.Passive, rule: AugmentRule.CornerWin, ruleZone: 1.2f, ruleTurns: 1,
+                ruleZoneByBoard: new[] { (4f, 1.8f), (5f, 2.4f), (7f, 3.0f) });
+            Assert.AreEqual(1.8f, def.RuleZoneFor(3f), "below the table: smallest entry");
+            Assert.AreEqual(1.8f, def.RuleZoneFor(4f));
+            Assert.AreEqual(2.4f, def.RuleZoneFor(5f));
+            Assert.AreEqual(2.4f, def.RuleZoneFor(6f), "between entries: the smaller board's");
+            Assert.AreEqual(3.0f, def.RuleZoneFor(7f));
+            Assert.AreEqual(1.2f, new AugmentDef("d", AugmentKind.Passive, rule: AugmentRule.CornerWin, ruleZone: 1.2f, ruleTurns: 1)
+                .RuleZoneFor(5f), "no table: the plain size");
+        }
+
+        [Test]
+        public void RuleZoneByBoard_RejectsUnorderedOrEmptySizes()
+        {
+            Assert.Throws<ArgumentException>(() => new AugmentDef("c", AugmentKind.Passive, rule: AugmentRule.CornerWin,
+                ruleZone: 1.2f, ruleTurns: 1, ruleZoneByBoard: new[] { (5f, 2.4f), (4f, 1.8f) }));
+            Assert.Throws<ArgumentException>(() => new AugmentDef("c", AugmentKind.Passive, rule: AugmentRule.CornerWin,
+                ruleZone: 1.2f, ruleTurns: 1, ruleZoneByBoard: new[] { (4f, 0f) }));
         }
 
         [Test]
