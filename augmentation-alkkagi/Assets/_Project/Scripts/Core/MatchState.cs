@@ -567,6 +567,7 @@ namespace Alkkagi.Core
             }
 
             LevelUpShotStone(player, ownerBefore, outStoneIds, rewound);
+            StackCleanShot(player, ownerBefore, outStoneIds, contacts);
 
             LastTurnEndMove = null;
             LastTurnEndResult = turnEndUse.HasValue ? ApplyTurnEndUse(player, turnEndUse.Value) : CommandResult.Ok;
@@ -604,6 +605,36 @@ namespace Alkkagi.Core
                 _triggers.Add(new AugmentTrigger(player, instance.Def.Id));
                 return;
             }
+        }
+
+        /// <summary>
+        /// 왕의 귀환: the shooter's shot touched no opponent stone (by who owned what before the shot) and knocked none
+        /// out: one more stack, up to the top. Otherwise the stacks start over.
+        /// </summary>
+        private void StackCleanShot(int player, Dictionary<int, int> ownerBefore, IReadOnlyCollection<int> outStoneIds,
+            IReadOnlyList<StoneContact> contacts)
+        {
+            foreach (var (holder, instance) in RuleHolders(AugmentRule.KingsReturn))
+            {
+                if (holder != player) continue;
+                if (HitAnOpponent(player, ownerBefore, outStoneIds, contacts)) instance.ClearStacks();
+                else if (instance.Stacks < instance.Def.MaxStacks) instance.AddStack();
+            }
+        }
+
+        private static bool HitAnOpponent(int player, Dictionary<int, int> ownerBefore, IReadOnlyCollection<int> outStoneIds,
+            IReadOnlyList<StoneContact> contacts)
+        {
+            foreach (var contact in contacts)
+            {
+                if (!ownerBefore.TryGetValue(contact.A, out int a) || !ownerBefore.TryGetValue(contact.B, out int b)) continue;
+                if ((a == player) != (b == player)) return true;
+            }
+            foreach (int id in outStoneIds)
+            {
+                if (ownerBefore.TryGetValue(id, out int owner) && owner != player) return true;
+            }
+            return false;
         }
 
         /// <summary>미스디렉션: move one of the shooter's stones that is still on the board to a free spot nearby.</summary>

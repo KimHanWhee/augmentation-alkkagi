@@ -23,6 +23,9 @@ namespace Alkkagi.Gameplay.Augments
         /// <summary>The owner's charges left this round for a round-limited augment (e.g. 철심 is on once it spent it).</summary>
         public int ChargesLeft(Augment augment) =>
             _runtime == null ? AugmentRuntime.Untracked : _runtime.ChargesLeft(_player, augment.Id);
+
+        /// <summary>The owner's stacks of this augment, as the authority last reported them (e.g. 왕의 귀환).</summary>
+        public int Stacks(Augment augment) => _runtime == null ? 0 : _runtime.Stacks(_player, augment.Id);
     }
 
     /// <summary>Per-player physical stats of stones, after augments have modified the config baseline.</summary>

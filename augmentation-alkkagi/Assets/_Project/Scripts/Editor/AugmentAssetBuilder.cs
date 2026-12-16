@@ -159,6 +159,9 @@ namespace Alkkagi.Editor
                     so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
                 }));
 
+            augments.Add(Make<KingsReturnAugment>("kings_return", "왕의 귀환",
+                "내 샷이 상대 돌에 닿지 않으면 1중첩, 닿으면 초기화됩니다(최대 5중첩).\n중첩마다 발사 세기 +15%.\n라운드가 끝나면 초기화됩니다.", null));
+
             SetObject(augments.Find(a => a.Id == "mirror"), "_crack", UiFactory.LoadSprite(CrackSpritePath));
             SetEnum(augments.Find(a => a.Id == "meteor_jam"), "_target", (int)AugmentTarget.OwnStoneAndPoint);
             SetEnum(augments.Find(a => a.Id == "misdirection"), "_target", (int)AugmentTarget.OwnStoneAndPoint);

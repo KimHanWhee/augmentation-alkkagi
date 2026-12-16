@@ -74,6 +74,11 @@ namespace Alkkagi.Core.Augments
         /// MaxLevel. Levels live on the stone (StoneData.Level) and are gone next round.
         /// </summary>
         LevelUp,
+        /// <summary>
+        /// 왕의 귀환: each of the owner's shots that ends without their stones touching an opponent stone (or knocking
+        /// one out) adds a stack, up to MaxStacks; a shot that does resets them. Stacks are gone next round.
+        /// </summary>
+        KingsReturn,
     }
 
     public static class AugmentTargeting
@@ -138,6 +143,8 @@ namespace Alkkagi.Core.Augments
         public float LaunchCornerZone { get; }
         /// <summary>LevelUp: highest level a stone can reach.</summary>
         public int MaxLevel { get; }
+        /// <summary>KingsReturn: most stacks the owner can hold.</summary>
+        public int MaxStacks { get; }
         /// <summary>
         /// 늦게 내는 권리: using it ends the user's turn without a shot. Every other player's turn until the user's next
         /// one is reserving: their shot is stored, not played, and runs in order right after the user's next turn.
@@ -153,7 +160,7 @@ namespace Alkkagi.Core.Augments
             float ruleZone = 0f, int ruleTurns = 0, float zoneRadius = 0f, int zoneTurns = 0, int suppressPassiveTurns = 0, float ruleChance = 0f, bool borrowsActive = false,
             bool replacesShot = false, float launchReachWidths = 0f, float launchCornerZone = 0f, int maxLevel = 0,
             bool defersShots = false, float randomShotMinPower = 0f, float randomShotMaxPower = 0f,
-            IReadOnlyList<(float BoardHalfSize, float ZoneSize)> ruleZoneByBoard = null)
+            IReadOnlyList<(float BoardHalfSize, float ZoneSize)> ruleZoneByBoard = null, int maxStacks = 0)
         {
             if (string.IsNullOrEmpty(id)) throw new ArgumentException("Augment id is required.", nameof(id));
             if (chargesPerRound < 0) throw new ArgumentOutOfRangeException(nameof(chargesPerRound));
@@ -200,6 +207,9 @@ namespace Alkkagi.Core.Augments
             if (rule == AugmentRule.LevelUp && maxLevel < 1)
                 throw new ArgumentException($"Augment '{id}' levels stones up: it needs a top level.", nameof(maxLevel));
             if (maxLevel < 0) throw new ArgumentOutOfRangeException(nameof(maxLevel));
+            if (rule == AugmentRule.KingsReturn && maxStacks < 1)
+                throw new ArgumentException($"Augment '{id}' builds stacks: it needs a top count.", nameof(maxStacks));
+            if (maxStacks < 0) throw new ArgumentOutOfRangeException(nameof(maxStacks));
             if (defersShots && (kind != AugmentKind.Active || window != AugmentWindow.Aim || target != AugmentTarget.None))
                 throw new ArgumentException($"Augment '{id}' passes the turn, so it must be an untargeted active used while aiming.");
             if (defersShots && (randomShotMinPower < 0f || randomShotMaxPower > 1f || randomShotMinPower > randomShotMaxPower))
@@ -228,6 +238,7 @@ namespace Alkkagi.Core.Augments
             LaunchReachWidths = launchReachWidths;
             LaunchCornerZone = launchCornerZone;
             MaxLevel = maxLevel;
+            MaxStacks = maxStacks;
             DefersShots = defersShots;
             RandomShotMinPower = randomShotMinPower;
             RandomShotMaxPower = randomShotMaxPower;
