@@ -163,6 +163,14 @@ namespace Alkkagi.Editor
                 "내 샷이 상대 돌에 닿지 않으면 1중첩, 닿으면 초기화됩니다(최대 5중첩).\n중첩마다 발사 세기 +15%.\n라운드가 끝나면 초기화됩니다.", null));
             augments.Add(Make<AbsorbAugment>("absorb", "흡수",
                 "내가 쏜 돌이 내 돌에 닿으면 샷이 끝날 때 그 돌을 흡수합니다(돌 하나당 최대 2개).\n흡수할 때마다 무게·발사 세기 2배, 크기 1.3배.\n흡수된 돌은 판에서 빠지고, 라운드가 끝나면 초기화됩니다.", null));
+            augments.Add(Make<PortalAugment>("portal", "포탈",
+                "조준 중 사용 · 라운드 1회\n판 위 두 곳을 차례로 골라 서로 이어진 포탈 한 쌍을 엽니다(라운드 끝까지).\n어느 돌이든 한쪽 포탈에 들어가면 같은 속도로 다른 쪽 포탈에서 나옵니다.",
+                so =>
+                {
+                    SetInt(so, "_chargesPerRound", 1);
+                    so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
+                    SetFloat(so, "_zoneRadius", 0.5f);
+                }));
 
             SetObject(augments.Find(a => a.Id == "mirror"), "_crack", UiFactory.LoadSprite(CrackSpritePath));
             SetEnum(augments.Find(a => a.Id == "meteor_jam"), "_target", (int)AugmentTarget.OwnStoneAndPoint);
@@ -174,6 +182,9 @@ namespace Alkkagi.Editor
             SetEnum(augments.Find(a => a.Id == "in_the_zone"), "_target", (int)AugmentTarget.OwnStone);
             SetEnum(augments.Find(a => a.Id == "domain"), "_target", (int)AugmentTarget.Point);
             SetObject(augments.Find(a => a.Id == "domain"), "_circle", UiFactory.LoadWorldSprite(ZoneSpritePath));
+            SetEnum(augments.Find(a => a.Id == "portal"), "_target", (int)AugmentTarget.TwoPoints);
+            if (AssetImporter.GetAtPath(PortalSpritePath) != null)
+                SetObject(augments.Find(a => a.Id == "portal"), "_sprite", UiFactory.LoadWorldSprite(PortalSpritePath));
             // Who can be targeted is a rule, not a tuning number: applied on every build.
             SetEnum(augments.Find(a => a.Id == "freeze"), "_target", (int)AugmentTarget.AnyStone);
             // Icons come from tools/art/slice_icons.py: Art/Icons/icon_<id>.png. A missing one falls back to the name.
@@ -238,6 +249,7 @@ namespace Alkkagi.Editor
         public const string FlameMaterialPath = "Assets/_Project/Art/Effects/FlameParticle.mat";
         private const string FlameTexturePath = "Assets/_Project/Art/Effects/effect_flame.png";
         private const string ZoneSpritePath = "Assets/_Project/Art/Effects/effect_zone.png";
+        private const string PortalSpritePath = "Assets/_Project/Art/Effects/effect_portal.png";
         private const string CrackSpritePath = "Assets/_Project/Art/Effects/effect_crack.png";
         private const string IconFolder = "Assets/_Project/Art/Icons";
         // URP 2D unlit sprite shader: referenced by an asset, so it ships in builds (Shader.Find at runtime would not).

@@ -156,6 +156,7 @@ namespace Alkkagi.Core
         // Actives used this turn whose effect lands when the turn is committed.
         private readonly List<AugmentDef> _turnEffects = new List<AugmentDef>();
         private readonly List<BoardZone> _zones = new List<BoardZone>();
+        private readonly List<BoardPortal> _portals = new List<BoardPortal>();
 
         /// <summary>The turn-end active applied by the last commit, or null (none sent, refused, or the round ended).</summary>
         public TurnEndMove LastTurnEndMove { get; private set; }
@@ -228,6 +229,8 @@ namespace Alkkagi.Core
         public MatchSettings Settings => _settings;
         /// <summary>Zones augments left on the board this round (영역전개), oldest first.</summary>
         public IReadOnlyList<BoardZone> Zones => _zones;
+        /// <summary>Portal pairs on the board (포탈); they last until the round ends.</summary>
+        public IReadOnlyList<BoardPortal> Portals => _portals;
         /// <summary>Players passed over at the start of the current turn because none of their stones could be shot.</summary>
         public IReadOnlyList<int> SkippedPlayers => _skippedPlayers;
         /// <summary>Rule-side passives that fired during the last commit or skipped turn (for AUGMENT_TRIGGERED).</summary>
@@ -402,7 +405,12 @@ namespace Alkkagi.Core
         /// Required for a borrowing augment (대화가 된다): an opponent's active that acts for this use. Its window, target
         /// and effect apply; only <paramref name="augmentId"/>'s charge is spent. Must be null for every other augment.
         /// </param>
-        public CommandResult UseAugment(int player, string augmentId, int? targetStoneId, Vector2? targetPoint, string borrowId)
+        public CommandResult UseAugment(int player, string augmentId, int? targetStoneId, Vector2? targetPoint, string borrowId) =>
+            UseAugment(player, augmentId, targetStoneId, targetPoint, borrowId, null);
+
+        /// <param name="secondPoint">Required with <paramref name="targetPoint"/> when the augment places a portal pair (포탈).</param>
+        public CommandResult UseAugment(int player, string augmentId, int? targetStoneId, Vector2? targetPoint, string borrowId,
+            Vector2? secondPoint)
         {
             if (Phase != MatchPhase.Aim && Phase != MatchPhase.Simulating) return CommandResult.WrongPhase;
             if (player != CurrentPlayer) return CommandResult.NotYourTurn;
@@ -432,6 +440,12 @@ namespace Alkkagi.Core
                 if (!LaunchLanding.IsValid(_settings.BoardHalfSize, _stones.Values, target, targetPoint.Value, reach, def.LaunchCornerZone))
                     return CommandResult.InvalidTarget;
             }
+            else if (def.TargetsTwoPoints)
+            {
+                if (targetPoint == null || secondPoint == null
+                    || !PortalPlacement.IsValid(_settings.BoardHalfSize, def.ZoneRadius, targetPoint.Value, secondPoint.Value, _portals))
+                    return CommandResult.InvalidTarget;
+            }
             else if (def.TargetsPoint)
             {
                 if (targetPoint == null || new BoardRules(_settings.BoardHalfSize).IsOut(targetPoint.Value))
@@ -458,6 +472,8 @@ namespace Alkkagi.Core
             }
             if (def.TargetsPoint)
                 _zones.Add(new BoardZone(player, def.Id, targetPoint.Value, def.ZoneRadius, LastTurnOf(def.ZoneTurns)));
+            if (def.TargetsTwoPoints)
+                _portals.Add(new BoardPortal(player, def.Id, targetPoint.Value, secondPoint.Value, def.ZoneRadius));
             if (def.ReplacesShot) _shotReplaced = true;
             if (def.DefersShots)
             {
@@ -1294,6 +1310,7 @@ namespace Alkkagi.Core
             _nextStoneId = _stones.Count == 0 ? 0 : _stones.Keys.Max() + 1;
             _turnEffects.Clear();
             _zones.Clear();
+            _portals.Clear();
             ClearLate();
             _replay.Clear();
             _replaying = false;

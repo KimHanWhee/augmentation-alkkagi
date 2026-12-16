@@ -20,7 +20,7 @@ MonoBehaviour:
     \uBB34\uAC8C\xB7\uBC1C\uC0AC \uC138\uAE30 2\uBC30, \uD06C\uAE30 1.3\uBC30.\n\uD761\uC218\uB41C
     \uB3CC\uC740 \uD310\uC5D0\uC11C \uBE60\uC9C0\uACE0, \uB77C\uC6B4\uB4DC\uAC00
     \uB05D\uB098\uBA74 \uCD08\uAE30\uD654\uB429\uB2C8\uB2E4."
-  _icon: {fileID: 0}
+  _icon: {fileID: -7090364841587319000, guid: 9b05e6b57c580334d9b7e2cdbb1abcff, type: 3}
   _chargesPerRound: 0
   _maxAbsorbs: 2
   _massPerAbsorb: 2

@@ -18,7 +18,7 @@ MonoBehaviour:
     1\uC911\uCCA9, \uB2FF\uC73C\uBA74 \uCD08\uAE30\uD654\uB429\uB2C8\uB2E4(\uCD5C\uB300
     5\uC911\uCCA9).\n\uC911\uCCA9\uB9C8\uB2E4 \uBC1C\uC0AC \uC138\uAE30 +15%.\n\uB77C\uC6B4\uB4DC\uAC00
     \uB05D\uB098\uBA74 \uCD08\uAE30\uD654\uB429\uB2C8\uB2E4."
-  _icon: {fileID: 0}
+  _icon: {fileID: -8453073172454691059, guid: 1813b51cae7b2814091acbe46e76218f, type: 3}
   _chargesPerRound: 0
   _maxStacks: 5
   _powerPerStack: 0.15

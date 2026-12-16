@@ -81,5 +81,7 @@ namespace Alkkagi.Gameplay.Augments
 
         /// <summary>Zones this augment leaves (영역전개): what they do to stones inside and how they look.</summary>
         public virtual ZoneSpec Zone => ZoneSpec.None;
+        /// <summary>Portal pairs this augment leaves (포탈): how stones pass through them and how they look.</summary>
+        public virtual PortalSpec Portal => default;
     }
 }

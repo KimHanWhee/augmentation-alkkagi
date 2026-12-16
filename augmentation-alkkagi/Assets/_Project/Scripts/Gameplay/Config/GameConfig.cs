@@ -49,6 +49,8 @@ namespace Alkkagi.Gameplay.Config
         [SerializeField, Min(0.1f)] private float _remoteSmoothing = 15f;
         [Tooltip("Longest a remote stone keeps moving on its last known velocity while waiting for the next snapshot, in seconds.")]
         [SerializeField, Min(0f)] private float _maxExtrapolation = 0.1f;
+        [Tooltip("A remote stone whose new snapshot is this far (world units) from where it was heading jumps there instead of sliding (it went through a portal).")]
+        [SerializeField, Min(0.1f)] private float _remoteJumpDistance = 1.2f;
 
         [Header("Online waiting room (docs/GDD.md §2.2)")]
         [Tooltip("Turn limits the host can choose, in seconds. 0 = no limit.")]
@@ -95,6 +97,7 @@ namespace Alkkagi.Gameplay.Config
         public float TurnEndPickSeconds => _turnEndPickSeconds;
         public float RemoteSmoothing => _remoteSmoothing;
         public float MaxExtrapolation => _maxExtrapolation;
+        public float RemoteJumpDistance => _remoteJumpDistance;
         public System.Collections.Generic.IReadOnlyList<int> TurnSecondOptions => _turnSecondOptions;
         public System.Collections.Generic.IReadOnlyList<int> PickSecondOptions => _pickSecondOptions;
         public int MinEnabledAugments => _minEnabledAugments;

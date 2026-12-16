@@ -127,7 +127,7 @@ namespace Alkkagi.UI
             bool borrowing = _match.Augments != null && _match.Borrowing != null;
             RefreshBorrowRow(borrowing);
             _cancelTargetButton.gameObject.SetActive(targeting || borrowing);
-            _hintText.text = targeting ? $"{_match.Targeting.DisplayName}: {TargetPrompt(_match.Targeting, _match.LaunchStone != null)}"
+            _hintText.text = targeting ? $"{_match.Targeting.DisplayName}: {TargetPrompt(_match.Targeting, _match.LaunchStone != null || _match.PortalFirst.HasValue)}"
                 : borrowing ? $"{_match.Borrowing.DisplayName}: 빌려 쓸 상대 증강을 고르세요"
                 : _match.TurnEndArmed != null ? $"{_match.TurnEndArmed.DisplayName}: 돌이 다 멈추면 옮길 돌과 자리를 골라요 (다시 누르면 취소)"
                 : _match.IsLocalPlacing ? "성공! 내 돌을 놓을 빈 곳을 클릭하세요"
@@ -194,16 +194,17 @@ namespace Alkkagi.UI
             return button;
         }
 
-        private static string TargetPrompt(ActiveAugment augment, bool stonePicked)
+        private static string TargetPrompt(ActiveAugment augment, bool firstPicked)
         {
             if (augment.UsedAtTurnEnd)
-                return stonePicked ? "몰래 옮길 빈 곳을 클릭하세요 (취소하면 그냥 턴 종료)" : "몰래 옮길 내 돌을 클릭하세요";
+                return firstPicked ? "몰래 옮길 빈 곳을 클릭하세요 (취소하면 그냥 턴 종료)" : "몰래 옮길 내 돌을 클릭하세요";
             switch (augment.Target)
             {
-                case AugmentTarget.OwnStoneAndPoint: return stonePicked ? "내려찍을 빈 곳을 클릭하세요" : "띄울 내 돌을 클릭하세요";
+                case AugmentTarget.OwnStoneAndPoint: return firstPicked ? "내려찍을 빈 곳을 클릭하세요" : "띄울 내 돌을 클릭하세요";
                 case AugmentTarget.OwnStone: return "대상이 될 내 돌을 클릭하세요";
                 case AugmentTarget.AnyStone: return "대상이 될 돌을 클릭하세요";
                 case AugmentTarget.Point: return "펼칠 곳을 클릭하세요";
+                case AugmentTarget.TwoPoints: return firstPicked ? "두 번째 포탈을 놓을 곳을 클릭하세요" : "첫 번째 포탈을 놓을 곳을 클릭하세요";
                 default: return "대상이 될 상대 돌을 클릭하세요";
             }
         }

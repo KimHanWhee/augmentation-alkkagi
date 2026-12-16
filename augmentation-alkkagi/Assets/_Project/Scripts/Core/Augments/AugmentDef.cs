@@ -34,6 +34,11 @@ namespace Alkkagi.Core.Augments
         /// the authority moves it there once the commit is applied.
         /// </summary>
         OwnStoneAndPoint,
+        /// <summary>
+        /// Two spots on the board, picked one after the other (포탈): a pair of portals of ZoneRadius that lasts the
+        /// round. The rules only keep where they are; stones passing through them is physics on the shooter's client.
+        /// </summary>
+        TwoPoints,
     }
 
     /// <summary>
@@ -205,6 +210,8 @@ namespace Alkkagi.Core.Augments
                 throw new ArgumentException($"Passive augment '{id}' cannot have a turn effect.", nameof(turnEffect));
             if (target == AugmentTarget.Point && zoneRadius <= 0f)
                 throw new ArgumentException($"Augment '{id}' targets a point but leaves no zone.", nameof(zoneRadius));
+            if (target == AugmentTarget.TwoPoints && (zoneRadius <= 0f || window != AugmentWindow.Aim))
+                throw new ArgumentException($"Augment '{id}' places a portal pair: it needs a radius and is used while aiming.", nameof(zoneRadius));
             if (zoneTurns < 0) throw new ArgumentOutOfRangeException(nameof(zoneTurns));
             if (suppressPassiveTurns < 0) throw new ArgumentOutOfRangeException(nameof(suppressPassiveTurns));
             if (kind == AugmentKind.Passive && suppressPassiveTurns > 0)
@@ -263,6 +270,7 @@ namespace Alkkagi.Core.Augments
 
         public bool NeedsTarget => Target != AugmentTarget.None;
         public bool TargetsPoint => Target == AugmentTarget.Point;
+        public bool TargetsTwoPoints => Target == AugmentTarget.TwoPoints;
         public bool LaunchesStone => Target == AugmentTarget.OwnStoneAndPoint && Window == AugmentWindow.Aim;
         public bool UsedAtTurnEnd => Window == AugmentWindow.TurnEnd;
 

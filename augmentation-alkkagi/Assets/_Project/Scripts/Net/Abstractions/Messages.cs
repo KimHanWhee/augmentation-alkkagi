@@ -118,6 +118,19 @@ namespace Alkkagi.Net
         public float radius;
     }
 
+    /// <summary>A portal pair (포탈): stones entering one end come out of the other.</summary>
+    [Serializable]
+    public sealed class PortalDto
+    {
+        public string playerId;
+        public string augmentId;
+        public float ax;
+        public float ay;
+        public float bx;
+        public float by;
+        public float radius;
+    }
+
     [Serializable]
     public sealed class StoneDto
     {
@@ -355,9 +368,12 @@ namespace Alkkagi.Net
         public string augmentId;
         /// <summary>Required only for augments that target a stone.</summary>
         public int? targetStoneId;
-        /// <summary>Required only for augments that target a point on the board (영역전개).</summary>
+        /// <summary>Required only for augments that target a point on the board (영역전개), or the first portal (포탈).</summary>
         public float? targetX;
         public float? targetY;
+        /// <summary>Required only for a portal pair (포탈): the second portal.</summary>
+        public float? targetX2;
+        public float? targetY2;
         /// <summary>Only with a borrowing augment (대화가 된다): the opponent's active to use this time.</summary>
         public string borrowAugmentId;
 
@@ -408,6 +424,9 @@ namespace Alkkagi.Net
         public int? targetStoneId;
         public float? targetX;
         public float? targetY;
+        /// <summary>포탈: the second portal (targetX/Y is the first). Null otherwise.</summary>
+        public float? targetX2;
+        public float? targetY2;
         /// <summary>The opponent's active that acted this time (대화가 된다), or null. chargesLeft stays augmentId's.</summary>
         public string borrowAugmentId;
         public int chargesLeft;
@@ -539,6 +558,8 @@ namespace Alkkagi.Net
         public List<string> skippedPlayerIds = new List<string>();
         /// <summary>Every zone still on the board this turn (영역전개); replaces whatever the client showed.</summary>
         public List<ZoneDto> zones = new List<ZoneDto>();
+        /// <summary>Every portal pair on the board; replaces the client's list.</summary>
+        public List<PortalDto> portals = new List<PortalDto>();
         /// <summary>Players whose passive augments are switched off this turn (샷이 맛있어야지).</summary>
         public List<string> passivesOff = new List<string>();
         /// <summary>Every augment stack count above 0 this turn (돌바오); replaces whatever the client showed.</summary>
