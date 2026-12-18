@@ -85,9 +85,10 @@ namespace Alkkagi.Core.Augments
         /// </summary>
         KingsReturn,
         /// <summary>
-        /// 흡수: at the end of the owner's shot, the stone they shot swallows the owner's own stones it touched (in touch
-        /// order), up to MaxAbsorbs per stone. Swallowed stones leave the board; the swallower grows by AbsorbGrowth each
-        /// time. Absorbs live on the stone (StoneData.Absorbs) and are gone next round.
+        /// 흡수 (an active, the one rule an active carries): the own stone it targets gets the TargetEffectId mark for
+        /// the rest of the round. During the owner's shots, every own stone the marked stone touches is swallowed (touch
+        /// order, no limit): it leaves the board and the marked stone grows by AbsorbGrowth. Absorbs live on the stone
+        /// (StoneData.Absorbs) and are gone next round.
         /// </summary>
         Absorb,
     }
@@ -124,6 +125,8 @@ namespace Alkkagi.Core.Augments
         public string TargetEffectId { get; }
         /// <summary>How many more turn ends the target effect survives after the current turn.</summary>
         public int TargetEffectTurns { get; }
+        /// <summary>The target effect lasts until the round ends (TargetEffectTurns is then ignored).</summary>
+        public bool TargetEffectForRound { get; }
         /// <summary>Applied by the authority when the turn this augment was used in is committed.</summary>
         public AugmentTurnEffect TurnEffect { get; }
         public AugmentRule Rule { get; }
@@ -156,8 +159,6 @@ namespace Alkkagi.Core.Augments
         public int MaxLevel { get; }
         /// <summary>KingsReturn: most stacks the owner can hold.</summary>
         public int MaxStacks { get; }
-        /// <summary>Absorb: most stones one stone can swallow in a round.</summary>
-        public int MaxAbsorbs { get; }
         /// <summary>Absorb: the swallower's radius is multiplied by this for every stone it swallows.</summary>
         public float AbsorbGrowth { get; }
         /// <summary>
@@ -176,7 +177,7 @@ namespace Alkkagi.Core.Augments
             bool replacesShot = false, float launchReachWidths = 0f, float launchCornerZone = 0f, int maxLevel = 0,
             bool defersShots = false, float randomShotMinPower = 0f, float randomShotMaxPower = 0f,
             IReadOnlyList<(float BoardHalfSize, float ZoneSize)> ruleZoneByBoard = null, int maxStacks = 0,
-            int maxAbsorbs = 0, float absorbGrowth = 1f)
+            float absorbGrowth = 1f, bool targetEffectForRound = false)
         {
             if (string.IsNullOrEmpty(id)) throw new ArgumentException("Augment id is required.", nameof(id));
             if (chargesPerRound < 0) throw new ArgumentOutOfRangeException(nameof(chargesPerRound));
@@ -189,8 +190,10 @@ namespace Alkkagi.Core.Augments
             if (targetEffectId != null && target == AugmentTarget.None)
                 throw new ArgumentException($"Augment '{id}' has a target effect but no target.", nameof(targetEffectId));
             if (targetEffectTurns < 0) throw new ArgumentOutOfRangeException(nameof(targetEffectTurns));
-            if (kind == AugmentKind.Active && rule != AugmentRule.None)
+            if (kind == AugmentKind.Active && rule != AugmentRule.None && rule != AugmentRule.Absorb)
                 throw new ArgumentException($"Active augment '{id}' cannot have a passive rule.", nameof(rule));
+            if (targetEffectForRound && targetEffectId == null)
+                throw new ArgumentException($"Augment '{id}' keeps a target effect for the round but has none.", nameof(targetEffectForRound));
             if (rule == AugmentRule.CornerWin && (ruleZone <= 0f || ruleTurns < 1))
                 throw new ArgumentException($"Augment '{id}' needs a corner zone size and turn count.");
             ruleZoneByBoard = ruleZoneByBoard ?? Array.Empty<(float, float)>();
@@ -228,9 +231,8 @@ namespace Alkkagi.Core.Augments
             if (rule == AugmentRule.KingsReturn && maxStacks < 1)
                 throw new ArgumentException($"Augment '{id}' builds stacks: it needs a top count.", nameof(maxStacks));
             if (maxStacks < 0) throw new ArgumentOutOfRangeException(nameof(maxStacks));
-            if (rule == AugmentRule.Absorb && maxAbsorbs < 1)
-                throw new ArgumentException($"Augment '{id}' swallows stones: it needs a top count.", nameof(maxAbsorbs));
-            if (maxAbsorbs < 0) throw new ArgumentOutOfRangeException(nameof(maxAbsorbs));
+            if (rule == AugmentRule.Absorb && (kind != AugmentKind.Active || target != AugmentTarget.OwnStone || targetEffectId == null))
+                throw new ArgumentException($"Augment '{id}' marks the stone that swallows: it must be an active aimed at an own stone, with a mark effect.");
             if (absorbGrowth < 1f) throw new ArgumentOutOfRangeException(nameof(absorbGrowth), "A stone that swallows another can't shrink.");
             if (defersShots && (kind != AugmentKind.Active || window != AugmentWindow.Aim || target != AugmentTarget.None))
                 throw new ArgumentException($"Augment '{id}' passes the turn, so it must be an untargeted active used while aiming.");
@@ -246,6 +248,7 @@ namespace Alkkagi.Core.Augments
             Target = target;
             TargetEffectId = targetEffectId;
             TargetEffectTurns = targetEffectTurns;
+            TargetEffectForRound = targetEffectForRound;
             TurnEffect = turnEffect;
             Rule = rule;
             RuleZone = ruleZone;
@@ -261,7 +264,6 @@ namespace Alkkagi.Core.Augments
             LaunchCornerZone = launchCornerZone;
             MaxLevel = maxLevel;
             MaxStacks = maxStacks;
-            MaxAbsorbs = maxAbsorbs;
             AbsorbGrowth = absorbGrowth;
             DefersShots = defersShots;
             RandomShotMinPower = randomShotMinPower;

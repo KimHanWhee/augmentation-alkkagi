@@ -48,8 +48,8 @@ namespace Alkkagi.Core
             new StoneData(Id, Owner, Position, Velocity, Radius, _effects, level, Absorbs);
 
         /// <summary>흡수: one more swallowed stone, at the grown radius.</summary>
-        public StoneData WithAbsorb(float radius) =>
-            new StoneData(Id, Owner, Position, Velocity, radius, _effects, Level, Absorbs + 1);
+        public StoneData WithAbsorbs(int absorbs, float radius) =>
+            new StoneData(Id, Owner, Position, Velocity, radius, _effects, Level, absorbs);
 
         public bool HasEffect(string effectId)
         {

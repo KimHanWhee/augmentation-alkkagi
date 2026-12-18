@@ -6,32 +6,37 @@ using NUnit.Framework;
 
 namespace Alkkagi.Tests.EditMode
 {
-    /// <summary>흡수: the holder's shot stone swallows the holder's own stones it touched, growing each time.</summary>
+    /// <summary>흡수: an own stone marked by the active swallows the owner's stones it touches during their shots, growing each time.</summary>
     public class AbsorbTests
     {
         // 3 stones each: P0 owns 0, 1, 2; P1 owns 3, 4, 5. Radius 0.3.
         private static readonly MatchSettings Settings = new MatchSettings(3, 2, 2.5f, 1.2f, 0.3f, 4f);
         private const float Growth = 1.3f;
 
-        private static AugmentCatalog Catalog(int maxAbsorbs) => new AugmentCatalog(new[]
+        private static AugmentDef AbsorbDef(float growth = Growth) => new AugmentDef("absorb", AugmentKind.Active, AugmentWindow.Aim, 1,
+            AugmentTarget.OwnStone, StoneEffects.Absorber, rule: AugmentRule.Absorb, absorbGrowth: growth, targetEffectForRound: true);
+
+        private static AugmentCatalog Catalog() => new AugmentCatalog(new[]
         {
             new AugmentDef("heavy", AugmentKind.Passive),
             new AugmentDef("power_up", AugmentKind.Passive),
             new AugmentDef("knockback", AugmentKind.Passive),
             new AugmentDef("rope", AugmentKind.Passive),
-            new AugmentDef("absorb", AugmentKind.Passive, rule: AugmentRule.Absorb, maxAbsorbs: maxAbsorbs, absorbGrowth: Growth),
+            AbsorbDef(),
         });
 
-        private static MatchState StartedWithAbsorb(int maxAbsorbs = 2)
+        /// <summary>P0 holds absorb, is to move, and has marked <paramref name="marked"/>.</summary>
+        private static MatchState Marked(int marked)
         {
             for (int seed = 0; seed < 1000; seed++)
             {
-                var state = new MatchState(Settings, new AugmentSetup(Catalog(maxAbsorbs), TestAugments.Rules, new Random(seed)));
+                var state = new MatchState(Settings, new AugmentSetup(Catalog(), TestAugments.Rules, new Random(seed)));
                 state.StartMatch();
                 if (!state.GetOffer(0).Options.Contains("absorb")) continue;
                 state.PickAugment(0, "absorb");
                 state.PickAugment(1, state.GetOffer(1).Options.First(o => o != "absorb"));
                 if (state.CurrentPlayer != 0) continue;
+                Assert.AreEqual(CommandResult.Ok, state.UseAugment(0, "absorb", marked));
                 return state;
             }
             Assert.Fail("No seed offered absorb to P0 with P0 first");
@@ -59,94 +64,109 @@ namespace Alkkagi.Tests.EditMode
         private static StoneContact[] Touches(params (int A, int B)[] pairs) => pairs.Select(p => new StoneContact(p.A, p.B)).ToArray();
 
         [Test]
-        public void ShotStone_SwallowsTheOwnStoneItTouched()
+        public void Marking_NeedsAnOwnStone_AndPutsTheMarkOnIt()
         {
-            var state = StartedWithAbsorb();
-            Shoot(state, 1, Touches((2, 1)));
+            for (int seed = 0; seed < 1000; seed++)
+            {
+                var state = new MatchState(Settings, new AugmentSetup(Catalog(), TestAugments.Rules, new Random(seed)));
+                state.StartMatch();
+                if (!state.GetOffer(0).Options.Contains("absorb")) continue;
+                state.PickAugment(0, "absorb");
+                state.PickAugment(1, state.GetOffer(1).Options.First(o => o != "absorb"));
+                if (state.CurrentPlayer != 0) continue;
+                Assert.AreEqual(CommandResult.InvalidTarget, state.UseAugment(0, "absorb", 3));
+                Assert.AreEqual(CommandResult.Ok, state.UseAugment(0, "absorb", 1));
+                Assert.IsTrue(Find(state, 1).Value.HasEffect(StoneEffects.Absorber));
+                return;
+            }
+            Assert.Fail("No seed offered absorb to P0 with P0 first");
+        }
 
-            Assert.IsNull(Find(state, 2), "the swallowed stone leaves the board");
+        [Test]
+        public void MarkedStone_SwallowsEveryOwnStoneItTouches_WithoutLimit()
+        {
+            var state = Marked(1);
+            Shoot(state, 1, Touches((0, 1), (1, 3), (2, 1)));
+
+            Assert.IsNull(Find(state, 0));
+            Assert.IsNull(Find(state, 2));
+            Assert.IsNotNull(Find(state, 3), "opponent stones are never swallowed");
             var swallower = Find(state, 1).Value;
-            Assert.AreEqual(1, swallower.Absorbs);
-            Assert.AreEqual(0.3f * Growth, swallower.Radius, 1e-5f);
-            Assert.AreEqual(2, state.Stones.Count(s => s.Owner == 0));
+            Assert.AreEqual(2, swallower.Absorbs);
+            Assert.AreEqual(0.3f * Growth * Growth, swallower.Radius, 1e-5f);
             Assert.IsTrue(state.LastTriggers.Any(t => t.Player == 0 && t.AugmentId == "absorb"));
         }
 
         [Test]
-        public void OpponentStones_AreNotSwallowed()
+        public void MarkedStone_SwallowsEvenWhenAnotherStoneWasShot()
         {
-            var state = StartedWithAbsorb();
-            Shoot(state, 1, Touches((1, 3)));
-            Assert.IsNotNull(Find(state, 3));
+            var state = Marked(0);
+            Shoot(state, 1, Touches((1, 0), (0, 2)));
+            Assert.IsNull(Find(state, 1));
+            Assert.IsNull(Find(state, 2));
+            Assert.AreEqual(2, Find(state, 0).Value.Absorbs);
+        }
+
+        [Test]
+        public void UnmarkedStones_SwallowNothing()
+        {
+            var state = Marked(0);
+            Shoot(state, 1, Touches((1, 2)));
+            Assert.IsNotNull(Find(state, 2));
             Assert.AreEqual(0, Find(state, 1).Value.Absorbs);
             Assert.IsFalse(state.LastTriggers.Any(t => t.AugmentId == "absorb"));
         }
 
         [Test]
-        public void OnlyTheShotStoneSwallows()
-        {
-            var state = StartedWithAbsorb();
-            // The shot touches stone 0 and pushes it into stone 2: only the stone the shot itself touched is swallowed.
-            Shoot(state, 1, Touches((1, 0), (0, 2)));
-            Assert.IsNull(Find(state, 0));
-            Assert.IsNotNull(Find(state, 2), "a stone only another stone touched stays");
-            Assert.AreEqual(1, Find(state, 1).Value.Absorbs);
-        }
-
-        [Test]
-        public void Swallows_StopAtTheTop_InTouchOrder()
-        {
-            var state = StartedWithAbsorb(maxAbsorbs: 1);
-            Shoot(state, 1, Touches((1, 2), (1, 0)));
-            Assert.IsNull(Find(state, 2));
-            Assert.IsNotNull(Find(state, 0), "the top was reached with the first touch");
-            Assert.AreEqual(1, Find(state, 1).Value.Absorbs);
-
-            Shoot(state, 4, Array.Empty<StoneContact>());
-            Shoot(state, 1, Touches((1, 0)));
-            Assert.IsNotNull(Find(state, 0), "the cap is per stone for the whole round");
-        }
-
-        [Test]
-        public void TwoSwallows_CompoundTheGrowth()
-        {
-            var state = StartedWithAbsorb();
-            Assert.AreEqual(TurnOutcome.NextTurn, Shoot(state, 1, Touches((1, 0), (1, 2))));
-            var swallower = Find(state, 1).Value;
-            Assert.AreEqual(2, swallower.Absorbs);
-            Assert.AreEqual(0.3f * Growth * Growth, swallower.Radius, 1e-5f);
-            Assert.AreEqual(1, state.Stones.Count(s => s.Owner == 0), "the swallower is still in play: no round end");
-        }
-
-        [Test]
-        public void ShotStoneThatLeftTheBoard_SwallowsNothing()
-        {
-            var state = StartedWithAbsorb();
-            Shoot(state, 1, Touches((1, 2)), 1);
-            Assert.IsNotNull(Find(state, 2));
-        }
-
-        [Test]
-        public void TouchedStoneThatLeftTheBoard_IsNotSwallowed()
-        {
-            var state = StartedWithAbsorb();
-            Shoot(state, 1, Touches((1, 2)), 2);
-            Assert.AreEqual(0, Find(state, 1).Value.Absorbs);
-        }
-
-        [Test]
         public void OtherPlayersShots_SwallowNothing()
         {
-            var state = StartedWithAbsorb();
-            Shoot(state, 1, Array.Empty<StoneContact>());
-            Shoot(state, 4, Touches((4, 3)));
-            Assert.IsNotNull(Find(state, 3));
+            var state = Marked(0);
+            Shoot(state, 0, Array.Empty<StoneContact>());
+            // P1's shot pushes P0's marked stone into P0's own stone.
+            Shoot(state, 3, Touches((3, 0), (0, 1)));
+            Assert.IsNotNull(Find(state, 1));
+            Assert.AreEqual(0, Find(state, 0).Value.Absorbs);
         }
 
         [Test]
-        public void Swallows_AreGoneNextRound()
+        public void Mark_LastsTheRound_AndSwallowsKeepAddingUp()
         {
-            var state = StartedWithAbsorb();
+            var state = Marked(0);
+            Shoot(state, 0, Touches((0, 1)));
+            for (int i = 0; i < 4; i++)
+            {
+                Shoot(state, 3, Array.Empty<StoneContact>());
+                if (i < 3) Shoot(state, 0, Array.Empty<StoneContact>());
+            }
+            Shoot(state, 0, Touches((0, 2)));
+            var swallower = Find(state, 0).Value;
+            Assert.IsTrue(swallower.HasEffect(StoneEffects.Absorber));
+            Assert.AreEqual(2, swallower.Absorbs);
+        }
+
+        [Test]
+        public void MarkedStoneThatLeftTheBoard_StillKeepsWhatItSwallowed()
+        {
+            var state = Marked(0);
+            Shoot(state, 0, Touches((0, 1)), 0);
+            Assert.IsNull(Find(state, 0));
+            Assert.IsNull(Find(state, 1), "swallowed at the touch, before the marked stone fell off");
+            Assert.AreEqual(1, state.Stones.Count(s => s.Owner == 0));
+        }
+
+        [Test]
+        public void TouchedStoneThatLeftTheBoard_IsNotSwallowedAgain()
+        {
+            var state = Marked(0);
+            Shoot(state, 0, Touches((0, 1)), 1);
+            Assert.IsNull(Find(state, 1));
+            Assert.AreEqual(0, Find(state, 0).Value.Absorbs);
+        }
+
+        [Test]
+        public void MarkAndSwallows_AreGoneNextRound()
+        {
+            var state = Marked(1);
             Shoot(state, 1, Touches((1, 2)));
             // P1 knocks all their own stones out: the round ends.
             Assert.AreEqual(TurnOutcome.RoundWon, Shoot(state, 4, Array.Empty<StoneContact>(), 3, 4, 5));
@@ -159,15 +179,18 @@ namespace Alkkagi.Tests.EditMode
             }
             Assert.AreEqual(MatchPhase.Aim, state.Phase);
             Assert.AreEqual(3, state.Stones.Count(s => s.Owner == 0));
-            Assert.IsTrue(state.Stones.All(s => s.Absorbs == 0 && Math.Abs(s.Radius - 0.3f) < 1e-5f));
+            Assert.IsTrue(state.Stones.All(s => s.Absorbs == 0 && Math.Abs(s.Radius - 0.3f) < 1e-5f && !s.HasEffect(StoneEffects.Absorber)));
         }
 
         [Test]
-        public void AbsorbRule_NeedsATopCount_AndCantShrink()
+        public void AbsorbRule_IsAMarkingActive_ThatCantShrink()
         {
-            Assert.Throws<ArgumentException>(() => new AugmentDef("absorb", AugmentKind.Passive, rule: AugmentRule.Absorb));
-            Assert.Throws<ArgumentOutOfRangeException>(() =>
-                new AugmentDef("absorb", AugmentKind.Passive, rule: AugmentRule.Absorb, maxAbsorbs: 2, absorbGrowth: 0.9f));
+            Assert.Throws<ArgumentException>(() => new AugmentDef("absorb", AugmentKind.Passive, rule: AugmentRule.Absorb, absorbGrowth: Growth));
+            Assert.Throws<ArgumentException>(() => new AugmentDef("absorb", AugmentKind.Active, AugmentWindow.Aim, 1,
+                AugmentTarget.OwnStone, rule: AugmentRule.Absorb, absorbGrowth: Growth));
+            Assert.Throws<ArgumentException>(() => new AugmentDef("absorb", AugmentKind.Active, AugmentWindow.Aim, 1,
+                AugmentTarget.AnyStone, StoneEffects.Absorber, rule: AugmentRule.Absorb, absorbGrowth: Growth));
+            Assert.Throws<ArgumentOutOfRangeException>(() => AbsorbDef(0.9f));
         }
     }
 }

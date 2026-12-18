@@ -162,7 +162,13 @@ namespace Alkkagi.Editor
             augments.Add(Make<KingsReturnAugment>("kings_return", "왕의 귀환",
                 "내 샷이 상대 돌에 닿지 않으면 1중첩, 닿으면 초기화됩니다(최대 5중첩).\n중첩마다 발사 세기 +15%.\n라운드가 끝나면 초기화됩니다.", null));
             augments.Add(Make<AbsorbAugment>("absorb", "흡수",
-                "내가 쏜 돌이 내 돌에 닿으면 샷이 끝날 때 그 돌을 흡수합니다(돌 하나당 최대 2개).\n흡수할 때마다 무게·발사 세기 2배, 크기 1.3배.\n흡수된 돌은 판에서 빠지고, 라운드가 끝나면 초기화됩니다.", null));
+                "조준 중 사용 · 라운드 1회\n내 돌 하나를 흡수 돌로 지정합니다(라운드 끝까지).\n내 샷 중 흡수 돌이 내 다른 돌에 닿으면 바로 흡수합니다(제한 없음).\n흡수할 때마다 무게·발사 세기 2배, 크기 1.3배.",
+                so =>
+                {
+                    SetInt(so, "_chargesPerRound", 1);
+                    so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
+                    so.FindProperty("_targetEffectId").stringValue = StoneEffects.Absorber;
+                }));
             augments.Add(Make<PortalAugment>("portal", "포탈",
                 "조준 중 사용 · 라운드 1회\n판 위 두 곳을 차례로 골라 서로 이어진 포탈 한 쌍을 엽니다(라운드 끝까지).\n어느 돌이든 한쪽 포탈에 들어가면 같은 속도로 다른 쪽 포탈에서 나옵니다.",
                 so =>
@@ -183,6 +189,8 @@ namespace Alkkagi.Editor
             SetEnum(augments.Find(a => a.Id == "domain"), "_target", (int)AugmentTarget.Point);
             SetObject(augments.Find(a => a.Id == "domain"), "_circle", UiFactory.LoadWorldSprite(ZoneSpritePath));
             SetEnum(augments.Find(a => a.Id == "portal"), "_target", (int)AugmentTarget.TwoPoints);
+            SetEnum(augments.Find(a => a.Id == "absorb"), "_target", (int)AugmentTarget.OwnStone);
+            SetObject(augments.Find(a => a.Id == "absorb"), "_markSprite", UiFactory.LoadWorldSprite(PortalSpritePath));
             if (AssetImporter.GetAtPath(PortalSpritePath) != null)
                 SetObject(augments.Find(a => a.Id == "portal"), "_sprite", UiFactory.LoadWorldSprite(PortalSpritePath));
             // Who can be targeted is a rule, not a tuning number: applied on every build.

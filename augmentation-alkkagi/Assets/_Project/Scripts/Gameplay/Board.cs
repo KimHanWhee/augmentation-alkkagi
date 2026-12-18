@@ -225,6 +225,84 @@ namespace Alkkagi.Gameplay
 
         public void SetInTheZoneSpec(in InTheZoneSpec spec) => _inTheZone = spec;
 
+        /// <summary>How the 흡수 mark looks; set by the augment when anyone is granted it.</summary>
+        public readonly struct AbsorberSpec
+        {
+            /// <summary>White art tinted with Color, spun under the stone; null draws a plain disc.</summary>
+            public readonly Sprite Sprite;
+            public readonly Color Color;
+            /// <summary>Mark width as a multiple of the stone's width (it grows with the stone).</summary>
+            public readonly float Scale;
+            public readonly float SpinDegreesPerSecond;
+
+            public AbsorberSpec(Sprite sprite, Color color, float scale, float spinDegreesPerSecond)
+            {
+                Sprite = sprite;
+                Color = color;
+                Scale = scale;
+                SpinDegreesPerSecond = spinDegreesPerSecond;
+            }
+        }
+
+        private AbsorberSpec _absorber = new AbsorberSpec(null, Color.green, 1.3f, 90f);
+        private readonly Dictionary<Stone, GameObject> _absorberMarks = new Dictionary<Stone, GameObject>();
+
+        public void SetAbsorberSpec(in AbsorberSpec spec) => _absorber = spec;
+
+        private Stone Find(int id)
+        {
+            foreach (var stone in _stones)
+            {
+                if (stone.Id == id) return stone;
+            }
+            return null;
+        }
+
+        public bool IsAbsorber(Stone stone) => stone != null && _absorberMarks.ContainsKey(stone);
+
+        /// <summary>흡수: the stone is the one that swallows (the use was approved, or the authority's state says so).</summary>
+        public void MarkAbsorber(Stone stone, bool on)
+        {
+            bool marked = _absorberMarks.TryGetValue(stone, out var mark);
+            if (on == marked) return;
+            if (!on)
+            {
+                if (mark != null) Destroy(mark);
+                _absorberMarks.Remove(stone);
+                return;
+            }
+            var root = new GameObject("AbsorberMark");
+            root.transform.SetParent(stone.transform, false);
+            var art = new GameObject("Ring");
+            art.transform.SetParent(root.transform, false);
+            var renderer = art.AddComponent<SpriteRenderer>();
+            renderer.sprite = _absorber.Sprite != null ? _absorber.Sprite : PlaceholderSprites.Circle;
+            renderer.color = _absorber.Color;
+            // Under the stone, over the board surface: only the rim around the stone shows.
+            renderer.sortingOrder = _surface.sortingOrder + 2;
+            root.AddComponent<ZoneMark>().Init(art.transform, _absorber.Scale, _absorber.SpinDegreesPerSecond, 0.3f);
+            _absorberMarks[stone] = root;
+            stone.PopIn();
+        }
+
+        /// <summary>
+        /// 흡수 on the shooter's screen, at the touch: the prey slides into the absorber and leaves the board (not an
+        /// out), the absorber grows and gets heavier, and the two move on as one lump (momentum kept).
+        /// </summary>
+        public void Swallow(Stone absorber, Stone prey, float growth)
+        {
+            if (absorber.IsOut || prey.IsOut) return;
+            float absorberMass = absorber.Mass, preyMass = prey.Mass;
+            Vector2 momentum = absorber.Velocity * absorberMass + prey.Velocity * preyMass;
+            MarkAbsorber(prey, false);
+            prey.Fall(_fallDuration, absorber.Position);
+            absorber.Absorbs++;
+            absorber.SetRadius(absorber.Radius * growth);
+            absorber.PopIn();
+            RefreshStats(absorber);
+            absorber.Redirect(absorber.Position, momentum / (absorberMass + preyMass));
+        }
+
         /// <summary>존 starts on this stone now (the use was approved); the authority's state confirms it later.</summary>
         public void PutInTheZone(Stone stone) => SetInTheZone(stone, true);
 
@@ -397,6 +475,7 @@ namespace Alkkagi.Gameplay
             _hidden.Clear();
             foreach (var stone in _stones) Destroy(stone.gameObject);
             _stones.Clear();
+            _absorberMarks.Clear();
             _outThisShot.Clear();
 
             foreach (var data in stones) CreateStone(data);
@@ -409,12 +488,16 @@ namespace Alkkagi.Gameplay
         {
             foreach (var stone in _stones)
             {
-                if (stone.IsOut) continue;
-                var stats = StoneStats.FromConfig(_physicsConfig);
-                if (StatsProvider != null) stats = StatsProvider(stone, stats);
-                stone.ApplyStats(stats, MaterialFor(stats.Bounciness));
-                stone.SetAura(AuraProvider?.Invoke(stone.Owner));
+                if (!stone.IsOut) RefreshStats(stone);
             }
+        }
+
+        private void RefreshStats(Stone stone)
+        {
+            var stats = StoneStats.FromConfig(_physicsConfig);
+            if (StatsProvider != null) stats = StatsProvider(stone, stats);
+            stone.ApplyStats(stats, MaterialFor(stats.Bounciness));
+            stone.SetAura(AuraProvider?.Invoke(stone.Owner));
         }
 
         /// <summary>Resting state of live stones and the stones lost since the last shot, for TURN_COMMIT.</summary>
@@ -446,6 +529,7 @@ namespace Alkkagi.Gameplay
             stone.Absorbs = data.Absorbs;
             stone.SetRemote(_remote);
             if (data.HasEffect(StoneEffects.InTheZone)) SetInTheZone(stone, true);
+            if (data.HasEffect(StoneEffects.Absorber)) MarkAbsorber(stone, true);
             _stones.Add(stone);
             return stone;
         }
@@ -517,6 +601,7 @@ namespace Alkkagi.Gameplay
                 }
                 // Also re-colors the lightning when the stone changed hands.
                 SetInTheZone(stone, data.HasEffect(StoneEffects.InTheZone));
+                MarkAbsorber(stone, data.HasEffect(StoneEffects.Absorber));
                 // 미스디렉션 ran out (the next turn ended) without anything giving it away.
                 if (!data.HasEffect(StoneEffects.Misdirection)) RevealNow(stone, true);
             }
@@ -553,9 +638,19 @@ namespace Alkkagi.Gameplay
         {
             if (!_remote) return;
             _snapshotIds.Clear();
+            _swallowers.Clear();
             foreach (var data in liveStones)
             {
                 _snapshotIds.Add(data.Id);
+                var shown = Find(data.Id);
+                if (shown != null && !shown.IsOut && data.Absorbs > shown.Absorbs)
+                {
+                    // 흡수 on the shooter's screen: grow now; the owner's stones gone from this snapshot slide into it.
+                    _swallowers[shown.Owner] = data.Position.ToUnity();
+                    shown.Absorbs = data.Absorbs;
+                    if (data.Radius > 0f) shown.SetRadius(data.Radius);
+                    shown.PopIn();
+                }
                 Vector2 position = data.Position.ToUnity();
                 bool jump = false;
                 if (_remoteTargets.TryGetValue(data.Id, out var previous))
@@ -576,6 +671,11 @@ namespace Alkkagi.Gameplay
             {
                 if (stone.IsOut || _snapshotIds.Contains(stone.Id)) continue;
                 _remoteTargets.Remove(stone.Id);
+                if (_swallowers.TryGetValue(stone.Owner, out var into))
+                {
+                    stone.Fall(_fallDuration, into);
+                    continue;
+                }
                 stone.Fall(_fallDuration);
                 GameEvents.RaiseStoneOut(stone);
             }

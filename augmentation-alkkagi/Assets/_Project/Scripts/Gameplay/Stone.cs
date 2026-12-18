@@ -68,6 +68,7 @@ namespace Alkkagi.Gameplay
         public Vector2 Position => _body.position;
         public Vector2 Velocity => _body.linearVelocity;
         public float Speed => _body.linearVelocity.magnitude;
+        public float Mass => _body.mass;
         public float Radius { get; private set; }
         /// <summary>나혼자만 레벨업 level, as the authority last confirmed it.</summary>
         public int Level { get; private set; }

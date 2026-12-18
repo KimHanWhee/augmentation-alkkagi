@@ -1178,6 +1178,8 @@ namespace Alkkagi.Gameplay
             vx = s.Velocity.X,
             vy = s.Velocity.Y,
             radius = s.Radius,
+            // 흡수 happens mid-shot: watchers grow the stone from the snapshot.
+            absorbed = s.Absorbs,
         };
 
         private StoneData FromDto(StoneDto d)

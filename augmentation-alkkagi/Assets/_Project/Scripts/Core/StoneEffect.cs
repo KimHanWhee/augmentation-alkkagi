@@ -26,6 +26,9 @@ namespace Alkkagi.Core
         /// <summary>미스디렉션: moved in secret. Only how other players' screens draw it changes; rules treat it as any stone.</summary>
         public const string Misdirection = "misdirection";
 
+        /// <summary>흡수: the stone swallows its owner's stones it touches during their shots, for the rest of the round.</summary>
+        public const string Absorber = "absorber";
+
         public static bool PreventsShooting(string effectId) => effectId == Frozen;
 
         /// <summary>The stone leaves the board when the last turn of this effect ends, like any other lost stone.</summary>

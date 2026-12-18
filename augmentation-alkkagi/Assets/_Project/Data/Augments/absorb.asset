@@ -14,15 +14,26 @@ MonoBehaviour:
   m_EditorClassIdentifier: Alkkagi.Augments::Alkkagi.Augments.AbsorbAugment
   _id: absorb
   _displayName: "\uD761\uC218"
-  _description: "\uB0B4\uAC00 \uC3DC \uB3CC\uC774 \uB0B4 \uB3CC\uC5D0 \uB2FF\uC73C\uBA74
-    \uC0F7\uC774 \uB05D\uB0A0 \uB54C \uADF8 \uB3CC\uC744 \uD761\uC218\uD569\uB2C8\uB2E4(\uB3CC
-    \uD558\uB098\uB2F9 \uCD5C\uB300 2\uAC1C).\n\uD761\uC218\uD560 \uB54C\uB9C8\uB2E4
-    \uBB34\uAC8C\xB7\uBC1C\uC0AC \uC138\uAE30 2\uBC30, \uD06C\uAE30 1.3\uBC30.\n\uD761\uC218\uB41C
-    \uB3CC\uC740 \uD310\uC5D0\uC11C \uBE60\uC9C0\uACE0, \uB77C\uC6B4\uB4DC\uAC00
-    \uB05D\uB098\uBA74 \uCD08\uAE30\uD654\uB429\uB2C8\uB2E4."
+  _description: "\uC870\uC900 \uC911 \uC0AC\uC6A9 \xB7 \uB77C\uC6B4\uB4DC 1\uD68C\n\uB0B4
+    \uB3CC \uD558\uB098\uB97C \uD761\uC218 \uB3CC\uB85C \uC9C0\uC815\uD569\uB2C8\uB2E4(\uB77C\uC6B4\uB4DC
+    \uB05D\uAE4C\uC9C0).\n\uB0B4 \uC0F7 \uC911 \uD761\uC218 \uB3CC\uC774 \uB0B4 \uB2E4\uB978
+    \uB3CC\uC5D0 \uB2FF\uC73C\uBA74 \uBC14\uB85C \uD761\uC218\uD569\uB2C8\uB2E4(\uC81C\uD55C
+    \uC5C6\uC74C).\n\uD761\uC218\uD560 \uB54C\uB9C8\uB2E4 \uBB34\uAC8C\xB7\uBC1C\uC0AC
+    \uC138\uAE30 2\uBC30, \uD06C\uAE30 1.3\uBC30."
   _icon: {fileID: -7090364841587319000, guid: 9b05e6b57c580334d9b7e2cdbb1abcff, type: 3}
-  _chargesPerRound: 0
-  _maxAbsorbs: 2
+  _chargesPerRound: 1
+  _window: 1
+  _target: 2
+  _targetEffectId: absorber
+  _targetEffectTurns: 0
+  _turnEffect: 0
+  _zoneRadius: 0
+  _zoneTurns: 0
+  _suppressPassiveTurns: 0
   _massPerAbsorb: 2
   _powerPerAbsorb: 2
   _sizePerAbsorb: 1.3
+  _markSprite: {fileID: 21300000, guid: e089de53e7fa90e4c9e14efb06924d8c, type: 3}
+  _markColor: {r: 0.45, g: 0.95, b: 0.3, a: 0.9}
+  _markScale: 1.35
+  _markSpinDegreesPerSecond: 120

@@ -61,8 +61,8 @@
 
 ## 객체
 ```json
-// stone (effects: 턴을 넘어 유지되는 상태. untilTurn 턴이 끝나면 사라짐. id: "frozen", "in_the_zone", "misdirection" — in_the_zone은 사라질 때 돌도 판에서 빠짐. misdirection은 숨은 돌: 규칙은 보통 돌과 같고 화면 표시만 다름, 다음 턴이 끝날 때 풀림)
-// absorbed: 흡수로 이 돌이 삼킨 돌 수 (0~2, 기본 0). radius는 이미 커진 값이다(흡수마다 에셋 배율). 권한 주체가 판정하고 라운드마다 0. 클라는 TURN_RESULT의 radius로 돌 크기를 맞추고 absorbed로 무게·발사 세기를 올린다. TURN_COMMIT·SNAPSHOT의 absorbed·radius는 무시
+// stone (effects: 턴을 넘어 유지되는 상태. untilTurn 턴이 끝나면 사라짐. id: "frozen", "in_the_zone", "misdirection", "absorber" — absorber는 흡수 돌 표시로 라운드 끝까지(untilTurn이 아주 큰 값). in_the_zone은 사라질 때 돌도 판에서 빠짐. misdirection은 숨은 돌: 규칙은 보통 돌과 같고 화면 표시만 다름, 다음 턴이 끝날 때 풀림)
+// absorbed: 흡수로 이 돌이 삼킨 돌 수 (0 이상, 제한 없음, 기본 0). radius는 이미 커진 값이다(흡수마다 에셋 배율). 권한 주체가 판정하고 라운드마다 0. 클라는 TURN_RESULT의 radius로 돌 크기를 맞추고 absorbed로 무게·발사 세기를 올린다. 권한 주체는 TURN_COMMIT·SNAPSHOT의 absorbed·radius를 판정에 쓰지 않는다. SNAPSHOT의 absorbed·radius는 슈터 화면에서 샷 도중 일어난 흡수를 다른 클라가 바로 보여주는 데만 쓴다(absorbed가 오른 돌을 그 radius로 키우고, 그 스냅샷에서 빠진 같은 주인의 돌은 아웃 연출 없이 그 돌 쪽으로 빨려 들게)
 // level: 나혼자만 레벨업 레벨 (0~5, 기본 0). 권한 주체가 판정: 보유자가 SHOOT한 돌(메테오 잼이면 날린 돌)이 그 턴 TURN_COMMIT outStoneIds 중 상대 돌 수만큼 오름 (경화수월로 되돌아온 돌은 안 셈). 라운드마다 0. TURN_COMMIT·SNAPSHOT의 level은 무시
 { "id": 3, "owner": "p1", "x": 1.25, "y": -0.5, "vx": 0.0, "vy": 0.0, "radius": 0.3,
   "effects": [ { "id": "frozen", "untilTurn": 3 } ], "level": 0, "absorbed": 0 }
@@ -150,7 +150,7 @@
   - 내가 만든 내 세상이야: "턴" = 모든 플레이어가 한 번씩 쏘는 한 바퀴 (아직 순위가 안 정해진 사람이 모두 한 번씩 차례를 마치면 한 바퀴 끝). 매 차례 끝(시간 초과·건너뛴 차례 포함)에 보유자의 돌이 모서리 구역(중심 기준 |x|, |y| ≥ 판 반폭 − 구역 크기) 밖이면 기록을 지운다. 한 바퀴가 끝날 때 구역 안에 있던 돌은 그다음 바퀴부터 세고, 그 바퀴 내내 머물렀으면 +1. 주인이 바뀌어도 0부터. 정해진 횟수에 닿으면 남은 최고 순위로 라운드에서 빠진다(1대1이면 승리), 둘 이상이 같은 바퀴 끝에 닿으면 공동 순위(남은 사람 전원이면 무승부) (`ROUND_END.winnerId = null`, 발동한 사람마다 `AUGMENT_TRIGGERED`)
 - 차례 시작 패시브:
   - 돌바오 돌아오는 주파수: 보유자의 차례가 시작될 때(건너뛴 차례 포함) 그 사람 돌이 라운드 시작 개수보다 적으면 중첩 +1, 중첩 × 에셋 확률로 판정. 성공하면 판 중앙에서 가장 가까운 빈 곳(경화수월 빈 자리 찾기와 같은 방식)에 새 id로 돌을 만들고 중첩을 0으로. 결과는 성공·실패 모두 `AUGMENT_TRIGGERED`(실패는 `failed`, 라운드와 무관). 직전 커밋의 `TURN_RESULT`에 돌아온 돌이 들어 있고, 시간 초과로 넘어간 턴이면 `AUGMENT_TRIGGERED` 뒤에 `TURN_RESULT`를 따로 보낸다. 패시브가 꺼진 동안엔 판정하지 않는다
-  - 흡수: 보유자가 쏜 턴의 `TURN_COMMIT`(되돌리기·턴 끝 효과 반영 뒤)에서 이번 턴 쏜 돌이 판에 남아 있고 여전히 보유자 것이면, `contacts[]` 중 그 돌과 닿은 쌍을 순서대로 보며 상대 돌이 샷 전에도 지금도 보유자 것이고 판에 남아 있으면 판에서 없앤다(`outStoneIds`가 아님, `TURN_RESULT.stones[]`에서 빠짐). 없앨 때마다 쏜 돌의 `absorbed` +1, `radius` × 에셋 배율(기본 1.3). 돌 하나당 라운드에 에셋 최대값(기본 2)까지. 하나라도 흡수하면 `AUGMENT_TRIGGERED`. 클라는 `absorbed`가 오른 돌 주인의 사라진 돌을 그 돌 쪽으로 빨려 들어가듯 줄이며 없앤다. 패시브가 꺼진 동안엔 판정하지 않는다
+  - 흡수 (`USE_AUGMENT`, `Aim`, 자기 돌 대상): 통과하면 대상 돌에 `absorber` 효과를 라운드 끝까지 붙인다. 이후 그 돌 주인이 쏜 턴의 `TURN_COMMIT`(되돌리기·턴 끝 효과 반영 뒤)에서, 샷 전에 `absorber`가 붙어 있던 그 주인의 돌마다 `contacts[]` 중 그 돌과 닿은 쌍을 순서대로 보며, 상대 돌이 샷 전에 그 주인 것이었고 아직 판에 남아 있으면 판에서 없앤다(`outStoneIds`가 아님, `TURN_RESULT.stones[]`에서 빠짐). 개수 제한 없음. 없앨 때마다 흡수 돌의 `absorbed` +1, `radius` × 에셋 배율(기본 1.3). 흡수 돌이 그 샷에서 나중에 아웃돼도 삼킨 돌은 돌아오지 않는다. 쏜 돌이 흡수 돌이 아니어도 되고, 다른 사람의 턴에 닿은 건 해당 없음. 하나라도 흡수하면 `AUGMENT_TRIGGERED`. 슈터 클라는 닿는 순간 바로 삼키고(두 돌의 운동량을 합쳐 계속 굴러감) 다른 클라는 `SNAPSHOT`으로 따라간다. 액티브라 패시브가 꺼져도 판정한다
   - 왕의 귀환: 보유자가 쏜 턴의 `TURN_COMMIT`에서 `contacts[]` 중 보유자 돌(샷 전 기준)과 다른 사람 돌이 닿은 쌍이 있거나 `outStoneIds[]`에 다른 사람 돌이 있으면 중첩을 0으로, 없으면 +1 (에셋 최대값까지). 발동 알림은 없고 다음 `TURN_START.stacks[]`로 전해진다. 클라는 그 중첩으로 보유자 돌의 발사 세기를 올린다. 패시브가 꺼진 동안엔 판정하지 않는다
 - 대기방이 있는 건 온라인뿐이다. 같은 기기에서는 전원 `READY`로 바로 시작하고 시간제한이 없다
 - `END_VOTE`: 첫 찬성이 투표를 연다(제안자 = 찬성 1표). 이미 답한 사람의 재투표, 열린 투표 없이 반대는 무시. 한 명이라도 반대하면 `REJECTED`, `GameConfig.endVoteSeconds`(기본 20초) 안에 전원이 답하지 않으면 `EXPIRED`, 전원 찬성이면 `PASSED` 뒤 매치를 버리고 `ROOM_STATE(inLobby=true)`로 대기방 복귀. 투표 중에도 게임은 계속된다
