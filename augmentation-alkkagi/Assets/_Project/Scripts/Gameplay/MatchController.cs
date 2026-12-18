@@ -87,6 +87,8 @@ namespace Alkkagi.Gameplay
         public ActiveAugment Targeting { get; private set; }
         /// <summary>메테오 잼: the stone picked to launch, while its landing spot is still being picked.</summary>
         public Stone LaunchStone { get; private set; }
+        /// <summary>포탈: the first portal end picked while targeting, or null before it.</summary>
+        public Vector2? PortalFirst { get; private set; }
         /// <summary>미스디렉션 reserved this turn: once the stones stop, the player picks a stone and a spot.</summary>
         public ActiveAugment TurnEndArmed { get; private set; }
         /// <summary>The stones stopped and the reserved turn-end augment is being aimed; the commit waits for it.</summary>
@@ -236,7 +238,7 @@ namespace Alkkagi.Gameplay
             if (augmentLibrary != null)
             {
                 _augments = new AugmentRuntime(augmentLibrary, _board, MatchSettings.MaxPlayerCount);
-                _board.StatsProvider = (stone, baseline) => _augments.StatsFor(stone.Owner, baseline, stone.Level);
+                _board.StatsProvider = (stone, baseline) => _augments.StatsFor(stone.Owner, baseline, stone.Level, stone.Absorbs);
                 _board.AuraProvider = _augments.AuraFor;
                 _board.OutRescue = _augments.TryRescue;
                 _augments.IsLocalPlayer = IsLocalPlayer;
@@ -514,6 +516,31 @@ namespace Alkkagi.Gameplay
                 else Notice?.Invoke(PickingTurnEnd ? "거기로는 옮길 수 없어요" : "거기에는 내려찍을 수 없어요");
                 return true;
             }
+            if (Targeting != null && Targeting.Target == AugmentTarget.TwoPoints)
+            {
+                // First click picks one end, the second the other; clicks off the board keep targeting open.
+                if (!_board.IsInside(world)) return true;
+                if (!CanPlacePortal(world))
+                {
+                    Notice?.Invoke("거기에는 포탈을 놓을 수 없어요");
+                    return true;
+                }
+                if (PortalFirst == null)
+                {
+                    PortalFirst = world;
+                    StateChanged?.Invoke();
+                    return true;
+                }
+                var use = TargetedUse();
+                use.targetX = PortalFirst.Value.x;
+                use.targetY = PortalFirst.Value.y;
+                use.targetX2 = world.x;
+                use.targetY2 = world.y;
+                _net.SendUseAugment(use);
+                SetTargeting(null);
+                StateChanged?.Invoke();
+                return true;
+            }
             if (Targeting != null && Targeting.Target == AugmentTarget.Point)
             {
                 // Clicks anywhere off the board keep targeting open, like a click on a stone that can't be picked.
@@ -540,6 +567,9 @@ namespace Alkkagi.Gameplay
             if (Targeting != null && Targeting.Target == AugmentTarget.Point)
                 _board.ShowZoneGhost(world, Targeting.ZoneRadius, Targeting.Zone, CurrentPlayer, _board.IsInside(world));
             else _board.HideZoneGhost();
+            if (Targeting != null && Targeting.Target == AugmentTarget.TwoPoints)
+                _board.ShowPortalGhost(world, PortalFirst, Targeting.ZoneRadius, Targeting.Portal, CurrentPlayer, CanPlacePortal(world));
+            else _board.HidePortalGhost();
             if (IsLocalPlacing) _board.ShowPlacementGhost(world, Placer, _board.IsFreeSpot(world));
             else if (Targeting != null && Targeting.Target == AugmentTarget.OwnStoneAndPoint && LaunchStone != null)
                 _board.ShowPlacementGhost(world, CurrentPlayer, CanLand(world));
@@ -547,6 +577,16 @@ namespace Alkkagi.Gameplay
             if (Targeting != null && LaunchStone != null && Targeting.LandingAreaWidths > 0f)
                 _board.ShowLandingArea(world, Targeting.LandingAreaWidths * _board.StoneRadius * 2f, Targeting.LandingAreaColor, CanLand(world));
             else _board.HideLandingArea();
+        }
+
+        /// <summary>포탈: an end may go here, and as the second end, the pair is valid (same rule the authority checks).</summary>
+        private bool CanPlacePortal(Vector2 world)
+        {
+            if (Targeting == null) return false;
+            var existing = _board.PortalsForPlacement();
+            return PortalFirst.HasValue
+                ? PortalPlacement.IsValid(_board.HalfSize, Targeting.ZoneRadius, PortalFirst.Value.ToNumerics(), world.ToNumerics(), existing)
+                : PortalPlacement.IsValidEnd(_board.HalfSize, Targeting.ZoneRadius, world.ToNumerics(), existing);
         }
 
         /// <summary>메테오 잼: the picked stone may land here (same rule the authority checks).</summary>
@@ -604,6 +644,8 @@ namespace Alkkagi.Gameplay
         {
             Targeting = augment;
             LaunchStone = null;
+            PortalFirst = null;
+            _board.HidePortalGhost();
             _board.HidePlacementGhost();
             _board.HideReach();
             _board.HideLandingArea();
@@ -798,6 +840,7 @@ namespace Alkkagi.Gameplay
             foreach (var dto in msg.stones) stones.Add(FromDto(dto));
             _board.Spawn(stones);
             _board.ClearZones();
+            _board.ClearPortals();
             RememberConfirmed(stones);
             _shotUnconfirmed = false;
         }
@@ -832,6 +875,7 @@ namespace Alkkagi.Gameplay
             _board.SetRemoteControlled(!IsLocalTurn);
             _board.TurnPlayer = CurrentPlayer;
             _board.SetZones(ZoneViews(msg.zones));
+            _board.SetPortals(PortalViews(msg.portals));
             IsReserving = msg.reserving;
             IsReplaying = false;
             if (IsReserving && IsHumanTurn) Notice?.Invoke("늦게 내는 권리: 이번 샷은 예약만 돼요");
@@ -935,6 +979,9 @@ namespace Alkkagi.Gameplay
             }
             if (point.HasValue && active != null && active.Target == AugmentTarget.Point)
                 _board.AddZone(new Board.ZoneView(player, point.Value, active.ZoneRadius, augment.Zone));
+            if (point.HasValue && msg.targetX2.HasValue && msg.targetY2.HasValue && active != null && active.Target == AugmentTarget.TwoPoints)
+                _board.AddPortal(new Board.PortalView(player, point.Value, new Vector2(msg.targetX2.Value, msg.targetY2.Value),
+                    active.ZoneRadius, augment.Portal));
             // Pop the name where it acted: the target or spot, else the stone just shot (known only to the shooter).
             var where = target != null ? target.Position : point ?? (_augments.Context.ShotStone != null ? _augments.Context.ShotStone.Position : (Vector2?)null);
             var via = borrowed ? _augments.Library.Find(msg.augmentId) : null;
@@ -1095,6 +1142,18 @@ namespace Alkkagi.Gameplay
             }
         }
 
+        private IEnumerable<Board.PortalView> PortalViews(List<PortalDto> portals)
+        {
+            if (portals == null || _augments == null) yield break;
+            foreach (var portal in portals)
+            {
+                var augment = _augments.Library.Find(portal.augmentId);
+                if (augment == null) continue;
+                yield return new Board.PortalView(_playerIds.IndexOf(portal.playerId), new Vector2(portal.ax, portal.ay),
+                    new Vector2(portal.bx, portal.by), portal.radius, augment.Portal);
+            }
+        }
+
         private Stone FindStone(int id)
         {
             foreach (var stone in _board.Stones)
@@ -1119,6 +1178,8 @@ namespace Alkkagi.Gameplay
             vx = s.Velocity.X,
             vy = s.Velocity.Y,
             radius = s.Radius,
+            // 흡수 happens mid-shot: watchers grow the stone from the snapshot.
+            absorbed = s.Absorbs,
         };
 
         private StoneData FromDto(StoneDto d)
@@ -1130,7 +1191,7 @@ namespace Alkkagi.Gameplay
                 foreach (var e in d.effects) effects.Add(new StoneEffect(e.id, e.untilTurn));
             }
             return new StoneData(d.id, _playerIds.IndexOf(d.owner),
-                new System.Numerics.Vector2(d.x, d.y), new System.Numerics.Vector2(d.vx, d.vy), d.radius, effects, d.level);
+                new System.Numerics.Vector2(d.x, d.y), new System.Numerics.Vector2(d.vx, d.vy), d.radius, effects, d.level, d.absorbed);
         }
 
         private static bool Contains(IReadOnlyList<string> list, string value)

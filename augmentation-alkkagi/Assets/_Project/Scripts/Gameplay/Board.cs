@@ -225,6 +225,84 @@ namespace Alkkagi.Gameplay
 
         public void SetInTheZoneSpec(in InTheZoneSpec spec) => _inTheZone = spec;
 
+        /// <summary>How the 흡수 mark looks; set by the augment when anyone is granted it.</summary>
+        public readonly struct AbsorberSpec
+        {
+            /// <summary>White art tinted with Color, spun under the stone; null draws a plain disc.</summary>
+            public readonly Sprite Sprite;
+            public readonly Color Color;
+            /// <summary>Mark width as a multiple of the stone's width (it grows with the stone).</summary>
+            public readonly float Scale;
+            public readonly float SpinDegreesPerSecond;
+
+            public AbsorberSpec(Sprite sprite, Color color, float scale, float spinDegreesPerSecond)
+            {
+                Sprite = sprite;
+                Color = color;
+                Scale = scale;
+                SpinDegreesPerSecond = spinDegreesPerSecond;
+            }
+        }
+
+        private AbsorberSpec _absorber = new AbsorberSpec(null, Color.green, 1.3f, 90f);
+        private readonly Dictionary<Stone, GameObject> _absorberMarks = new Dictionary<Stone, GameObject>();
+
+        public void SetAbsorberSpec(in AbsorberSpec spec) => _absorber = spec;
+
+        private Stone Find(int id)
+        {
+            foreach (var stone in _stones)
+            {
+                if (stone.Id == id) return stone;
+            }
+            return null;
+        }
+
+        public bool IsAbsorber(Stone stone) => stone != null && _absorberMarks.ContainsKey(stone);
+
+        /// <summary>흡수: the stone is the one that swallows (the use was approved, or the authority's state says so).</summary>
+        public void MarkAbsorber(Stone stone, bool on)
+        {
+            bool marked = _absorberMarks.TryGetValue(stone, out var mark);
+            if (on == marked) return;
+            if (!on)
+            {
+                if (mark != null) Destroy(mark);
+                _absorberMarks.Remove(stone);
+                return;
+            }
+            var root = new GameObject("AbsorberMark");
+            root.transform.SetParent(stone.transform, false);
+            var art = new GameObject("Ring");
+            art.transform.SetParent(root.transform, false);
+            var renderer = art.AddComponent<SpriteRenderer>();
+            renderer.sprite = _absorber.Sprite != null ? _absorber.Sprite : PlaceholderSprites.Circle;
+            renderer.color = _absorber.Color;
+            // Under the stone, over the board surface: only the rim around the stone shows.
+            renderer.sortingOrder = _surface.sortingOrder + 2;
+            root.AddComponent<ZoneMark>().Init(art.transform, _absorber.Scale, _absorber.SpinDegreesPerSecond, 0.3f);
+            _absorberMarks[stone] = root;
+            stone.PopIn();
+        }
+
+        /// <summary>
+        /// 흡수 on the shooter's screen, at the touch: the prey slides into the absorber and leaves the board (not an
+        /// out), the absorber grows and gets heavier, and the two move on as one lump (momentum kept).
+        /// </summary>
+        public void Swallow(Stone absorber, Stone prey, float growth)
+        {
+            if (absorber.IsOut || prey.IsOut) return;
+            float absorberMass = absorber.Mass, preyMass = prey.Mass;
+            Vector2 momentum = absorber.Velocity * absorberMass + prey.Velocity * preyMass;
+            MarkAbsorber(prey, false);
+            prey.Fall(_fallDuration, absorber.Position);
+            absorber.Absorbs++;
+            absorber.SetRadius(absorber.Radius * growth);
+            absorber.PopIn();
+            RefreshStats(absorber);
+            absorber.Redirect(absorber.Position, momentum / (absorberMass + preyMass));
+        }
+
         /// <summary>존 starts on this stone now (the use was approved); the authority's state confirms it later.</summary>
         public void PutInTheZone(Stone stone) => SetInTheZone(stone, true);
 
@@ -292,6 +370,8 @@ namespace Alkkagi.Gameplay
             public Vector2 Position;
             public Vector2 Velocity;
             public float ReceivedAt;
+            /// <summary>Teleported (포탈): jump straight there instead of sliding across the board.</summary>
+            public bool Jump;
         }
 
         public IReadOnlyList<Stone> Stones => _stones;
@@ -395,6 +475,7 @@ namespace Alkkagi.Gameplay
             _hidden.Clear();
             foreach (var stone in _stones) Destroy(stone.gameObject);
             _stones.Clear();
+            _absorberMarks.Clear();
             _outThisShot.Clear();
 
             foreach (var data in stones) CreateStone(data);
@@ -407,12 +488,16 @@ namespace Alkkagi.Gameplay
         {
             foreach (var stone in _stones)
             {
-                if (stone.IsOut) continue;
-                var stats = StoneStats.FromConfig(_physicsConfig);
-                if (StatsProvider != null) stats = StatsProvider(stone, stats);
-                stone.ApplyStats(stats, MaterialFor(stats.Bounciness));
-                stone.SetAura(AuraProvider?.Invoke(stone.Owner));
+                if (!stone.IsOut) RefreshStats(stone);
             }
+        }
+
+        private void RefreshStats(Stone stone)
+        {
+            var stats = StoneStats.FromConfig(_physicsConfig);
+            if (StatsProvider != null) stats = StatsProvider(stone, stats);
+            stone.ApplyStats(stats, MaterialFor(stats.Bounciness));
+            stone.SetAura(AuraProvider?.Invoke(stone.Owner));
         }
 
         /// <summary>Resting state of live stones and the stones lost since the last shot, for TURN_COMMIT.</summary>
@@ -425,7 +510,7 @@ namespace Alkkagi.Gameplay
                 if (stone.IsOut) continue;
                 // Effects are authority-owned; frozen is mirrored so local consumers (the bot) can see it.
                 var effects = stone.IsFrozen ? FrozenEffect : null;
-                liveStones.Add(new StoneData(stone.Id, stone.Owner, stone.Position.ToNumerics(), stone.Velocity.ToNumerics(), stone.Radius, effects, stone.Level));
+                liveStones.Add(new StoneData(stone.Id, stone.Owner, stone.Position.ToNumerics(), stone.Velocity.ToNumerics(), stone.Radius, effects, stone.Level, stone.Absorbs));
             }
             outStoneIds.AddRange(_outThisShot);
         }
@@ -440,11 +525,16 @@ namespace Alkkagi.Gameplay
             stone.Init(data.Id, data.Owner, StoneSpriteFor(data.Owner), StoneTintFor(data.Owner), _physicsConfig, stats, MaterialFor(stats.Bounciness));
             stone.SetFrozen(data.HasEffect(StoneEffects.Frozen), _frozenTint, _frozenOverlay);
             stone.SetLevel(data.Level, LevelLook);
+            if (data.Radius > 0f) stone.SetRadius(data.Radius);
+            stone.Absorbs = data.Absorbs;
             stone.SetRemote(_remote);
             if (data.HasEffect(StoneEffects.InTheZone)) SetInTheZone(stone, true);
+            if (data.HasEffect(StoneEffects.Absorber)) MarkAbsorber(stone, true);
             _stones.Add(stone);
             return stone;
         }
+
+        private readonly Dictionary<int, Vector2> _swallowers = new Dictionary<int, Vector2>();
 
         private LevelBadge.Look LevelLook => new LevelBadge.Look(_levelFont, _levelTextHeight, _levelColor, _levelOutline);
 
@@ -461,6 +551,14 @@ namespace Alkkagi.Gameplay
             var byId = new Dictionary<int, StoneData>(liveStones.Count);
             foreach (var data in liveStones) byId[data.Id] = data;
 
+            // 흡수: a stone that swallowed more this turn; its owner's stones that disappeared slide into it.
+            _swallowers.Clear();
+            foreach (var stone in _stones)
+            {
+                if (!stone.IsOut && byId.TryGetValue(stone.Id, out var grown) && grown.Absorbs > stone.Absorbs)
+                    _swallowers[stone.Owner] = grown.Position.ToUnity();
+            }
+
             bool changed = false;
             foreach (var stone in _stones)
             {
@@ -468,7 +566,7 @@ namespace Alkkagi.Gameplay
                 if (!byId.TryGetValue(stone.Id, out var data))
                 {
                     if (stone.IsInTheZone) BreakInTheZone(stone);
-                    stone.Fall(_fallDuration);
+                    stone.Fall(_fallDuration, _swallowers.TryGetValue(stone.Owner, out var into) ? into : (Vector2?)null);
                     continue;
                 }
                 byId.Remove(stone.Id);
@@ -494,8 +592,16 @@ namespace Alkkagi.Gameplay
                     stone.SetLevel(data.Level, LevelLook);
                     changed = true;
                 }
+                if (data.Absorbs != stone.Absorbs || (data.Radius > 0f && !Mathf.Approximately(data.Radius, stone.Radius)))
+                {
+                    if (data.Radius > 0f) stone.SetRadius(data.Radius);
+                    if (data.Absorbs > stone.Absorbs) stone.PopIn();
+                    stone.Absorbs = data.Absorbs;
+                    changed = true;
+                }
                 // Also re-colors the lightning when the stone changed hands.
                 SetInTheZone(stone, data.HasEffect(StoneEffects.InTheZone));
+                MarkAbsorber(stone, data.HasEffect(StoneEffects.Absorber));
                 // 미스디렉션 ran out (the next turn ended) without anything giving it away.
                 if (!data.HasEffect(StoneEffects.Misdirection)) RevealNow(stone, true);
             }
@@ -532,14 +638,32 @@ namespace Alkkagi.Gameplay
         {
             if (!_remote) return;
             _snapshotIds.Clear();
+            _swallowers.Clear();
             foreach (var data in liveStones)
             {
                 _snapshotIds.Add(data.Id);
+                var shown = Find(data.Id);
+                if (shown != null && !shown.IsOut && data.Absorbs > shown.Absorbs)
+                {
+                    // 흡수 on the shooter's screen: grow now; the owner's stones gone from this snapshot slide into it.
+                    _swallowers[shown.Owner] = data.Position.ToUnity();
+                    shown.Absorbs = data.Absorbs;
+                    if (data.Radius > 0f) shown.SetRadius(data.Radius);
+                    shown.PopIn();
+                }
+                Vector2 position = data.Position.ToUnity();
+                bool jump = false;
+                if (_remoteTargets.TryGetValue(data.Id, out var previous))
+                {
+                    Vector2 expected = previous.Position + previous.Velocity * (Time.time - previous.ReceivedAt);
+                    jump = (position - expected).sqrMagnitude > _gameConfig.RemoteJumpDistance * _gameConfig.RemoteJumpDistance;
+                }
                 _remoteTargets[data.Id] = new RemoteTarget
                 {
-                    Position = data.Position.ToUnity(),
+                    Position = position,
                     Velocity = data.Velocity.ToUnity(),
                     ReceivedAt = Time.time,
+                    Jump = jump,
                 };
             }
 
@@ -547,6 +671,11 @@ namespace Alkkagi.Gameplay
             {
                 if (stone.IsOut || _snapshotIds.Contains(stone.Id)) continue;
                 _remoteTargets.Remove(stone.Id);
+                if (_swallowers.TryGetValue(stone.Owner, out var into))
+                {
+                    stone.Fall(_fallDuration, into);
+                    continue;
+                }
                 stone.Fall(_fallDuration);
                 GameEvents.RaiseStoneOut(stone);
             }
@@ -854,6 +983,189 @@ namespace Alkkagi.Gameplay
             return circle;
         }
 
+        /// <summary>A portal pair as the board needs it (포탈): its two ends and what it does (from the augment).</summary>
+        public readonly struct PortalView
+        {
+            public readonly int Owner;
+            public readonly Vector2 A;
+            public readonly Vector2 B;
+            public readonly float Radius;
+            public readonly PortalSpec Spec;
+
+            public PortalView(int owner, Vector2 a, Vector2 b, float radius, PortalSpec spec)
+            {
+                Owner = owner;
+                A = a;
+                B = b;
+                Radius = radius;
+                Spec = spec;
+            }
+
+            public Vector2 End(int end) => end == 0 ? A : B;
+        }
+
+        private readonly List<PortalView> _portals = new List<PortalView>();
+        // Two marks per pair, in the same order as _portals.
+        private readonly List<GameObject> _portalMarks = new List<GameObject>();
+        private GameObject _portalGhost;
+        private GameObject _portalFirstGhost;
+        // The end (pair * 2 + 0/1) a stone just came out of: it can't go back in until it has left that end.
+        private readonly Dictionary<Stone, int> _portalLock = new Dictionary<Stone, int>();
+        private readonly Dictionary<Stone, float> _portalCooldownUntil = new Dictionary<Stone, float>();
+
+        /// <summary>Replace every portal pair with the authority's list (TURN_START). Ones already shown stay as they are.</summary>
+        public void SetPortals(IEnumerable<PortalView> portals)
+        {
+            var keep = new List<PortalView>(portals);
+            for (int i = _portals.Count - 1; i >= 0; i--)
+            {
+                int same = keep.FindIndex(p => SamePortal(p, _portals[i]));
+                if (same >= 0)
+                {
+                    keep.RemoveAt(same);
+                    continue;
+                }
+                for (int end = 1; end >= 0; end--)
+                {
+                    if (_portalMarks[i * 2 + end] != null) Destroy(_portalMarks[i * 2 + end]);
+                    _portalMarks.RemoveAt(i * 2 + end);
+                }
+                _portals.RemoveAt(i);
+            }
+            foreach (var portal in keep) AddPortal(portal);
+        }
+
+        private static bool SamePortal(PortalView a, PortalView b) =>
+            a.Owner == b.Owner && (a.A - b.A).sqrMagnitude < 1e-4f && (a.B - b.B).sqrMagnitude < 1e-4f;
+
+        /// <summary>A portal pair just placed (AUGMENT_USED); this turn's shot can already go through it.</summary>
+        public void AddPortal(PortalView portal)
+        {
+            _portals.Add(portal);
+            var tint = PortalColor(portal.Spec, portal.Owner);
+            for (int end = 0; end < 2; end++)
+            {
+                // The ends turn opposite ways, so the pair reads as one way in and one way out.
+                var look = portal.Spec.Look;
+                if (end == 1) look = new ZoneSpec(1f, 1f, 1f, 1f, 1f, look.Sprite, look.FillAlpha, -look.SpinDegreesPerSecond, look.GrowSeconds);
+                _portalMarks.Add(CreateZoneMark(portal.End(end), portal.Radius, look, tint, "Portal", true));
+            }
+        }
+
+        public void ClearPortals()
+        {
+            _portals.Clear();
+            foreach (var mark in _portalMarks)
+            {
+                if (mark != null) Destroy(mark);
+            }
+            _portalMarks.Clear();
+            _portalLock.Clear();
+            _portalCooldownUntil.Clear();
+        }
+
+        /// <summary>The portal ends already on the board, for checking where a new pair may go.</summary>
+        public IEnumerable<BoardPortal> PortalsForPlacement()
+        {
+            foreach (var portal in _portals)
+                yield return new BoardPortal(portal.Owner, null, portal.A.ToNumerics(), portal.B.ToNumerics(), portal.Radius);
+        }
+
+        private Color PortalColor(PortalSpec spec, int owner)
+        {
+            var colors = spec.Colors;
+            return colors != null && owner >= 0 && owner < colors.Length ? colors[owner] : _gameConfig.GetPlayerColor(owner);
+        }
+
+        /// <summary>
+        /// Preview while picking a portal pair: the end under the pointer, and the first end once it is picked
+        /// (null while picking the first).
+        /// </summary>
+        public void ShowPortalGhost(Vector2 center, Vector2? first, float radius, PortalSpec spec, int owner, bool valid)
+        {
+            var tint = valid ? PortalColor(spec, owner) : _ghostInvalidColor;
+            PlaceGhost(ref _portalGhost, center, radius, spec, tint);
+            if (first.HasValue) PlaceGhost(ref _portalFirstGhost, first.Value, radius, spec, PortalColor(spec, owner));
+            else if (_portalFirstGhost != null) _portalFirstGhost.SetActive(false);
+        }
+
+        private void PlaceGhost(ref GameObject ghost, Vector2 center, float radius, PortalSpec spec, Color tint)
+        {
+            if (ghost == null) ghost = CreateZoneMark(center, radius, spec.Look, Color.white, "PortalGhost", false);
+            ghost.transform.position = center;
+            ghost.transform.localScale = Vector3.one * (radius * 2f);
+            foreach (var renderer in ghost.GetComponentsInChildren<SpriteRenderer>())
+                renderer.color = new Color(tint.r, tint.g, tint.b, renderer.color.a);
+            ghost.SetActive(true);
+        }
+
+        public void HidePortalGhost()
+        {
+            if (_portalGhost != null) _portalGhost.SetActive(false);
+            if (_portalFirstGhost != null) _portalFirstGhost.SetActive(false);
+        }
+
+        /// <summary>
+        /// 포탈: a moving stone whose center is inside a portal end comes out of the other end, at the same spot
+        /// relative to it and with the same velocity, unless it just came out of that end or is cooling down.
+        /// </summary>
+        private void PassThroughPortals(Stone stone)
+        {
+            if (stone.IsFrozen || stone.IsAirborne || stone.IsRemote) return;
+            Vector2 position = stone.Position;
+            if (_portalLock.TryGetValue(stone, out int locked))
+            {
+                var lockedPortal = _portals[locked / 2];
+                if ((position - lockedPortal.End(locked % 2)).sqrMagnitude > lockedPortal.Radius * lockedPortal.Radius)
+                    _portalLock.Remove(stone);
+            }
+            if (_portalCooldownUntil.TryGetValue(stone, out float until) && Time.time < until) return;
+
+            for (int i = 0; i < _portals.Count; i++)
+            {
+                var portal = _portals[i];
+                if (stone.Speed < portal.Spec.MinSpeed) continue;
+                for (int end = 0; end < 2; end++)
+                {
+                    int key = i * 2 + end;
+                    Vector2 entry = portal.End(end);
+                    if ((position - entry).sqrMagnitude > portal.Radius * portal.Radius) continue;
+                    if (_portalLock.TryGetValue(stone, out int current) && current == key) continue;
+
+                    int exitEnd = 1 - end;
+                    Vector2 exit = portal.End(exitEnd);
+                    stone.Redirect(exit + (position - entry), stone.Velocity);
+                    _portalLock[stone] = i * 2 + exitEnd;
+                    _portalCooldownUntil[stone] = Time.time + portal.Spec.CooldownSeconds;
+                    Flash(portal, entry);
+                    Flash(portal, exit);
+                    return;
+                }
+            }
+        }
+
+        private void Flash(PortalView portal, Vector2 at)
+        {
+            float width = portal.Radius * 2f;
+            PlayRing(at, width, width * portal.Spec.FlashScale, portal.Spec.FlashSeconds, PortalColor(portal.Spec, portal.Owner));
+        }
+
+        /// <summary>A remote stone jumped (it went through a portal): flash the portal end it came out of, if any.</summary>
+        private void FlashPortalAt(Vector2 position)
+        {
+            foreach (var portal in _portals)
+            {
+                for (int end = 0; end < 2; end++)
+                {
+                    float reach = portal.Radius * 2f;
+                    if ((position - portal.End(end)).sqrMagnitude > reach * reach) continue;
+                    Flash(portal, portal.End(end));
+                    Flash(portal, portal.End(1 - end));
+                    return;
+                }
+            }
+        }
+
         /// <summary>The zones the stone sits in, applied to it: owner's zones make it heavier and its shots stronger;
         /// others' make it lighter and its shots weaker, and slow it down while one of its opponents (not its owner) is shooting.</summary>
         private void ApplyZones(Stone stone)
@@ -1060,6 +1372,8 @@ namespace Alkkagi.Gameplay
         public void BeginSettling()
         {
             _outThisShot.Clear();
+            _portalLock.Clear();
+            _portalCooldownUntil.Clear();
             // New detector per shot so settle values edited in play mode apply immediately.
             _settle = new SettleDetector(_physicsConfig.ToSettleSettings());
             _settle.Begin();
@@ -1088,6 +1402,7 @@ namespace Alkkagi.Gameplay
                     GameEvents.RaiseStoneOut(stone);
                     continue;
                 }
+                if (_portals.Count > 0) PassThroughPortals(stone);
                 ApplyZones(stone);
                 maxSpeed = Mathf.Max(maxSpeed, stone.Speed);
             }
@@ -1115,6 +1430,14 @@ namespace Alkkagi.Gameplay
             foreach (var stone in _stones)
             {
                 if (stone.IsOut || !_remoteTargets.TryGetValue(stone.Id, out var target)) continue;
+                if (target.Jump)
+                {
+                    stone.Redirect(target.Position, Vector2.zero);
+                    target.Jump = false;
+                    _remoteTargets[stone.Id] = target;
+                    FlashPortalAt(stone.Position);
+                    continue;
+                }
                 float age = Mathf.Clamp(Time.time - target.ReceivedAt, 0f, _gameConfig.MaxExtrapolation);
                 Vector2 goal = target.Position + target.Velocity * age;
                 stone.MoveRemote(Vector2.Lerp(stone.Position, goal, blend));

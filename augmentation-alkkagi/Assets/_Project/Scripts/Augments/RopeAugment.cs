@@ -12,8 +12,8 @@ namespace Alkkagi.Augments
     [CreateAssetMenu(menuName = "Alkkagi/Augments/Rope", fileName = "Rope")]
     public sealed class RopeAugment : Augment
     {
-        [Tooltip("Speed gained per edge bounce. 0.3 = +30%.")]
-        [SerializeField, Min(0f)] private float _boostPerBounce = 0.3f;
+        [Tooltip("Speed gained per edge bounce. 0.5 = +50%.")]
+        [SerializeField, Min(0f)] private float _boostPerBounce = 0.5f;
         [Tooltip("Bounces that add speed; later bounces still keep the stone in, without more speed.")]
         [SerializeField, Min(0)] private int _maxStacks = 3;
         [Tooltip("Slow-down after the first bounce until the stone hits another, as a fraction of normal. 0 = keeps all its speed.")]

@@ -68,10 +68,13 @@ namespace Alkkagi.Gameplay
         public Vector2 Position => _body.position;
         public Vector2 Velocity => _body.linearVelocity;
         public float Speed => _body.linearVelocity.magnitude;
+        public float Mass => _body.mass;
         public float Radius { get; private set; }
         /// <summary>나혼자만 레벨업 level, as the authority last confirmed it.</summary>
         public int Level { get; private set; }
         private LevelBadge _levelBadge;
+        /// <summary>흡수: stones this one swallowed, as the authority last confirmed it.</summary>
+        public int Absorbs { get; set; }
 
         private void Awake()
         {
@@ -103,6 +106,15 @@ namespace Alkkagi.Gameplay
             // Hard shots move several radii per step; discrete detection would let stones pass through each other.
             _body.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
             _body.interpolation = RigidbodyInterpolation2D.Interpolate;
+        }
+
+        /// <summary>The authority's radius (흡수 grows a stone). The collider follows, since it is sized by the transform.</summary>
+        public void SetRadius(float radius)
+        {
+            if (Mathf.Approximately(radius, Radius)) return;
+            Radius = radius;
+            transform.localScale = Vector3.one * (radius * 2f);
+            _restScale = transform.localScale;
         }
 
         /// <summary>Physical stats from config + augments; re-applied whenever they may have changed (turn start).</summary>
@@ -515,7 +527,8 @@ namespace Alkkagi.Gameplay
             return particles;
         }
 
-        public void Fall(float duration)
+        /// <param name="into">흡수: slide into this point (the swallowing stone) while shrinking, instead of in place.</param>
+        public void Fall(float duration, Vector2? into = null)
         {
             SetAura(null);
             if (_highlight != null) _highlight.enabled = false;
@@ -523,16 +536,19 @@ namespace Alkkagi.Gameplay
             IsOut = true;
             // Keep sliding outward while falling, but stop hitting stones still on the board.
             _collider.enabled = false;
-            StartCoroutine(FallRoutine(duration));
+            StartCoroutine(FallRoutine(duration, into));
         }
 
-        private IEnumerator FallRoutine(float duration)
+        private IEnumerator FallRoutine(float duration, Vector2? into)
         {
             Vector3 startScale = transform.localScale;
             Color startColor = _renderer.color;
+            Vector2 startPosition = _body.position;
+            if (into.HasValue) Stop();
             for (float t = 0f; t < duration; t += Time.deltaTime)
             {
                 float k = 1f - t / duration;
+                if (into.HasValue) _body.position = Vector2.Lerp(into.Value, startPosition, k);
                 transform.localScale = startScale * k;
                 _renderer.color = new Color(startColor.r, startColor.g, startColor.b, startColor.a * k);
                 yield return null;

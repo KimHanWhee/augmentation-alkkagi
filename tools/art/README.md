@@ -39,7 +39,12 @@ python tools/art/slice_icons.py tools/art/source/icons_sheet_2.png augmentation-
 
 Later sheets so far: `icons_sheet_2.png` (hawaii, domain, energy_wave), `icons_sheet_3.png`
 (dolbao, talk, tasty_hand) and `icons_sheet_4.png` (misdirection, in_the_zone, iron_heart, ignite_pass,
-meteor_jam: 2 rows), all 3 columns, and `icons_sheet_5.png` (2 columns: level_up, late_right). Sheet 5 used `Art/Icons/icon_iron_heart.png` as the style reference.
+meteor_jam: 2 rows), all 3 columns, and `icons_sheet_5.png` (2 columns: level_up, late_right). Sheet 5 used `Art/Icons/icon_iron_heart.png` as the style reference. `icons_sheet_6.png` (3 columns: absorb, kings_return, portal) used the same reference; the cape of kings_return crosses into the first cell, so the first two were cut at the empty gap (x = 470) instead of the cell edge.
+
+## Portal (포탈)
+`source/portal_raw.png` is the Scenario output (white swirl with navy outlines, `effect_zone.png` as reference). It is trimmed
+to the circle, the halo outside the outline is cut with a circular mask, and it is resized to 512px into `Art/Effects/effect_portal.png`;
+the game tints it with the portal owner's color.
 
 ## Zone circle (영역전개)
 `source/zone_circle_raw.png` is the Scenario output (white circle with navy outlines, transparent). It is

@@ -47,6 +47,12 @@ namespace Alkkagi.Gameplay.Augments
         /// <summary>DefersShots: power range of the random shot stored when a reserving turn times out.</summary>
         public virtual float RandomShotMinPower => 0f;
         public virtual float RandomShotMaxPower => 0f;
+        /// <summary>흡수: the one rule an active carries (the authority swallows for the marked stone).</summary>
+        protected virtual AugmentRule Rule => AugmentRule.None;
+        /// <summary>흡수: the marked stone's radius multiplier per swallowed stone.</summary>
+        protected virtual float AbsorbGrowth => 1f;
+        /// <summary>The target effect lasts until the round ends instead of a number of turns.</summary>
+        protected virtual bool TargetEffectForRound => false;
         /// <summary>Using it is the turn's shot (메테오 잼): the shooter's client simulates from the approval on.</summary>
         public bool LaunchesStone => _target == AugmentTarget.OwnStoneAndPoint && _window == AugmentWindow.Aim;
         /// <summary>Picked after the shooter's stones stop and sent with TURN_COMMIT (미스디렉션); pressing it only reserves it.</summary>
@@ -56,7 +62,8 @@ namespace Alkkagi.Gameplay.Augments
             string.IsNullOrEmpty(_targetEffectId) ? null : _targetEffectId, _targetEffectTurns, _turnEffect,
             zoneRadius: _zoneRadius, zoneTurns: _zoneTurns, suppressPassiveTurns: _suppressPassiveTurns,
             replacesShot: ReplacesShot, launchReachWidths: LaunchReachWidths, launchCornerZone: LaunchCornerZone,
-            defersShots: DefersShots, randomShotMinPower: RandomShotMinPower, randomShotMaxPower: RandomShotMaxPower);
+            defersShots: DefersShots, randomShotMinPower: RandomShotMinPower, randomShotMaxPower: RandomShotMaxPower,
+            rule: Rule, absorbGrowth: AbsorbGrowth, targetEffectForRound: TargetEffectForRound);
 
         /// <summary>Called after the authority approved the use (AUGMENT_USED). Target is null when not needed.</summary>
         public abstract void Apply(AugmentContext context, Stone target);

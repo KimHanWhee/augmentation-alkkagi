@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0279394e57a6e2e4ea06f83b37209f34, type: 3}
+  m_Name: kings_return
+  m_EditorClassIdentifier: Alkkagi.Augments::Alkkagi.Augments.KingsReturnAugment
+  _id: kings_return
+  _displayName: "\uC655\uC758 \uADC0\uD658"
+  _description: "\uB0B4 \uC0F7\uC774 \uC0C1\uB300 \uB3CC\uC5D0 \uB2FF\uC9C0 \uC54A\uC73C\uBA74
+    1\uC911\uCCA9, \uB2FF\uC73C\uBA74 \uCD08\uAE30\uD654\uB429\uB2C8\uB2E4(\uCD5C\uB300
+    5\uC911\uCCA9).\n\uC911\uCCA9\uB9C8\uB2E4 \uBC1C\uC0AC \uC138\uAE30 +15%.\n\uB77C\uC6B4\uB4DC\uAC00
+    \uB05D\uB098\uBA74 \uCD08\uAE30\uD654\uB429\uB2C8\uB2E4."
+  _icon: {fileID: -8453073172454691059, guid: 1813b51cae7b2814091acbe46e76218f, type: 3}
+  _chargesPerRound: 0
+  _maxStacks: 5
+  _powerPerStack: 0.15

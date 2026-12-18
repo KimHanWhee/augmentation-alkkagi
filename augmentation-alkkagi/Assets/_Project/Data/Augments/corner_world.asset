@@ -21,6 +21,15 @@ MonoBehaviour:
     \uBCF4\uC5EC\uC694."
   _icon: {fileID: 1970912422813148281, guid: bc16ff0cac768344abe1c5a192eb2950, type: 3}
   _chargesPerRound: 0
-  _zoneSize: 1.2
+  _zoneSize: 1.8
+  _zoneByBoard:
+  - BoardHalfSize: 4
+    ZoneSize: 1.8
+  - BoardHalfSize: 5
+    ZoneSize: 2.4
+  - BoardHalfSize: 6
+    ZoneSize: 2.4
+  - BoardHalfSize: 7
+    ZoneSize: 3
   _turnsToWin: 3
   _zoneColor: {r: 1, g: 0.55, b: 0.15, a: 0.35}

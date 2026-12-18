@@ -488,7 +488,8 @@ namespace Alkkagi.Net.Authority
             }
 
             var point = msg.targetX.HasValue && msg.targetY.HasValue ? new Vector2(msg.targetX.Value, msg.targetY.Value) : (Vector2?)null;
-            var result = _state.UseAugment(index, msg.augmentId, msg.targetStoneId, point, msg.borrowAugmentId);
+            var second = msg.targetX2.HasValue && msg.targetY2.HasValue ? new Vector2(msg.targetX2.Value, msg.targetY2.Value) : (Vector2?)null;
+            var result = _state.UseAugment(index, msg.augmentId, msg.targetStoneId, point, msg.borrowAugmentId, second);
             if (result != CommandResult.Ok)
             {
                 // NETWORK.md: refused augment use goes back to the requester only, as AUGMENT_REJECTED.
@@ -503,6 +504,8 @@ namespace Alkkagi.Net.Authority
                 targetStoneId = msg.targetStoneId,
                 targetX = point?.X,
                 targetY = point?.Y,
+                targetX2 = second?.X,
+                targetY2 = second?.Y,
                 borrowAugmentId = msg.borrowAugmentId,
                 chargesLeft = _state.GetLoadout(index).Find(msg.augmentId).ChargesLeft,
             });
@@ -700,6 +703,14 @@ namespace Alkkagi.Net.Authority
                     x = zone.Center.X, y = zone.Center.Y, radius = zone.Radius,
                 });
             }
+            foreach (var portal in _state.Portals)
+            {
+                msg.portals.Add(new PortalDto
+                {
+                    playerId = _players[portal.Owner].Id, augmentId = portal.AugmentId,
+                    ax = portal.A.X, ay = portal.A.Y, bx = portal.B.X, by = portal.B.Y, radius = portal.Radius,
+                });
+            }
             Broadcast(msg);
         }
 
@@ -811,6 +822,7 @@ namespace Alkkagi.Net.Authority
                 vy = s.Velocity.Y,
                 radius = s.Radius,
                 level = s.Level,
+                absorbed = s.Absorbs,
             };
             foreach (var effect in s.Effects) dto.effects.Add(new StoneEffectDto { id = effect.Id, untilTurn = effect.UntilTurn });
             return dto;

@@ -58,7 +58,7 @@ namespace Alkkagi.Editor
             // Visual references are wired on every build (not tuning numbers).
             SetObject(augments[augments.Count - 1], "_auraMaterial", FlameMaterial());
             augments.Add(Make<RopeAugment>("rope", "로프 반동",
-                "내가 쏜 돌이 다른 돌에 닿기 전에는 판 밖으로 나가지 않고 튕겨 돌아옵니다.\n튕길 때마다 30% 빨라집니다(최대 3번). 3번 튕긴 후 속도가 점차 줄어듭니다.", null));
+                "내가 쏜 돌이 다른 돌에 닿기 전에는 판 밖으로 나가지 않고 튕겨 돌아옵니다.\n튕길 때마다 50% 빨라집니다(최대 3번). 3번 튕긴 후 속도가 점차 줄어듭니다.", null));
 
             augments.Add(Make<StealAugment>("steal", "알을 가져가",
                 "조준 중 사용 · 라운드 1회\n이번 턴에 내 돌로 맞춘 상대 돌이 이번 라운드 동안 내 돌이 됩니다.", so => ConfigureTurnEffect(so, AugmentTurnEffect.ConvertHitStones)));
@@ -150,13 +150,32 @@ namespace Alkkagi.Editor
                     so.FindProperty("_targetEffectId").stringValue = StoneEffects.Misdirection;
                 }));
             augments.Add(Make<LevelUpAugment>("level_up", "나혼자만 레벨업",
-                "내 돌로 상대 돌을 아웃시킬 때마다 그 돌의 레벨이 오릅니다(최대 Lv5).\n레벨마다 그 돌의 무게 +15% · 발사 세기 +15%.\n라운드가 끝나면 초기화됩니다.", null));
+                "내 돌로 상대 돌을 아웃시킬 때마다 그 돌의 레벨이 오릅니다(최대 Lv5).\n레벨마다 그 돌의 무게 +15% · 발사 세기 +18%.\n라운드가 끝나면 초기화됩니다.", null));
             augments.Add(Make<LateRightAugment>("late_right", "늦게 내는 권리",
                 "조준 중 사용 · 라운드 1회\n내 턴을 넘깁니다. 다시 내 턴이 올 때까지 상대의 샷은 바로 실행되지 않고 예약됩니다.\n내 턴에 예약된 샷이 보이고, 내가 쏜 뒤 예약된 샷이 순서대로 실행됩니다. (예약 턴에는 액티브 사용 불가)",
                 so =>
                 {
                     SetInt(so, "_chargesPerRound", 1);
                     so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
+                }));
+
+            augments.Add(Make<KingsReturnAugment>("kings_return", "왕의 귀환",
+                "내 샷이 상대 돌에 닿지 않으면 1중첩, 닿으면 초기화됩니다(최대 5중첩).\n중첩마다 발사 세기 +15%.\n라운드가 끝나면 초기화됩니다.", null));
+            augments.Add(Make<AbsorbAugment>("absorb", "흡수",
+                "조준 중 사용 · 라운드 1회\n내 돌 하나를 흡수 돌로 지정합니다(라운드 끝까지).\n내 샷 중 흡수 돌이 내 다른 돌에 닿으면 바로 흡수합니다(제한 없음).\n흡수할 때마다 무게·발사 세기 2배, 크기 1.3배.",
+                so =>
+                {
+                    SetInt(so, "_chargesPerRound", 1);
+                    so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
+                    so.FindProperty("_targetEffectId").stringValue = StoneEffects.Absorber;
+                }));
+            augments.Add(Make<PortalAugment>("portal", "포탈",
+                "조준 중 사용 · 라운드 1회\n판 위 두 곳을 차례로 골라 서로 이어진 포탈 한 쌍을 엽니다(라운드 끝까지).\n어느 돌이든 한쪽 포탈에 들어가면 같은 속도로 다른 쪽 포탈에서 나옵니다.",
+                so =>
+                {
+                    SetInt(so, "_chargesPerRound", 1);
+                    so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
+                    SetFloat(so, "_zoneRadius", 0.5f);
                 }));
 
             SetObject(augments.Find(a => a.Id == "mirror"), "_crack", UiFactory.LoadSprite(CrackSpritePath));
@@ -169,6 +188,11 @@ namespace Alkkagi.Editor
             SetEnum(augments.Find(a => a.Id == "in_the_zone"), "_target", (int)AugmentTarget.OwnStone);
             SetEnum(augments.Find(a => a.Id == "domain"), "_target", (int)AugmentTarget.Point);
             SetObject(augments.Find(a => a.Id == "domain"), "_circle", UiFactory.LoadWorldSprite(ZoneSpritePath));
+            SetEnum(augments.Find(a => a.Id == "portal"), "_target", (int)AugmentTarget.TwoPoints);
+            SetEnum(augments.Find(a => a.Id == "absorb"), "_target", (int)AugmentTarget.OwnStone);
+            SetObject(augments.Find(a => a.Id == "absorb"), "_markSprite", UiFactory.LoadWorldSprite(PortalSpritePath));
+            if (AssetImporter.GetAtPath(PortalSpritePath) != null)
+                SetObject(augments.Find(a => a.Id == "portal"), "_sprite", UiFactory.LoadWorldSprite(PortalSpritePath));
             // Who can be targeted is a rule, not a tuning number: applied on every build.
             SetEnum(augments.Find(a => a.Id == "freeze"), "_target", (int)AugmentTarget.AnyStone);
             // Icons come from tools/art/slice_icons.py: Art/Icons/icon_<id>.png. A missing one falls back to the name.
@@ -233,6 +257,7 @@ namespace Alkkagi.Editor
         public const string FlameMaterialPath = "Assets/_Project/Art/Effects/FlameParticle.mat";
         private const string FlameTexturePath = "Assets/_Project/Art/Effects/effect_flame.png";
         private const string ZoneSpritePath = "Assets/_Project/Art/Effects/effect_zone.png";
+        private const string PortalSpritePath = "Assets/_Project/Art/Effects/effect_portal.png";
         private const string CrackSpritePath = "Assets/_Project/Art/Effects/effect_crack.png";
         private const string IconFolder = "Assets/_Project/Art/Icons";
         // URP 2D unlit sprite shader: referenced by an asset, so it ships in builds (Shader.Find at runtime would not).

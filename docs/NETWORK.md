@@ -34,7 +34,7 @@
 | `SHOOT` | 발사 (슈터) | `stoneId`, `dirX`, `dirY`, `power` |
 | `SNAPSHOT` | 시뮬레이션 중 `GameConfig.snapshotRate`(기본 20Hz) 주기 (슈터). `tick`은 턴마다 1부터 | `tick`, `stones[]` (아직 판 위에 있는 돌만), `hits[]` (직전 스냅샷 이후 돌끼리 충돌), `beams[]` (직전 스냅샷 이후 증강이 쏜 빔 `{augmentId, x1, y1, x2, y2, hit}`, `hit`은 빔이 돌에 맞고 끝났는지, 예: 에네르기파. 메테오 잼 착지는 `x1,y1` = `x2,y2` = 착지점, `hit: true`로 쾅·충격파 링·흔들림만. 받는 쪽은 그림만 그린다) |
 | `TURN_COMMIT` | 전체 정지 (슈터) | `stones[]`, `outStoneIds[]`, `chargeUses[]`, `contacts[]` (이번 샷에서 맞닿은 돌 쌍, 처음 닿은 순서, 쌍마다 한 번), `turnEndAugment?` (턴 종료 때 쓰는 액티브, 예: 미스디렉션. `{augmentId, targetStoneId, targetX, targetY}` = 옮길 내 돌과 옮길 자리) |
-| `USE_AUGMENT` | 액티브 사용 | `augmentId`, `targetStoneId?`, `targetX?`, `targetY?` (지점을 고르는 증강만, 예: 영역전개. 메테오 잼은 `targetStoneId`와 지점을 둘 다 보낸다), `borrowAugmentId?` (빌려 쓰는 증강만, 예: 대화가 된다. 이번에 쓸 상대의 액티브 ID) |
+| `USE_AUGMENT` | 액티브 사용 | `augmentId`, `targetStoneId?`, `targetX?`, `targetY?` (지점을 고르는 증강만, 예: 영역전개. 메테오 잼은 `targetStoneId`와 지점을 둘 다 보낸다), `targetX2?`, `targetY2?` (두 번째 지점, 두 지점을 고르는 증강만, 예: 포탈), `borrowAugmentId?` (빌려 쓰는 증강만, 예: 대화가 된다. 이번에 쓸 상대의 액티브 ID) |
 | `PLACE_STONE` | 진.보 성공 뒤 보너스 돌을 놓을 곳 (`PLACEMENT_START`를 받은 사람만) | `x`, `y` |
 
 ## 권한 주체 → 클라
@@ -45,11 +45,11 @@
 | `AUGMENT_OFFER` | 증강 선택 페이즈 (해당 플레이어에게만) | `playerId`, `options[]`, `canReroll`, `deadlineMs` (남은 시간 ms, 0이면 제한 없음) |
 | `AUGMENT_PICKED` | 선택 확정 | `playerId`, `augmentId` |
 | `ROUND_START` | 라운드 시작 | `round`, `boardHalfSize` (이번 매치 판 반폭, 클라는 판 그림·판 밖 판정·카메라를 맞춘다), `stones[]` (자리 순서대로 아래·왼쪽·위·오른쪽 변에 한 줄씩, 3명은 위 생략), `charges{}` |
-| `TURN_START` | 턴 시작 (시간 초과로 넘어간 턴, 쏠 돌이 없어 건너뛴 턴 포함) | `playerId`, `turn`, `deadlineMs` (쏘기까지 남은 ms, 0이면 제한 없음), `skippedPlayerIds[]` (바로 앞에서 쏠 수 있는 돌이 없어 건너뛴 플레이어. 클라는 안내 문구를 띄운다), `zones[]` (판에 남아 있는 영역 전부 `{playerId, augmentId, x, y, radius}`. 클라는 받은 목록으로 통째로 바꾼다), `passivesOff[]` (이번 턴 패시브가 꺼진 플레이어, 샷이 맛있어야지. 클라는 이 목록으로 통째로 바꾼다), `stacks[]` (중첩이 1 이상인 증강 전부 `{playerId, augmentId, count}`, 예: 돌바오. 클라는 받은 목록으로 통째로 바꾸고 상태칸 타일 오른쪽 아래에 숫자로 보여준다), `reserving` (늦게 내는 권리: 이번 턴의 샷은 예약만 된다. `SHOOT`를 보내도 돌은 안 움직이고 턴이 끝난다, 액티브 불가), `reservedShots[]` (늦게 내는 권리 보유자가 돌아온 턴에만: 예약된 샷 전부 `{playerId, stoneId, dirX, dirY, power}`, 실행될 순서대로. 클라는 반투명 화살표로 보여준다) |
+| `TURN_START` | 턴 시작 (시간 초과로 넘어간 턴, 쏠 돌이 없어 건너뛴 턴 포함) | `playerId`, `turn`, `deadlineMs` (쏘기까지 남은 ms, 0이면 제한 없음), `skippedPlayerIds[]` (바로 앞에서 쏠 수 있는 돌이 없어 건너뛴 플레이어. 클라는 안내 문구를 띄운다), `zones[]` (판에 남아 있는 영역 전부 `{playerId, augmentId, x, y, radius}`. 클라는 받은 목록으로 통째로 바꾼다), `portals[]` (판에 열린 포탈 쌍 전부 `{playerId, augmentId, ax, ay, bx, by, radius}`. 클라는 받은 목록으로 통째로 바꾼다), `passivesOff[]` (이번 턴 패시브가 꺼진 플레이어, 샷이 맛있어야지. 클라는 이 목록으로 통째로 바꾼다), `stacks[]` (중첩이 1 이상인 증강 전부 `{playerId, augmentId, count}`, 예: 돌바오, 왕의 귀환. 클라는 받은 목록으로 통째로 바꾸고 상태칸 타일 오른쪽 아래에 숫자로 보여준다), `reserving` (늦게 내는 권리: 이번 턴의 샷은 예약만 된다. `SHOOT`를 보내도 돌은 안 움직이고 턴이 끝난다, 액티브 불가), `reservedShots[]` (늦게 내는 권리 보유자가 돌아온 턴에만: 예약된 샷 전부 `{playerId, stoneId, dirX, dirY, power}`, 실행될 순서대로. 클라는 반투명 화살표로 보여준다) |
 | `SNAPSHOT_RELAY` | 슈터 스냅샷 중계 (슈터를 뺀 나머지에게) | `tick`, `stones[]`, `hits[]`, `beams[]` |
-| `AUGMENT_USED` | 액티브 사용 승인 | `playerId`, `augmentId`, `targetStoneId?`, `targetX?`, `targetY?`, `borrowAugmentId?`, `chargesLeft` (`augmentId`의 남은 횟수. 지점이 있으면 클라는 그 자리에 영역을 바로 그리고 이번 샷부터 적용. `borrowAugmentId`가 있으면 그 증강이 이번 턴 동안 `playerId`의 것처럼 동작한다. 발사를 대신하는 증강(메테오 잼)이면 이게 이번 턴의 발사다: 권한 주체는 `SHOOT`를 받은 것처럼 `Simulating`으로 넘어가고(대상 돌이 슈터), 슈터 클라가 비행·착지·충격파를 시뮬레이션한 뒤 평소처럼 `SNAPSHOT`, `TURN_COMMIT`을 보낸다. 다른 클라는 받는 즉시 그림자·떠오름 연출을 직접 그리고, 돌 위치는 스냅샷을 따른다). `ghostX?`, `ghostY?` (미스디렉션: 잔상이 남는 원래 자리). 턴 종료 때 쓴 증강이면 그 턴의 `TURN_RESULT`보다 먼저 온다 |
+| `AUGMENT_USED` | 액티브 사용 승인 | `playerId`, `augmentId`, `targetStoneId?`, `targetX?`, `targetY?`, `targetX2?`, `targetY2?` (포탈: 두 끝), `borrowAugmentId?`, `chargesLeft` (`augmentId`의 남은 횟수. 지점이 있으면 클라는 그 자리에 영역을 바로 그리고 이번 샷부터 적용. `borrowAugmentId`가 있으면 그 증강이 이번 턴 동안 `playerId`의 것처럼 동작한다. 발사를 대신하는 증강(메테오 잼)이면 이게 이번 턴의 발사다: 권한 주체는 `SHOOT`를 받은 것처럼 `Simulating`으로 넘어가고(대상 돌이 슈터), 슈터 클라가 비행·착지·충격파를 시뮬레이션한 뒤 평소처럼 `SNAPSHOT`, `TURN_COMMIT`을 보낸다. 다른 클라는 받는 즉시 그림자·떠오름 연출을 직접 그리고, 돌 위치는 스냅샷을 따른다). `ghostX?`, `ghostY?` (미스디렉션: 잔상이 남는 원래 자리). 턴 종료 때 쓴 증강이면 그 턴의 `TURN_RESULT`보다 먼저 온다 |
 | `AUGMENT_REJECTED` | 액티브 사용 거절 | `augmentId`, `reason` |
-| `AUGMENT_TRIGGERED` | 권한 주체가 직접 판정한 증강이 발동 (경화수월 되돌리기, 내가 만든 내 세상이야 승리, 진.보 성공·실패, 돌바오 성공·실패, 나혼자만 레벨업 레벨 업). `TURN_RESULT` 바로 **앞** (클라가 바뀌기 전 판 위에서 연출을 시작할 수 있게. 예: 경화수월은 돌이 사라진 판을 깨뜨린 뒤 되돌아온 돌을 보여준다), 돌 놓기 결과도 마찬가지로 그 `TURN_RESULT` 앞. 클라는 이름 팝업을 띄우고, `failed`면 실패 안내를 띄운다 | `playerId`, `augmentId`, `failed` |
+| `AUGMENT_TRIGGERED` | 권한 주체가 직접 판정한 증강이 발동 (경화수월 되돌리기, 내가 만든 내 세상이야 승리, 진.보 성공·실패, 돌바오 성공·실패, 나혼자만 레벨업 레벨 업, 흡수). `TURN_RESULT` 바로 **앞** (클라가 바뀌기 전 판 위에서 연출을 시작할 수 있게. 예: 경화수월은 돌이 사라진 판을 깨뜨린 뒤 되돌아온 돌을 보여준다), 돌 놓기 결과도 마찬가지로 그 `TURN_RESULT` 앞. 클라는 이름 팝업을 띄우고, `failed`면 실패 안내를 띄운다 | `playerId`, `augmentId`, `failed` |
 | `RESERVED_SHOT` | 늦게 내는 권리: 보유자의 돌아온 턴이 끝난 뒤(쐈든 시간 초과든), 예약된 샷을 하나씩. 그 샷 주인의 턴으로 친다(턴 수 +1, 차례 시작·턴 끝 처리 포함) 다만 `TURN_START`는 없고 시간제한도 없다 | `playerId` (샷 주인), `stoneId`, `dirX`, `dirY` (단위 방향), `power` (0~1). 샷 주인 클라는 받은 그대로 그 돌을 쏘고 평소처럼 `SNAPSHOT`, `TURN_COMMIT`을 보낸다. 다른 클라는 스냅샷을 따라간다. 커밋 결과 `TURN_RESULT` 뒤 다음 예약 샷의 `RESERVED_SHOT`, 다 끝나면 마지막으로 실행된 샷 주인의 다음 자리 `TURN_START` (하나도 실행 안 됐으면 보유자 다음 자리) |
 | `PLACEMENT_START` | 진.보 성공: 그 사람이 보너스 돌을 놓을 차례 (턴은 아직 안 끝남) | `playerId`, `deadlineMs` (턴 시간제한과 같은 길이, 0이면 제한 없음) |
 | `TURN_RESULT` | 턴 확정 (정답 상태) | `stones[]`, `outStoneIds[]`, `charges{}`, `ranks{}` (이번 라운드에 이미 순위가 정해진 사람만, 1 = 1등. 3인 이상에서 탈락·모서리 승리로 먼저 빠진 사람 표시용). 증강 때문에 `owner`가 바뀐 돌이나 새 `id`의 돌(복사)이 있을 수 있다. 클라는 주인을 바꾸고 새 돌을 만든다 |
@@ -61,10 +61,11 @@
 
 ## 객체
 ```json
-// stone (effects: 턴을 넘어 유지되는 상태. untilTurn 턴이 끝나면 사라짐. id: "frozen", "in_the_zone", "misdirection" — in_the_zone은 사라질 때 돌도 판에서 빠짐. misdirection은 숨은 돌: 규칙은 보통 돌과 같고 화면 표시만 다름, 다음 턴이 끝날 때 풀림)
+// stone (effects: 턴을 넘어 유지되는 상태. untilTurn 턴이 끝나면 사라짐. id: "frozen", "in_the_zone", "misdirection", "absorber" — absorber는 흡수 돌 표시로 라운드 끝까지(untilTurn이 아주 큰 값). in_the_zone은 사라질 때 돌도 판에서 빠짐. misdirection은 숨은 돌: 규칙은 보통 돌과 같고 화면 표시만 다름, 다음 턴이 끝날 때 풀림)
+// absorbed: 흡수로 이 돌이 삼킨 돌 수 (0 이상, 제한 없음, 기본 0). radius는 이미 커진 값이다(흡수마다 에셋 배율). 권한 주체가 판정하고 라운드마다 0. 클라는 TURN_RESULT의 radius로 돌 크기를 맞추고 absorbed로 무게·발사 세기를 올린다. 권한 주체는 TURN_COMMIT·SNAPSHOT의 absorbed·radius를 판정에 쓰지 않는다. SNAPSHOT의 absorbed·radius는 슈터 화면에서 샷 도중 일어난 흡수를 다른 클라가 바로 보여주는 데만 쓴다(absorbed가 오른 돌을 그 radius로 키우고, 그 스냅샷에서 빠진 같은 주인의 돌은 아웃 연출 없이 그 돌 쪽으로 빨려 들게)
 // level: 나혼자만 레벨업 레벨 (0~5, 기본 0). 권한 주체가 판정: 보유자가 SHOOT한 돌(메테오 잼이면 날린 돌)이 그 턴 TURN_COMMIT outStoneIds 중 상대 돌 수만큼 오름 (경화수월로 되돌아온 돌은 안 셈). 라운드마다 0. TURN_COMMIT·SNAPSHOT의 level은 무시
 { "id": 3, "owner": "p1", "x": 1.25, "y": -0.5, "vx": 0.0, "vy": 0.0, "radius": 0.3,
-  "effects": [ { "id": "frozen", "untilTurn": 3 } ], "level": 0 }
+  "effects": [ { "id": "frozen", "untilTurn": 3 } ], "level": 0, "absorbed": 0 }
 
 // chargeUses[]: 시뮬레이션 중 발동한 라운드 횟수제 패시브 (예: 쿠션). 슈터가 보고, 권한 주체가 검증·차감
 [ { "playerId": "p2", "augmentId": "cushion" } ]
@@ -119,6 +120,7 @@
   - 돌과 지점을 둘 다 고르는 증강(메테오 잼)이면: `targetStoneId`가 내 돌이고 쏠 수 있는 돌(얼음 아님), 지점이 그 돌 중심에서 에셋 거리(기본 돌 6개 너비) 이내, 돌이 판 안에 다 들어가고, 네 모서리 구역(에셋 크기, 기본 1.2) 밖, 다른 돌과 안 겹치는가 (아니면 `INVALID_TARGET`). 통과하면 `Simulating`이 되므로 그 턴엔 `SHOOT`를 받지 않는다 (`WRONG_PHASE`)
   - 발사를 대신하는 증강(에네르기파, 메테오 잼)은 한 턴에 하나만. 이미 하나 썼으면 `INVALID_AUGMENT`
   - 지점이 필요한 증강이면 `targetX`, `targetY`가 있고 판 안인가 (아니면 `INVALID_TARGET`). 통과하면 영역을 기록하고 만료된 영역은 턴이 넘어갈 때 지운다
+  - 두 지점이 필요한 증강(포탈)이면 `targetX/Y`, `targetX2/Y2`가 다 있고, 두 끝 모두 반지름(에셋 값)만큼의 원이 판 안에 다 들어가며, 두 끝끼리, 그리고 이미 열린 포탈의 끝과 지름 이상 떨어져 있는가 (아니면 `INVALID_TARGET`). 통과하면 포탈 쌍을 기록하고 라운드가 끝날 때 지운다. 순간이동은 슈터 클라의 물리에서 일어나고(돌 중심이 한쪽 끝 안에 들어가면 다른 끝의 같은 상대 위치로 같은 속도로 옮김), 다른 클라는 스냅샷 위치가 예측보다 `GameConfig.remoteJumpDistance` 넘게 튀면 보간 없이 바로 옮긴다
   - 빌려 쓰는 증강(대화가 된다)이면 `borrowAugmentId`가 다른 플레이어가 가진 액티브여야 하고(빌려 쓰는 증강끼리는 안 됨, 없으면 `INVALID_AUGMENT`), 시점·대상·효과 검사는 모두 빌린 증강 기준으로 한다. 차감은 `augmentId`만. 다른 증강에 `borrowAugmentId`가 오면 `INVALID_AUGMENT`
   - 패시브를 끄는 증강(샷이 맛있어야지)이면 아직 순위가 안 정해진 다른 플레이어 전원의 패시브를 쓴 턴부터 에셋 턴 수 바퀴만큼 끈다 (1바퀴 = 남은 인원 수만큼의 차례, `untilTurn` = 쓴 턴 + 인원 × N − 1. 효과·영역·철심도 같은 방식, 미스디렉션만 다음 턴 끝까지). 꺼진 동안 그 사람의 규칙 패시브(경화수월·모서리·돌바오)는 판정하지 않고(모서리 기록은 그대로 둠), `TURN_COMMIT.chargeUses[]`에 그 사람의 사용이 있으면 `INVALID_AUGMENT`. 클라는 `AUGMENT_USED`를 받는 즉시 끄고, 이후엔 `TURN_START.passivesOff[]`를 따른다
   - 통과 시 차감 후 `AUGMENT_USED` 브로드캐스트, 실패 시 요청자에게만 `AUGMENT_REJECTED`
@@ -148,6 +150,8 @@
   - 내가 만든 내 세상이야: "턴" = 모든 플레이어가 한 번씩 쏘는 한 바퀴 (아직 순위가 안 정해진 사람이 모두 한 번씩 차례를 마치면 한 바퀴 끝). 매 차례 끝(시간 초과·건너뛴 차례 포함)에 보유자의 돌이 모서리 구역(중심 기준 |x|, |y| ≥ 판 반폭 − 구역 크기) 밖이면 기록을 지운다. 한 바퀴가 끝날 때 구역 안에 있던 돌은 그다음 바퀴부터 세고, 그 바퀴 내내 머물렀으면 +1. 주인이 바뀌어도 0부터. 정해진 횟수에 닿으면 남은 최고 순위로 라운드에서 빠진다(1대1이면 승리), 둘 이상이 같은 바퀴 끝에 닿으면 공동 순위(남은 사람 전원이면 무승부) (`ROUND_END.winnerId = null`, 발동한 사람마다 `AUGMENT_TRIGGERED`)
 - 차례 시작 패시브:
   - 돌바오 돌아오는 주파수: 보유자의 차례가 시작될 때(건너뛴 차례 포함) 그 사람 돌이 라운드 시작 개수보다 적으면 중첩 +1, 중첩 × 에셋 확률로 판정. 성공하면 판 중앙에서 가장 가까운 빈 곳(경화수월 빈 자리 찾기와 같은 방식)에 새 id로 돌을 만들고 중첩을 0으로. 결과는 성공·실패 모두 `AUGMENT_TRIGGERED`(실패는 `failed`, 라운드와 무관). 직전 커밋의 `TURN_RESULT`에 돌아온 돌이 들어 있고, 시간 초과로 넘어간 턴이면 `AUGMENT_TRIGGERED` 뒤에 `TURN_RESULT`를 따로 보낸다. 패시브가 꺼진 동안엔 판정하지 않는다
+  - 흡수 (`USE_AUGMENT`, `Aim`, 자기 돌 대상): 통과하면 대상 돌에 `absorber` 효과를 라운드 끝까지 붙인다. 이후 그 돌 주인이 쏜 턴의 `TURN_COMMIT`(되돌리기·턴 끝 효과 반영 뒤)에서, 샷 전에 `absorber`가 붙어 있던 그 주인의 돌마다 `contacts[]` 중 그 돌과 닿은 쌍을 순서대로 보며, 상대 돌이 샷 전에 그 주인 것이었고 아직 판에 남아 있으면 판에서 없앤다(`outStoneIds`가 아님, `TURN_RESULT.stones[]`에서 빠짐). 개수 제한 없음. 없앨 때마다 흡수 돌의 `absorbed` +1, `radius` × 에셋 배율(기본 1.3). 흡수 돌이 그 샷에서 나중에 아웃돼도 삼킨 돌은 돌아오지 않는다. 쏜 돌이 흡수 돌이 아니어도 되고, 다른 사람의 턴에 닿은 건 해당 없음. 하나라도 흡수하면 `AUGMENT_TRIGGERED`. 슈터 클라는 닿는 순간 바로 삼키고(두 돌의 운동량을 합쳐 계속 굴러감) 다른 클라는 `SNAPSHOT`으로 따라간다. 액티브라 패시브가 꺼져도 판정한다
+  - 왕의 귀환: 보유자가 쏜 턴의 `TURN_COMMIT`에서 `contacts[]` 중 보유자 돌(샷 전 기준)과 다른 사람 돌이 닿은 쌍이 있거나 `outStoneIds[]`에 다른 사람 돌이 있으면 중첩을 0으로, 없으면 +1 (에셋 최대값까지). 발동 알림은 없고 다음 `TURN_START.stacks[]`로 전해진다. 클라는 그 중첩으로 보유자 돌의 발사 세기를 올린다. 패시브가 꺼진 동안엔 판정하지 않는다
 - 대기방이 있는 건 온라인뿐이다. 같은 기기에서는 전원 `READY`로 바로 시작하고 시간제한이 없다
 - `END_VOTE`: 첫 찬성이 투표를 연다(제안자 = 찬성 1표). 이미 답한 사람의 재투표, 열린 투표 없이 반대는 무시. 한 명이라도 반대하면 `REJECTED`, `GameConfig.endVoteSeconds`(기본 20초) 안에 전원이 답하지 않으면 `EXPIRED`, 전원 찬성이면 `PASSED` 뒤 매치를 버리고 `ROOM_STATE(inLobby=true)`로 대기방 복귀. 투표 중에도 게임은 계속된다
 - `SEND_EMOTE`: 매치 중(온라인, 대기방 밖)에만 받는다. 목록에 없는 `emoteId`, 같은 사람이 직전 이모지로부터 `GameConfig.emoteCooldownSeconds`(기본 1.5초) 안에 또 보낸 것은 에러 없이 버린다(보낸 사람이 고칠 게 없음). 통과하면 `EMOTE`를 모두에게 브로드캐스트

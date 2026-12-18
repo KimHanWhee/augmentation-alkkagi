@@ -259,10 +259,11 @@ namespace Alkkagi.Gameplay.Augments
         public IReadOnlyList<ChargeUse> PendingUses => _pendingUses;
 
         /// <param name="stoneLevel">The stone's 나혼자만 레벨업 level: stats are per stone once levels differ.</param>
-        public StoneStats StatsFor(int player, StoneStats baseline, int stoneLevel = 0)
+        /// <param name="stoneAbsorbs">Stones this stone swallowed (흡수).</param>
+        public StoneStats StatsFor(int player, StoneStats baseline, int stoneLevel = 0, int stoneAbsorbs = 0)
         {
             var stats = baseline;
-            var context = new StatsContext(AliveStones(player), this, player, stoneLevel);
+            var context = new StatsContext(AliveStones(player), this, player, stoneLevel, stoneAbsorbs);
             foreach (var augment in _owned[player])
             {
                 if (Works(player, augment)) augment.ModifyStats(ref stats, context);

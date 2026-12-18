@@ -156,6 +156,7 @@ namespace Alkkagi.Core
         // Actives used this turn whose effect lands when the turn is committed.
         private readonly List<AugmentDef> _turnEffects = new List<AugmentDef>();
         private readonly List<BoardZone> _zones = new List<BoardZone>();
+        private readonly List<BoardPortal> _portals = new List<BoardPortal>();
 
         /// <summary>The turn-end active applied by the last commit, or null (none sent, refused, or the round ended).</summary>
         public TurnEndMove LastTurnEndMove { get; private set; }
@@ -228,6 +229,8 @@ namespace Alkkagi.Core
         public MatchSettings Settings => _settings;
         /// <summary>Zones augments left on the board this round (영역전개), oldest first.</summary>
         public IReadOnlyList<BoardZone> Zones => _zones;
+        /// <summary>Portal pairs on the board (포탈); they last until the round ends.</summary>
+        public IReadOnlyList<BoardPortal> Portals => _portals;
         /// <summary>Players passed over at the start of the current turn because none of their stones could be shot.</summary>
         public IReadOnlyList<int> SkippedPlayers => _skippedPlayers;
         /// <summary>Rule-side passives that fired during the last commit or skipped turn (for AUGMENT_TRIGGERED).</summary>
@@ -402,7 +405,12 @@ namespace Alkkagi.Core
         /// Required for a borrowing augment (대화가 된다): an opponent's active that acts for this use. Its window, target
         /// and effect apply; only <paramref name="augmentId"/>'s charge is spent. Must be null for every other augment.
         /// </param>
-        public CommandResult UseAugment(int player, string augmentId, int? targetStoneId, Vector2? targetPoint, string borrowId)
+        public CommandResult UseAugment(int player, string augmentId, int? targetStoneId, Vector2? targetPoint, string borrowId) =>
+            UseAugment(player, augmentId, targetStoneId, targetPoint, borrowId, null);
+
+        /// <param name="secondPoint">Required with <paramref name="targetPoint"/> when the augment places a portal pair (포탈).</param>
+        public CommandResult UseAugment(int player, string augmentId, int? targetStoneId, Vector2? targetPoint, string borrowId,
+            Vector2? secondPoint)
         {
             if (Phase != MatchPhase.Aim && Phase != MatchPhase.Simulating) return CommandResult.WrongPhase;
             if (player != CurrentPlayer) return CommandResult.NotYourTurn;
@@ -432,6 +440,12 @@ namespace Alkkagi.Core
                 if (!LaunchLanding.IsValid(_settings.BoardHalfSize, _stones.Values, target, targetPoint.Value, reach, def.LaunchCornerZone))
                     return CommandResult.InvalidTarget;
             }
+            else if (def.TargetsTwoPoints)
+            {
+                if (targetPoint == null || secondPoint == null
+                    || !PortalPlacement.IsValid(_settings.BoardHalfSize, def.ZoneRadius, targetPoint.Value, secondPoint.Value, _portals))
+                    return CommandResult.InvalidTarget;
+            }
             else if (def.TargetsPoint)
             {
                 if (targetPoint == null || new BoardRules(_settings.BoardHalfSize).IsOut(targetPoint.Value))
@@ -448,7 +462,7 @@ namespace Alkkagi.Core
             instance.Consume();
             if (def.TurnEffect != AugmentTurnEffect.None) _turnEffects.Add(def);
             if (def.TargetEffectId != null)
-                AddEffect(target, new StoneEffect(def.TargetEffectId, LastTurnOf(def.TargetEffectTurns)));
+                AddEffect(target, new StoneEffect(def.TargetEffectId, def.TargetEffectForRound ? int.MaxValue : LastTurnOf(def.TargetEffectTurns)));
             if (def.SuppressPassiveTurns > 0)
             {
                 for (int other = 0; other < _settings.PlayerCount; other++)
@@ -458,6 +472,8 @@ namespace Alkkagi.Core
             }
             if (def.TargetsPoint)
                 _zones.Add(new BoardZone(player, def.Id, targetPoint.Value, def.ZoneRadius, LastTurnOf(def.ZoneTurns)));
+            if (def.TargetsTwoPoints)
+                _portals.Add(new BoardPortal(player, def.Id, targetPoint.Value, secondPoint.Value, def.ZoneRadius));
             if (def.ReplacesShot) _shotReplaced = true;
             if (def.DefersShots)
             {
@@ -567,6 +583,8 @@ namespace Alkkagi.Core
             }
 
             LevelUpShotStone(player, ownerBefore, outStoneIds, rewound);
+            StackCleanShot(player, ownerBefore, outStoneIds, contacts);
+            AbsorbTouchedStones(player, beforeTurn, contacts);
 
             LastTurnEndMove = null;
             LastTurnEndResult = turnEndUse.HasValue ? ApplyTurnEndUse(player, turnEndUse.Value) : CommandResult.Ok;
@@ -604,6 +622,71 @@ namespace Alkkagi.Core
                 _triggers.Add(new AugmentTrigger(player, instance.Def.Id));
                 return;
             }
+        }
+
+        /// <summary>
+        /// 왕의 귀환: the shooter's shot touched no opponent stone (by who owned what before the shot) and knocked none
+        /// out: one more stack, up to the top. Otherwise the stacks start over.
+        /// </summary>
+        private void StackCleanShot(int player, Dictionary<int, int> ownerBefore, IReadOnlyCollection<int> outStoneIds,
+            IReadOnlyList<StoneContact> contacts)
+        {
+            foreach (var (holder, instance) in RuleHolders(AugmentRule.KingsReturn))
+            {
+                if (holder != player) continue;
+                if (HitAnOpponent(player, ownerBefore, outStoneIds, contacts)) instance.ClearStacks();
+                else if (instance.Stacks < instance.Def.MaxStacks) instance.AddStack();
+            }
+        }
+
+        /// <summary>
+        /// 흡수: each of the shooter's stones that carried a holder's mark before the shot swallows, in touch order, every
+        /// stone it touched this shot that was the shooter's before the shot and is still on the board, without limit.
+        /// The shooter's client already swallowed them at the touch; a marked stone that left the board afterwards still
+        /// keeps them gone. An active, so switched-off passives don't stop it.
+        /// </summary>
+        private void AbsorbTouchedStones(int player, Dictionary<int, StoneData> beforeTurn, IReadOnlyList<StoneContact> contacts)
+        {
+            foreach (var instance in _loadouts[player].Items)
+            {
+                var def = instance.Def;
+                if (def.Rule != AugmentRule.Absorb) continue;
+                bool swallowed = false;
+                foreach (var marked in beforeTurn.Values)
+                {
+                    if (marked.Owner != player || !marked.HasEffect(def.TargetEffectId)) continue;
+                    int absorbs = marked.Absorbs;
+                    float radius = marked.Radius;
+                    foreach (var contact in contacts)
+                    {
+                        int other = contact.A == marked.Id ? contact.B : contact.B == marked.Id ? contact.A : -1;
+                        if (other < 0 || other == marked.Id) continue;
+                        if (!beforeTurn.TryGetValue(other, out var prey) || prey.Owner != player) continue;
+                        if (!_stones.Remove(other)) continue;
+                        absorbs++;
+                        radius *= def.AbsorbGrowth;
+                        swallowed = true;
+                    }
+                    if (absorbs != marked.Absorbs && _stones.TryGetValue(marked.Id, out var now))
+                        _stones[marked.Id] = now.WithAbsorbs(absorbs, radius);
+                }
+                if (swallowed) _triggers.Add(new AugmentTrigger(player, def.Id));
+            }
+        }
+
+        private static bool HitAnOpponent(int player, Dictionary<int, int> ownerBefore, IReadOnlyCollection<int> outStoneIds,
+            IReadOnlyList<StoneContact> contacts)
+        {
+            foreach (var contact in contacts)
+            {
+                if (!ownerBefore.TryGetValue(contact.A, out int a) || !ownerBefore.TryGetValue(contact.B, out int b)) continue;
+                if ((a == player) != (b == player)) return true;
+            }
+            foreach (int id in outStoneIds)
+            {
+                if (ownerBefore.TryGetValue(id, out int owner) && owner != player) return true;
+            }
+            return false;
         }
 
         /// <summary>미스디렉션: move one of the shooter's stones that is still on the board to a free spot nearby.</summary>
@@ -741,7 +824,7 @@ namespace Alkkagi.Core
             {
                 if (half <= 0f) break;
                 if (!IsStillIn(player)) continue;
-                float inner = half - instance.Def.RuleZone;
+                float inner = half - instance.Def.RuleZoneFor(half);
                 foreach (var stone in _stones.Values)
                 {
                     if (stone.Owner != player) continue;
@@ -1232,6 +1315,7 @@ namespace Alkkagi.Core
             _nextStoneId = _stones.Count == 0 ? 0 : _stones.Keys.Max() + 1;
             _turnEffects.Clear();
             _zones.Clear();
+            _portals.Clear();
             ClearLate();
             _replay.Clear();
             _replaying = false;
