@@ -33,7 +33,7 @@
 | `REROLL_AUGMENT` | 리롤 (패배자 1회) | - |
 | `SHOOT` | 발사 (슈터) | `stoneId`, `dirX`, `dirY`, `power` |
 | `SNAPSHOT` | 시뮬레이션 중 `GameConfig.snapshotRate`(기본 20Hz) 주기 (슈터). `tick`은 턴마다 1부터 | `tick`, `stones[]` (아직 판 위에 있는 돌만), `hits[]` (직전 스냅샷 이후 돌끼리 충돌), `beams[]` (직전 스냅샷 이후 증강이 쏜 빔 `{augmentId, x1, y1, x2, y2, hit}`, `hit`은 빔이 돌에 맞고 끝났는지, 예: 에네르기파. 메테오 잼 착지는 `x1,y1` = `x2,y2` = 착지점, `hit: true`로 쾅·충격파 링·흔들림만. 받는 쪽은 그림만 그린다) |
-| `TURN_COMMIT` | 전체 정지 (슈터) | `stones[]`, `outStoneIds[]`, `chargeUses[]`, `contacts[]` (이번 샷에서 맞닿은 돌 쌍, 처음 닿은 순서, 쌍마다 한 번), `turnEndAugment?` (턴 종료 때 쓰는 액티브, 예: 미스디렉션. `{augmentId, targetStoneId, targetX, targetY}` = 옮길 내 돌과 옮길 자리) |
+| `TURN_COMMIT` | 전체 정지 (슈터) | `stones[]`, `outStoneIds[]`, `chargeUses[]`, `contacts[]` (이번 샷에서 맞닿은 돌 쌍, 처음 닿은 순서, 쌍마다 한 번), `turnEndAugment?` (턴 종료 때 쓰는 액티브, 예: 미스디렉션. `{augmentId, targetStoneId, targetX, targetY}` = 옮길 내 돌과 옮길 자리), `revealedStoneIds[]` (이번 샷에서 다른 돌이 잔상 위를 지나가 들통난 숨은 돌. 슈터 화면에서만 보이는 판정이라 슈터가 알려줌, 기본 빈 배열) |
 | `USE_AUGMENT` | 액티브 사용 | `augmentId`, `targetStoneId?`, `targetX?`, `targetY?` (지점을 고르는 증강만, 예: 영역전개. 메테오 잼은 `targetStoneId`와 지점을 둘 다 보낸다), `targetX2?`, `targetY2?` (두 번째 지점, 두 지점을 고르는 증강만, 예: 포탈), `borrowAugmentId?` (빌려 쓰는 증강만, 예: 대화가 된다. 이번에 쓸 상대의 액티브 ID) |
 | `PLACE_STONE` | 진.보 성공 뒤 보너스 돌을 놓을 곳 (`PLACEMENT_START`를 받은 사람만) | `x`, `y` |
 
@@ -61,7 +61,7 @@
 
 ## 객체
 ```json
-// stone (effects: 턴을 넘어 유지되는 상태. untilTurn 턴이 끝나면 사라짐. id: "frozen", "in_the_zone", "misdirection", "absorber" — absorber는 흡수 돌 표시로 라운드 끝까지(untilTurn이 아주 큰 값). in_the_zone은 사라질 때 돌도 판에서 빠짐. misdirection은 숨은 돌: 규칙은 보통 돌과 같고 화면 표시만 다름, 다음 턴이 끝날 때 풀림)
+// stone (effects: 턴을 넘어 유지되는 상태. untilTurn 턴이 끝나면 사라짐. id: "frozen", "in_the_zone", "misdirection", "absorber" — absorber는 흡수 돌 표시로 라운드 끝까지(untilTurn이 아주 큰 값). in_the_zone은 사라질 때 돌도 판에서 빠짐. misdirection은 숨은 돌: 규칙은 보통 돌과 같고 화면 표시만 다름, untilTurn이 아주 큰 값이고 건드려질 때까지 유지)
 // absorbed: 흡수로 이 돌이 삼킨 돌 수 (0 이상, 제한 없음, 기본 0). radius는 이미 커진 값이다(흡수마다 에셋 배율). 권한 주체가 판정하고 라운드마다 0. 클라는 TURN_RESULT의 radius로 돌 크기를 맞추고 absorbed로 무게·발사 세기를 올린다. 권한 주체는 TURN_COMMIT·SNAPSHOT의 absorbed·radius를 판정에 쓰지 않는다. SNAPSHOT의 absorbed·radius는 슈터 화면에서 샷 도중 일어난 흡수를 다른 클라가 바로 보여주는 데만 쓴다(absorbed가 오른 돌을 그 radius로 키우고, 그 스냅샷에서 빠진 같은 주인의 돌은 아웃 연출 없이 그 돌 쪽으로 빨려 들게)
 // level: 나혼자만 레벨업 레벨 (0~5, 기본 0). 권한 주체가 판정: 보유자가 SHOOT한 돌(메테오 잼이면 날린 돌)이 그 턴 TURN_COMMIT outStoneIds 중 상대 돌 수만큼 오름 (경화수월로 되돌아온 돌은 안 셈). 라운드마다 0. TURN_COMMIT·SNAPSHOT의 level은 무시
 { "id": 3, "owner": "p1", "x": 1.25, "y": -0.5, "vx": 0.0, "vy": 0.0, "radius": 0.3,
@@ -136,7 +136,8 @@
 - 진짜 보내야 돼! 진.보! (이번 턴에 썼으면, 커밋 반영 뒤): 상대 돌이 전멸했으면 그냥 라운드 승리. 상대 돌을 하나라도 내보냈으면 `PLACEMENT_START` 후 `PLACE_STONE`을 기다린다 (그 사이 다른 요청은 `WRONG_PHASE`). 못 내보냈으면(내 돌만 나간 것 포함) `AUGMENT_TRIGGERED(failed)` 후 상대의 라운드 승리. 경화수월로 되돌아온 상대 돌은 내보낸 것으로 치지 않는다 (진.보의 카운터)
 - `PLACE_STONE`: `PLACEMENT_START`를 받은 사람인가(`NOT_YOUR_TURN`), 판 안이고 다른 돌과 겹치지 않는가(`INVALID_PLACEMENT`, 계속 기다림). 통과하면 새 id로 돌을 만들고 `TURN_RESULT` 후 턴 끝 처리(모서리 세기, 다음 `TURN_START`). 시간이 다 되면 돌 없이 같은 순서로 진행
 - `TURN_COMMIT.contacts[]`: 두 돌 모두 턴 시작 때 판 위에 있던 돌인가 (아니면 `INVALID_STONE`). 이번 턴에 쓴 턴 끝 효과 액티브가 있으면 커밋을 반영한 뒤 적용한다
-- `TURN_COMMIT.turnEndAugment` (미스디렉션, 커밋 전체(되돌리기 등)를 반영한 뒤 검사): 보낸 사람이 그 `TurnEnd` 액티브를 갖고 횟수가 남았는가, `targetStoneId`가 슈터 자신의 돌이고 아직 판 위에 있는가, 자리가 그 돌의 확정 위치에서 에셋 거리(기본 돌 5개 너비) 이내이고 돌이 판 안에 다 들어가며 네 모서리 구역(1.2) 밖이고 다른 돌과 안 겹치는가. 통과하면 차감, 돌을 옮기고 `misdirection` 효과(다음 턴 끝까지)를 붙인 뒤 `AUGMENT_USED`(`ghostX/Y` = 원래 자리)를 브로드캐스트하고 평소처럼 `TURN_RESULT`. 실패하거나 그 턴에 라운드가 끝나면 커밋은 그대로 반영하고 증강만 무시한다 (요청자에게만 `AUGMENT_REJECTED`, 차감 없음)
+- `TURN_COMMIT.turnEndAugment` (미스디렉션, 커밋 전체(되돌리기 등)를 반영한 뒤 검사): 보낸 사람이 그 `TurnEnd` 액티브를 갖고 횟수가 남았는가, `targetStoneId`가 슈터 자신의 돌이고 아직 판 위에 있는가, 자리가 그 돌의 확정 위치에서 에셋 거리(기본 돌 5개 너비) 이내이고 돌이 판 안에 다 들어가며 네 모서리 구역(1.2) 밖이고 다른 돌과 안 겹치는가. 통과하면 차감, 돌을 옮기고 `misdirection` 효과(라운드 끝까지)를 붙인 뒤 `AUGMENT_USED`(`ghostX/Y` = 원래 자리)를 브로드캐스트하고 평소처럼 `TURN_RESULT`. 실패하거나 그 턴에 라운드가 끝나면 커밋은 그대로 반영하고 증강만 무시한다 (요청자에게만 `AUGMENT_REJECTED`, 차감 없음)
+- 미스디렉션 해제: 매 `TURN_COMMIT`에서 (이번 커밋의 턴 종료 증강을 적용하기 전에) `misdirection` 효과가 붙은 돌이 `contacts[]`에 있거나, 이번 턴 쏜 돌이거나, `revealedStoneIds[]`에 있으면 효과를 지운다 (누구 턴이든). 모르는 id는 무시. 라운드가 끝나도 사라진다
   - 알을 가져가: 슈터 돌과 닿은 상대 돌 중 판에 남은 돌의 `owner`를 슈터로
   - 돌이 복사가 된다고: 슈터 돌과 상대 돌이 처음 닿은 쌍 하나. 슈터 돌이 남아 있으면 옆에 복사, 이번 턴에 나간 상대 돌이 없으면 상대 돌도 옆에 복사. 새 돌 id는 라운드 안에서 계속 증가하고, 판 안·다른 돌과 겹치지 않는 가장 가까운 자리(판 중앙 쪽 우선)에 놓는다. 자리가 없으면 만들지 않는다
   - 판정은 샷 전의 주인 기준. 바뀐 주인 때문에 라운드가 끝날 수 있다 (상대 돌이 0개면 승리)

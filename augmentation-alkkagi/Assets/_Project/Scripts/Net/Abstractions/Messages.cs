@@ -335,6 +335,8 @@ namespace Alkkagi.Net
         public List<ContactDto> contacts = new List<ContactDto>();
         /// <summary>Turn-end active (미스디렉션), or null. A bad one is dropped; the commit still applies.</summary>
         public TurnEndAugmentDto turnEndAugment;
+        /// <summary>Hidden stones (미스디렉션) given away by a stone passing over their afterimage; the authority ends their hiding.</summary>
+        public List<int> revealedStoneIds = new List<int>();
 
         public TurnCommitMsg() : base(MessageTypes.TurnCommit) { }
     }

@@ -525,7 +525,16 @@ namespace Alkkagi.Core
         /// dropped (see <see cref="LastTurnEndResult"/>): the commit itself still goes through.
         /// </param>
         public CommandResult CommitTurn(int player, IReadOnlyList<StoneData> stones, IReadOnlyCollection<int> outStoneIds,
-            IReadOnlyList<ChargeUse> chargeUses, IReadOnlyList<StoneContact> contacts, TurnEndUse? turnEndUse, out TurnOutcome outcome)
+            IReadOnlyList<ChargeUse> chargeUses, IReadOnlyList<StoneContact> contacts, TurnEndUse? turnEndUse, out TurnOutcome outcome) =>
+            CommitTurn(player, stones, outStoneIds, chargeUses, contacts, turnEndUse, Array.Empty<int>(), out outcome);
+
+        /// <param name="revealedStoneIds">
+        /// Stones the shooter saw given away in ways only the motion shows (an afterimage passed over); their
+        /// touch-ended effects end like a touch. Unknown ids are ignored.
+        /// </param>
+        public CommandResult CommitTurn(int player, IReadOnlyList<StoneData> stones, IReadOnlyCollection<int> outStoneIds,
+            IReadOnlyList<ChargeUse> chargeUses, IReadOnlyList<StoneContact> contacts, TurnEndUse? turnEndUse,
+            IReadOnlyCollection<int> revealedStoneIds, out TurnOutcome outcome)
         {
             outcome = TurnOutcome.None;
             if (Phase != MatchPhase.Simulating) return CommandResult.WrongPhase;
@@ -585,6 +594,8 @@ namespace Alkkagi.Core
             LevelUpShotStone(player, ownerBefore, outStoneIds, rewound);
             StackCleanShot(player, ownerBefore, outStoneIds, contacts);
             AbsorbTouchedStones(player, beforeTurn, contacts);
+            // Before the turn-end move, so a stone hidden at this turn's end isn't given away by this turn's shot.
+            EndTouchedEffects(contacts, revealedStoneIds);
 
             LastTurnEndMove = null;
             LastTurnEndResult = turnEndUse.HasValue ? ApplyTurnEndUse(player, turnEndUse.Value) : CommandResult.Ok;
@@ -704,7 +715,7 @@ namespace Alkkagi.Core
             instance.Consume();
             _stones[stone.Id] = stone.WithMotion(use.Spot, Vector2.Zero);
             if (def.TargetEffectId != null)
-                AddEffect(_stones[stone.Id], new StoneEffect(def.TargetEffectId, Turn + def.TargetEffectTurns));
+                AddEffect(_stones[stone.Id], new StoneEffect(def.TargetEffectId, def.TargetEffectForRound ? int.MaxValue : Turn + def.TargetEffectTurns));
             LastTurnEndMove = new TurnEndMove(player, def.Id, stone.Id, stone.Position, use.Spot, instance.ChargesLeft);
             return CommandResult.Ok;
         }
@@ -1351,6 +1362,33 @@ namespace Alkkagi.Core
         private bool WindowMatches(AugmentWindow window) =>
             (window == AugmentWindow.Aim && Phase == MatchPhase.Aim)
             || (window == AugmentWindow.Simulating && Phase == MatchPhase.Simulating);
+
+        /// <summary>Touch-ended effects (미스디렉션) end on stones that touched, were shot, or were reported given away.</summary>
+        private void EndTouchedEffects(IReadOnlyList<StoneContact> contacts, IReadOnlyCollection<int> revealedStoneIds)
+        {
+            var effectIds = new HashSet<string>();
+            foreach (var loadout in _loadouts)
+            {
+                foreach (var instance in loadout.Items)
+                {
+                    if (instance.Def.TargetEffectEndsOnTouch) effectIds.Add(instance.Def.TargetEffectId);
+                }
+            }
+            if (effectIds.Count == 0) return;
+
+            var disturbed = new HashSet<int>(revealedStoneIds) { _shotStoneId };
+            foreach (var contact in contacts)
+            {
+                disturbed.Add(contact.A);
+                disturbed.Add(contact.B);
+            }
+            foreach (int id in disturbed)
+            {
+                if (!_stones.TryGetValue(id, out var stone)) continue;
+                var kept = stone.Effects.Where(e => !effectIds.Contains(e.Id)).ToList();
+                if (kept.Count != stone.Effects.Count) _stones[id] = stone.WithEffects(kept);
+            }
+        }
 
         private void AddEffect(StoneData target, StoneEffect effect)
         {

@@ -91,6 +91,12 @@ namespace Alkkagi.Gameplay
         }
 
         private readonly List<HiddenStone> _hidden = new List<HiddenStone>();
+        private readonly HashSet<int> _revealedThisShot = new HashSet<int>();
+        // Snapshot drift below this (world units) is noise, not the hidden stone being shot.
+        private const float HiddenMoveRevealDistance = 0.01f;
+
+        /// <summary>Hidden stones given away this shot by a stone passing over their afterimage (the authority can't see it).</summary>
+        public IReadOnlyCollection<int> RevealedThisShot => _revealedThisShot;
 
         /// <summary>
         /// 미스디렉션: leave an afterimage where the stone was. On other players' screens the real stone isn't drawn and the
@@ -170,6 +176,7 @@ namespace Alkkagi.Gameplay
                     if (stone == hidden.Stone || stone.IsOut) continue;
                     float touching = (stone.Radius + hidden.Stone.Radius) * hidden.Look.PassThroughOverlap;
                     if ((stone.Position - ghostAt).sqrMagnitude >= touching * touching) continue;
+                    _revealedThisShot.Add(hidden.Stone.Id);
                     RevealNow(hidden.Stone, true);
                     break;
                 }
@@ -602,7 +609,7 @@ namespace Alkkagi.Gameplay
                 // Also re-colors the lightning when the stone changed hands.
                 SetInTheZone(stone, data.HasEffect(StoneEffects.InTheZone));
                 MarkAbsorber(stone, data.HasEffect(StoneEffects.Absorber));
-                // 미스디렉션 ran out (the next turn ended) without anything giving it away.
+                // 미스디렉션 ended at the authority (touched, shot, or given away on the shooter's screen) or the round reset.
                 if (!data.HasEffect(StoneEffects.Misdirection)) RevealNow(stone, true);
             }
             // Whatever is left is new to this board, or came back after falling (a rewind).
@@ -643,6 +650,10 @@ namespace Alkkagi.Gameplay
             {
                 _snapshotIds.Add(data.Id);
                 var shown = Find(data.Id);
+                // 미스디렉션: a hidden stone that starts moving (its owner shot it) shows itself on the watchers' screens too.
+                if (shown != null && _hidden.Count > 0 && HasAfterimage(shown)
+                    && (data.Position.ToUnity() - shown.Position).sqrMagnitude > HiddenMoveRevealDistance * HiddenMoveRevealDistance)
+                    RevealNow(shown, true);
                 if (shown != null && !shown.IsOut && data.Absorbs > shown.Absorbs)
                 {
                     // 흡수 on the shooter's screen: grow now; the owner's stones gone from this snapshot slide into it.
@@ -1363,7 +1374,12 @@ namespace Alkkagi.Gameplay
             return best;
         }
 
-        private void HandleShoot(Stone stone, Shot shot) => BeginSettling();
+        private void HandleShoot(Stone stone, Shot shot)
+        {
+            BeginSettling();
+            // 미스디렉션: shooting the hidden stone gives it away (the authority ends the hiding on commit).
+            if (stone != null && HasAfterimage(stone)) RevealNow(stone, true);
+        }
 
         /// <summary>
         /// Start watching for the board to come to rest, as a shot does. For a turn that moves stones without a shot
@@ -1372,6 +1388,7 @@ namespace Alkkagi.Gameplay
         public void BeginSettling()
         {
             _outThisShot.Clear();
+            _revealedThisShot.Clear();
             _portalLock.Clear();
             _portalCooldownUntil.Clear();
             // New detector per shot so settle values edited in play mode apply immediately.

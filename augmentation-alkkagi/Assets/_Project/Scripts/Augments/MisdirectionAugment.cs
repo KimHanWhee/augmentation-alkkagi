@@ -6,9 +6,9 @@ namespace Alkkagi.Augments
 {
     /// <summary>
     /// 미스디렉션: at the end of your turn, one of your stones moves in secret to a free spot nearby (the authority checks
-    /// and moves it, and marks it hidden until the next turn ends). Other players keep seeing it where it was, as an
-    /// afterimage that touches nothing; the real stone collides as usual. A stone passing over the afterimage, a hit
-    /// on the hidden stone, or the next turn ending gives it away. Display only: every device knows where it is.
+    /// and moves it, and marks it hidden). Other players keep seeing it where it was, as an afterimage that touches
+    /// nothing; the real stone collides as usual. It stays hidden until a stone passes over the afterimage, the hidden
+    /// stone touches another, its owner shoots it, or the round ends. Display only: every device knows where it is.
     /// </summary>
     [CreateAssetMenu(menuName = "Alkkagi/Augments/Misdirection", fileName = "Misdirection")]
     public sealed class MisdirectionAugment : ActiveAugment
@@ -30,6 +30,8 @@ namespace Alkkagi.Augments
 
         public override float LaunchReachWidths => _reachWidths;
         public override float LaunchCornerZone => _cornerZone;
+        protected override bool TargetEffectForRound => true;
+        protected override bool TargetEffectEndsOnTouch => true;
 
         public override void Apply(AugmentContext context, Stone target)
         {

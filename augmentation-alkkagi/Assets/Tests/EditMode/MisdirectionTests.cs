@@ -7,7 +7,7 @@ using NUnit.Framework;
 
 namespace Alkkagi.Tests.EditMode
 {
-    /// <summary>미스디렉션: sent with TURN_COMMIT, moves one of the shooter's stones nearby and hides it for a turn.</summary>
+    /// <summary>미스디렉션: sent with TURN_COMMIT, moves one of the shooter's stones nearby and hides it until it is disturbed.</summary>
     public sealed class MisdirectionTests
     {
         // 2 stones each, radius 0.3, board half size 4: reach 5 widths = 3.0, corner squares 1.2.
@@ -17,7 +17,8 @@ namespace Alkkagi.Tests.EditMode
         {
             new AugmentDef("heavy", AugmentKind.Passive),
             new AugmentDef("misdirection", AugmentKind.Active, AugmentWindow.TurnEnd, 1, AugmentTarget.OwnStoneAndPoint,
-                StoneEffects.Misdirection, 1, launchReachWidths: 5f, launchCornerZone: 1.2f),
+                StoneEffects.Misdirection, launchReachWidths: 5f, launchCornerZone: 1.2f,
+                targetEffectForRound: true, targetEffectEndsOnTouch: true),
         });
 
         private static MatchState P0WithMisdirection()
@@ -48,8 +49,30 @@ namespace Alkkagi.Tests.EditMode
                 Array.Empty<ChargeUse>(), Array.Empty<StoneContact>(), use, out _));
         }
 
+        /// <summary>The current player shoots <paramref name="stoneId"/>, reporting touches and given-away stones.</summary>
+        private static void ShootWith(MatchState state, int stoneId, StoneContact[] contacts, int[] revealed = null, TurnEndUse? use = null)
+        {
+            int shooter = state.CurrentPlayer;
+            Assert.AreEqual(CommandResult.Ok, state.Shoot(shooter, stoneId));
+            Assert.AreEqual(CommandResult.Ok, state.CommitTurn(shooter, Array.Empty<StoneData>(), Array.Empty<int>(),
+                Array.Empty<ChargeUse>(), contacts, use, revealed ?? Array.Empty<int>(), out _));
+        }
+
+        private static bool Hidden(MatchState state, int id) => Find(state, id).HasEffect(StoneEffects.Misdirection);
+
+        /// <summary>P0 hides its first stone at the end of a turn spent shooting its second; P1 is to move.</summary>
+        private static (MatchState State, int Hidden, int Other, int Theirs) HiddenStone()
+        {
+            var state = P0WithMisdirection();
+            var mine = state.Stones.Where(s => s.Owner == 0).ToList();
+            var hidden = mine[0];
+            ShootWith(state, mine[1].Id, Array.Empty<StoneContact>(), use: new TurnEndUse("misdirection", hidden.Id, hidden.Position + new Vector2(0f, 2f)));
+            Assert.IsTrue(Hidden(state, hidden.Id));
+            return (state, hidden.Id, mine[1].Id, Own(state, 1).Id);
+        }
+
         [Test]
-        public void FreeSpotInReach_MovesTheStone_AndHidesItThroughTheNextTurn()
+        public void FreeSpotInReach_MovesTheStone_AndHidesIt()
         {
             var state = P0WithMisdirection();
             var stone = Own(state, 0);
@@ -64,10 +87,59 @@ namespace Alkkagi.Tests.EditMode
             Assert.AreEqual(0, move.ChargesLeft);
             Assert.AreEqual(spot, Find(state, stone.Id).Position);
             Assert.IsTrue(Find(state, stone.Id).HasEffect(StoneEffects.Misdirection));
+        }
 
-            Commit(state, null);   // the opponent's turn ends: revealed
-            Assert.IsFalse(Find(state, stone.Id).HasEffect(StoneEffects.Misdirection));
+        [Test]
+        public void UndisturbedStone_StaysHidden_TurnAfterTurn()
+        {
+            var (state, hidden, other, theirs) = HiddenStone();
+            ShootWith(state, theirs, Array.Empty<StoneContact>());
+            ShootWith(state, other, Array.Empty<StoneContact>());
+            ShootWith(state, theirs, Array.Empty<StoneContact>());
+            Assert.IsTrue(Hidden(state, hidden));
             Assert.IsNull(state.LastTurnEndMove);
+        }
+
+        [Test]
+        public void TouchOnAnyonesTurn_GivesItAway()
+        {
+            var (state, hidden, _, theirs) = HiddenStone();
+            ShootWith(state, theirs, new[] { new StoneContact(theirs, hidden) });
+            Assert.IsFalse(Hidden(state, hidden));
+        }
+
+        [Test]
+        public void OwnerShootingIt_GivesItAway()
+        {
+            var (state, hidden, _, theirs) = HiddenStone();
+            ShootWith(state, theirs, Array.Empty<StoneContact>());
+            ShootWith(state, hidden, Array.Empty<StoneContact>());
+            Assert.IsFalse(Hidden(state, hidden));
+        }
+
+        [Test]
+        public void ReportedPassOverTheAfterimage_GivesItAway()
+        {
+            var (state, hidden, _, theirs) = HiddenStone();
+            ShootWith(state, theirs, Array.Empty<StoneContact>(), new[] { hidden });
+            Assert.IsFalse(Hidden(state, hidden));
+        }
+
+        [Test]
+        public void TouchInTheTurnItWasHidden_DoesNotGiveItAway()
+        {
+            var state = P0WithMisdirection();
+            var mine = state.Stones.Where(s => s.Owner == 0).ToList();
+            ShootWith(state, mine[1].Id, new[] { new StoneContact(mine[1].Id, mine[0].Id) },
+                use: new TurnEndUse("misdirection", mine[0].Id, mine[0].Position + new Vector2(0f, 2f)));
+            Assert.IsTrue(Hidden(state, mine[0].Id));
+        }
+
+        [Test]
+        public void Def_EndsOnTouchWithoutAnEffect_Throws()
+        {
+            Assert.Throws<ArgumentException>(() => new AugmentDef("bad", AugmentKind.Active, AugmentWindow.TurnEnd, 1,
+                AugmentTarget.OwnStoneAndPoint, targetEffectEndsOnTouch: true));
         }
 
         [Test]

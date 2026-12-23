@@ -545,7 +545,8 @@ namespace Alkkagi.Net.Authority
                 var use = msg.turnEndAugment;
                 turnEndUse = new TurnEndUse(use.augmentId, use.targetStoneId, new Vector2(use.targetX, use.targetY));
             }
-            var result = _state.CommitTurn(index, stones, msg.outStoneIds, chargeUses, contacts, turnEndUse, out var outcome);
+            var result = _state.CommitTurn(index, stones, msg.outStoneIds, chargeUses, contacts, turnEndUse,
+                (IReadOnlyCollection<int>)msg.revealedStoneIds ?? Array.Empty<int>(), out var outcome);
             if (result != CommandResult.Ok)
             {
                 SendRejection(playerId, result);

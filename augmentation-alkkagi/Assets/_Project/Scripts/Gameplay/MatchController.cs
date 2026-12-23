@@ -732,6 +732,7 @@ namespace Alkkagi.Gameplay
             foreach (var s in _liveBuffer) msg.stones.Add(ToDto(s));
             msg.outStoneIds.AddRange(_outBuffer);
             msg.contacts.AddRange(_turnContacts);
+            msg.revealedStoneIds.AddRange(_board.RevealedThisShot);
             msg.turnEndAugment = turnEnd;
             if (_augments != null)
             {
