@@ -32,6 +32,21 @@ namespace Alkkagi.UI
         [Tooltip("How long a closed vote or a decided throw stays on the card, in seconds.")]
         [SerializeField, Min(0f)] private float _resultSeconds = 3f;
 
+        [Header("Throw reveal")]
+        [SerializeField] private GameObject _revealRow;
+        [SerializeField] private Image _revealLeftIcon;
+        [SerializeField] private Image _revealRightIcon;
+        [SerializeField] private TMP_Text _revealLeftLabel;
+        [SerializeField] private TMP_Text _revealRightLabel;
+        [SerializeField] private Sprite _rockSprite;
+        [SerializeField] private Sprite _scissorsSprite;
+        [SerializeField] private Sprite _paperSprite;
+        [Tooltip("After a tie, how long both hands show before the pick buttons come back, in seconds.")]
+        [SerializeField, Min(0f)] private float _tieRevealSeconds = 1.5f;
+
+        private StandoffStateMsg _resultThrow;
+        private float _tieRevealUntil;
+
         private string _resultTitle;
         private string _resultBody;
         private float _resultUntil;
@@ -66,7 +81,9 @@ namespace Alkkagi.UI
             int seconds = SecondsLeft();
             bool resultExpired = _resultTitle != null && Time.unscaledTime >= _resultUntil;
             if (resultExpired) _resultTitle = null;
-            if (seconds != _shownSeconds || resultExpired) Refresh();
+            bool tieEnded = _tieRevealUntil > 0f && Time.unscaledTime >= _tieRevealUntil;
+            if (tieEnded) _tieRevealUntil = 0f;
+            if (seconds != _shownSeconds || resultExpired || tieEnded) Refresh();
         }
 
         private void Agree() => _match.VoteStandoff(true);
@@ -77,22 +94,24 @@ namespace Alkkagi.UI
 
         private void HandleStandoff(StandoffStateMsg msg)
         {
+            if (msg.stage == StandoffStages.Rps && IsTie(msg)) _tieRevealUntil = Time.unscaledTime + _tieRevealSeconds;
             switch (msg.stage)
             {
                 case StandoffStages.Declined:
                     // TURN_START (with the fresh count) follows this message, so the count is read when drawing.
-                    ShowResult("가위바위보 무산", null);
+                    ShowResult("가위바위보 무산", null, null);
                     break;
                 case StandoffStages.Decided:
-                    ShowResult($"{Label(msg.winnerId)}님 승리!", Throw(msg));
+                    ShowResult($"{Label(msg.winnerId)}님 승리!", string.Empty, msg);
                     break;
             }
         }
 
-        private void ShowResult(string title, string body)
+        private void ShowResult(string title, string body, StandoffStateMsg thrown)
         {
             _resultTitle = title;
             _resultBody = body;
+            _resultThrow = thrown;
             _resultUntil = Time.unscaledTime + _resultSeconds;
         }
 
@@ -118,6 +137,7 @@ namespace Alkkagi.UI
                 _body.text = _resultBody ?? $"반대가 있어서 {Mathf.Max(0, _match.StandoffTurnsLeft)}턴 더 진행해요.";
                 _voteRow.SetActive(false);
                 _handRow.SetActive(false);
+                ShowThrow(_resultThrow);
                 return;
             }
 
@@ -134,18 +154,45 @@ namespace Alkkagi.UI
                     : $"{versus} 투표 중… 찬성 {standoff.agreed.Count}/2{timer}";
                 _voteRow.SetActive(acting >= 0);
                 _handRow.SetActive(false);
+                ShowThrow(null);
                 return;
             }
 
-            // A throw shown with no picks yet is the tie that just happened.
-            bool tie = standoff.hands.Count > 0 && standoff.answered.Count == 0;
-            _title.text = tie ? $"비겼어요! {Throw(standoff)}" : "가위바위보!";
-            _body.text = acting >= 0
-                ? $"{_match.GetPlayerLabel(acting)}님, 낼 것을 고르세요{timer}"
+            bool tie = IsTie(standoff);
+            bool revealing = tie && Time.unscaledTime < _tieRevealUntil;
+            _title.text = tie ? "비겼어요! 다시!" : "가위바위보!";
+            _body.text = revealing ? string.Empty
+                : acting >= 0 ? $"{_match.GetPlayerLabel(acting)}님, 낼 것을 고르세요{timer}"
                 : $"{versus} 고르는 중… {standoff.answered.Count}/2{timer}";
             _voteRow.SetActive(false);
-            _handRow.SetActive(acting >= 0);
+            _handRow.SetActive(acting >= 0 && !revealing);
+            ShowThrow(revealing ? standoff : null);
         }
+
+        // A throw shown with no picks yet is the tie that just happened.
+        private static bool IsTie(StandoffStateMsg msg) =>
+            msg.stage == StandoffStages.Rps && msg.hands.Count > 0 && msg.answered.Count == 0;
+
+        private void ShowThrow(StandoffStateMsg msg)
+        {
+            bool show = msg != null && msg.hands.Count > 0;
+            _revealRow.SetActive(show);
+            if (!show) return;
+            ShowHand(msg, msg.playerIds[0], _revealLeftIcon, _revealLeftLabel);
+            ShowHand(msg, msg.playerIds[1], _revealRightIcon, _revealRightLabel);
+        }
+
+        private void ShowHand(StandoffStateMsg msg, string playerId, Image icon, TMP_Text label)
+        {
+            msg.hands.TryGetValue(playerId, out var hand);
+            icon.sprite = hand == RpsHands.Rock ? _rockSprite : hand == RpsHands.Scissors ? _scissorsSprite : _paperSprite;
+            bool lost = msg.winnerId != null && msg.winnerId != playerId;
+            // The loser's hand fades so the winner reads at a glance.
+            icon.color = lost ? LoserTint : Color.white;
+            label.text = $"{Label(playerId)} · {HandName(msg, playerId)}";
+        }
+
+        private static readonly Color LoserTint = new Color(1f, 1f, 1f, 0.4f);
 
         private void RefreshCountdown()
         {
@@ -154,13 +201,6 @@ namespace Alkkagi.UI
                 && (_match.View == MatchView.Aiming || _match.View == MatchView.Simulating || _match.View == MatchView.WaitingForResult);
             _countdown.SetActive(show);
             if (show) _countdownLabel.text = left > 0 ? $"가위바위보 결판까지 {left}턴" : "이번 턴이 끝나면 가위바위보 투표";
-        }
-
-        private string Throw(StandoffStateMsg msg)
-        {
-            var a = msg.playerIds[0];
-            var b = msg.playerIds[1];
-            return $"{Label(a)} {HandName(msg, a)} · {Label(b)} {HandName(msg, b)}";
         }
 
         private static string HandName(StandoffStateMsg msg, string playerId)

@@ -1144,14 +1144,22 @@ namespace Alkkagi.Editor
         // Below the end-vote card, which shares the spot under the round line.
         private const float StandoffPillY = UnderPillY - 110f;
         private const float StandoffPillFontSize = 32f;
-        private static readonly Vector2 StandoffCardSize = new Vector2(1100f, 420f);
+        private static readonly Vector2 StandoffCardSize = new Vector2(1100f, 480f);
         private static readonly Vector2 StandoffTextSize = new Vector2(1020f, 80f);
         private static readonly Vector2 StandoffButtonSize = new Vector2(220f, 110f);
         private const float StandoffTitleSize = 52f;
         private const float StandoffBodySize = 36f;
         private const float StandoffButtonSpacing = 40f;
         private const float StandoffButtonsY = 70f;
-        private const float StandoffHandFontSize = 48f;
+        private const float StandoffHandFontSize = 30f;
+        private static readonly Vector2 StandoffHandButtonSize = new Vector2(200f, 180f);
+        private const float StandoffHandIconSize = 120f;
+        private const float StandoffHandsY = 36f;
+        private const float StandoffRevealIconSize = 170f;
+        private const float StandoffRevealGap = 360f;
+        private static readonly Vector2 StandoffRevealLabelSize = new Vector2(320f, 50f);
+        private const float StandoffRevealLabelSizePt = 34f;
+        private const string RpsArtFolder = "Assets/_Project/Art/Icons/";
 
         private static void CreateStandoff(Transform canvas, MatchController match)
         {
@@ -1178,11 +1186,22 @@ namespace Alkkagi.Editor
             var agree = StandoffButton(voteRow, "Agree", "찬성", -0.5f, ButtonFontSize);
             var decline = StandoffButton(voteRow, "Decline", "반대", 0.5f, ButtonFontSize);
 
+            var rockSprite = LoadWholeSprite(RpsArtFolder + "rps_rock.png");
+            var scissorsSprite = LoadWholeSprite(RpsArtFolder + "rps_scissors.png");
+            var paperSprite = LoadWholeSprite(RpsArtFolder + "rps_paper.png");
+
             var handRow = UiFactory.CreateRect(card.transform, "HandRow");
-            UiFactory.Anchor(handRow, new Vector2(0.5f, 0f), new Vector2(0f, StandoffButtonsY), new Vector2(StandoffCardSize.x, StandoffButtonSize.y));
-            var scissors = StandoffButton(handRow, "Scissors", "가위", -1f, StandoffHandFontSize);
-            var rock = StandoffButton(handRow, "Rock", "바위", 0f, StandoffHandFontSize);
-            var paper = StandoffButton(handRow, "Paper", "보", 1f, StandoffHandFontSize);
+            UiFactory.Anchor(handRow, new Vector2(0.5f, 0f), new Vector2(0f, StandoffHandsY), new Vector2(StandoffCardSize.x, StandoffHandButtonSize.y));
+            var scissors = HandButton(handRow, "Scissors", "가위", scissorsSprite, -1f);
+            var rock = HandButton(handRow, "Rock", "바위", rockSprite, 0f);
+            var paper = HandButton(handRow, "Paper", "보", paperSprite, 1f);
+
+            var revealRow = UiFactory.CreateRect(card.transform, "RevealRow");
+            UiFactory.Anchor(revealRow, new Vector2(0.5f, 0f), new Vector2(0f, StandoffHandsY + 10f), new Vector2(StandoffCardSize.x, StandoffRevealIconSize + StandoffRevealLabelSize.y));
+            var leftIcon = RevealHand(revealRow, "Left", -0.5f, out var leftLabel);
+            var rightIcon = RevealHand(revealRow, "Right", 0.5f, out var rightLabel);
+            var vs = UiFactory.CreateText(revealRow, "Vs", "VS", StandoffTitleSize, TextAlignmentOptions.Center, new Vector2(160f, 80f), bold: true, color: UiFactory.InkColor);
+            UiFactory.Anchor(vs.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, StandoffRevealLabelSize.y * 0.5f), new Vector2(160f, 80f));
 
             var hud = canvas.gameObject.AddComponent<StandoffHud>();
             var so = new SerializedObject(hud);
@@ -1200,7 +1219,45 @@ namespace Alkkagi.Editor
             so.FindProperty("_rockButton").objectReferenceValue = rock;
             so.FindProperty("_scissorsButton").objectReferenceValue = scissors;
             so.FindProperty("_paperButton").objectReferenceValue = paper;
+            so.FindProperty("_revealRow").objectReferenceValue = revealRow.gameObject;
+            so.FindProperty("_revealLeftIcon").objectReferenceValue = leftIcon;
+            so.FindProperty("_revealRightIcon").objectReferenceValue = rightIcon;
+            so.FindProperty("_revealLeftLabel").objectReferenceValue = leftLabel;
+            so.FindProperty("_revealRightLabel").objectReferenceValue = rightLabel;
+            so.FindProperty("_rockSprite").objectReferenceValue = rockSprite;
+            so.FindProperty("_scissorsSprite").objectReferenceValue = scissorsSprite;
+            so.FindProperty("_paperSprite").objectReferenceValue = paperSprite;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // Icon on top, name under it; the button's own label is moved down to make room.
+        private static Button HandButton(Transform row, string name, string label, Sprite sprite, float slot)
+        {
+            var button = UiFactory.CreateButton(row, name, label, StandoffHandButtonSize, StandoffHandFontSize, out var text);
+            float x = slot * (StandoffHandButtonSize.x + StandoffButtonSpacing);
+            UiFactory.Anchor((RectTransform)button.transform, new Vector2(0.5f, 0.5f), new Vector2(x, 0f), StandoffHandButtonSize);
+            var icon = AddIcon(button.transform, sprite, new Vector2(StandoffHandIconSize, StandoffHandIconSize));
+            icon.rectTransform.anchoredPosition = new Vector2(0f, 18f);
+            var textRect = text.rectTransform;
+            textRect.anchorMin = new Vector2(0f, 0f);
+            textRect.anchorMax = new Vector2(1f, 0f);
+            textRect.pivot = new Vector2(0.5f, 0f);
+            textRect.sizeDelta = new Vector2(0f, 44f);
+            textRect.anchoredPosition = new Vector2(0f, 6f);
+            return button;
+        }
+
+        // slot: horizontal position in reveal gaps from the row's center.
+        private static Image RevealHand(Transform row, string name, float slot, out TextMeshProUGUI label)
+        {
+            var holder = UiFactory.CreateRect(row, name);
+            var size = new Vector2(StandoffRevealLabelSize.x, StandoffRevealIconSize + StandoffRevealLabelSize.y);
+            UiFactory.Anchor(holder, new Vector2(0.5f, 0.5f), new Vector2(slot * StandoffRevealGap, 0f), size);
+            var icon = AddIcon(holder, null, new Vector2(StandoffRevealIconSize, StandoffRevealIconSize));
+            icon.rectTransform.anchoredPosition = new Vector2(0f, StandoffRevealLabelSize.y * 0.5f);
+            label = UiFactory.CreateText(holder, "Label", string.Empty, StandoffRevealLabelSizePt, TextAlignmentOptions.Center, StandoffRevealLabelSize, bold: true, color: UiFactory.InkColor);
+            UiFactory.Anchor(label.rectTransform, new Vector2(0.5f, 0f), Vector2.zero, StandoffRevealLabelSize);
+            return icon;
         }
 
         // slot: horizontal position in button widths (plus spacing) from the row's center.
