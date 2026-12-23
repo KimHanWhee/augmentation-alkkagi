@@ -33,7 +33,7 @@
 | `REROLL_AUGMENT` | 리롤 (패배자 1회) | - |
 | `SHOOT` | 발사 (슈터) | `stoneId`, `dirX`, `dirY`, `power` |
 | `SNAPSHOT` | 시뮬레이션 중 `GameConfig.snapshotRate`(기본 20Hz) 주기 (슈터). `tick`은 턴마다 1부터 | `tick`, `stones[]` (아직 판 위에 있는 돌만), `hits[]` (직전 스냅샷 이후 돌끼리 충돌), `beams[]` (직전 스냅샷 이후 증강이 쏜 빔 `{augmentId, x1, y1, x2, y2, hit}`, `hit`은 빔이 돌에 맞고 끝났는지, 예: 에네르기파. 메테오 잼 착지는 `x1,y1` = `x2,y2` = 착지점, `hit: true`로 쾅·충격파 링·흔들림만. 받는 쪽은 그림만 그린다) |
-| `TURN_COMMIT` | 전체 정지 (슈터) | `stones[]`, `outStoneIds[]`, `chargeUses[]`, `contacts[]` (이번 샷에서 맞닿은 돌 쌍, 처음 닿은 순서, 쌍마다 한 번), `turnEndAugment?` (턴 종료 때 쓰는 액티브, 예: 미스디렉션. `{augmentId, targetStoneId, targetX, targetY}` = 옮길 내 돌과 옮길 자리), `revealedStoneIds[]` (이번 샷에서 다른 돌이 잔상 위를 지나가 들통난 숨은 돌. 슈터 화면에서만 보이는 판정이라 슈터가 알려줌, 기본 빈 배열) |
+| `TURN_COMMIT` | 전체 정지 (슈터) | `stones[]`, `outStoneIds[]`, `chargeUses[]`, `contacts[]` (이번 샷에서 맞닿은 돌 쌍, 처음 닿은 순서, 쌍마다 한 번), `turnEndAugment?` (턴 종료 때 쓰는 액티브, 예: 미스디렉션. `{augmentId, targetStoneId, targetX, targetY}` = 옮길 내 돌과 옮길 자리), `revealedStoneIds[]` (이번 샷에서 접촉 없이 들통난 숨은 돌: 다른 돌이 잔상 위를 지나감 / 숨은 돌이 닿지 않고 밀려 움직임(메테오 잼 충격파 등). 슈터 화면에서만 보이는 판정이라 슈터가 알려줌, 기본 빈 배열) |
 | `USE_AUGMENT` | 액티브 사용 | `augmentId`, `targetStoneId?`, `targetX?`, `targetY?` (지점을 고르는 증강만, 예: 영역전개. 메테오 잼은 `targetStoneId`와 지점을 둘 다 보낸다), `targetX2?`, `targetY2?` (두 번째 지점, 두 지점을 고르는 증강만, 예: 포탈), `borrowAugmentId?` (빌려 쓰는 증강만, 예: 대화가 된다. 이번에 쓸 상대의 액티브 ID) |
 | `PLACE_STONE` | 진.보 성공 뒤 보너스 돌을 놓을 곳 (`PLACEMENT_START`를 받은 사람만) | `x`, `y` |
 | `STANDOFF_VOTE` | 가위바위보 결판 투표 중(`STANDOFF_STATE.stage = VOTE`), 결판 당사자 둘만. 한 번만 | `agree` |
