@@ -88,6 +88,8 @@ namespace Alkkagi.Gameplay
             public Stone Stone;
             public SpriteRenderer Ghost;
             public MisdirectionLook Look;
+            /// <summary>Where the stone stood when this shot began; moving off it by any means gives it away.</summary>
+            public Vector2 Rest;
         }
 
         private readonly List<HiddenStone> _hidden = new List<HiddenStone>();
@@ -95,7 +97,10 @@ namespace Alkkagi.Gameplay
         // Snapshot drift below this (world units) is noise, not the hidden stone being shot.
         private const float HiddenMoveRevealDistance = 0.01f;
 
-        /// <summary>Hidden stones given away this shot by a stone passing over their afterimage (the authority can't see it).</summary>
+        /// <summary>
+        /// Hidden stones given away this shot without touching anything the authority sees: a stone passed over the
+        /// afterimage, or the hidden stone was moved by a push with no contact (메테오 잼's shockwave).
+        /// </summary>
         public IReadOnlyCollection<int> RevealedThisShot => _revealedThisShot;
 
         /// <summary>
@@ -110,7 +115,7 @@ namespace Alkkagi.Gameplay
             var ghost = stone.CreateLookAlike(transform, ghostAt, "MisdirectionGhost", withEffects: !ownerView);
             if (ownerView) ghost.color = new Color(ghost.color.r, ghost.color.g, ghost.color.b, ghost.color.a * look.OwnerGhostAlpha);
             else stone.SetConcealed(true);
-            _hidden.Add(new HiddenStone { Stone = stone, Ghost = ghost, Look = look });
+            _hidden.Add(new HiddenStone { Stone = stone, Ghost = ghost, Look = look, Rest = stone.Position });
         }
 
         /// <summary>The stone is drawn on this screen only as an afterimage somewhere else (can't be picked here).</summary>
@@ -159,15 +164,26 @@ namespace Alkkagi.Gameplay
             if (ghost != null) Destroy(ghost.gameObject);
         }
 
-        /// <summary>Reveal when another stone passes over an afterimage, and forget stones that left the board.</summary>
+        /// <summary>
+        /// Reveal when another stone passes over an afterimage or the hidden stone itself gets moved, and forget stones
+        /// that left the board. Watchers reveal from snapshots instead, so only the simulating client checks movement, during its shot.
+        /// </summary>
         private void CheckHidden()
         {
+            // Only during this client's own shot: confirmed states also move stones (misdirection's own move).
+            bool shotMoving = !_remote && _settle != null && _settle.State == SettleState.Moving;
             for (int i = _hidden.Count - 1; i >= 0; i--)
             {
                 var hidden = _hidden[i];
                 if (hidden.Stone == null || hidden.Stone.IsOut)
                 {
                     RevealNow(hidden.Stone, false);
+                    continue;
+                }
+                if (shotMoving && (hidden.Stone.Position - hidden.Rest).sqrMagnitude > HiddenMoveRevealDistance * HiddenMoveRevealDistance)
+                {
+                    _revealedThisShot.Add(hidden.Stone.Id);
+                    RevealNow(hidden.Stone, true);
                     continue;
                 }
                 Vector2 ghostAt = hidden.Ghost.transform.position;
@@ -1389,6 +1405,10 @@ namespace Alkkagi.Gameplay
         {
             _outThisShot.Clear();
             _revealedThisShot.Clear();
+            foreach (var hidden in _hidden)
+            {
+                if (hidden.Stone != null) hidden.Rest = hidden.Stone.Position;
+            }
             _portalLock.Clear();
             _portalCooldownUntil.Clear();
             // New detector per shot so settle values edited in play mode apply immediately.

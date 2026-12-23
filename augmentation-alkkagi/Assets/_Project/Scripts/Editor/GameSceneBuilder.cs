@@ -1144,6 +1144,7 @@ namespace Alkkagi.Editor
         // Below the end-vote card, which shares the spot under the round line.
         private const float StandoffPillY = UnderPillY - 110f;
         private const float StandoffPillFontSize = 32f;
+        private const float StandoffPillAlpha = 0.5f;
         private static readonly Vector2 StandoffCardSize = new Vector2(1100f, 480f);
         private static readonly Vector2 StandoffTextSize = new Vector2(1020f, 80f);
         private static readonly Vector2 StandoffButtonSize = new Vector2(220f, 110f);
@@ -1166,6 +1167,8 @@ namespace Alkkagi.Editor
             var pill = UiFactory.CreateRoundedImage(canvas, "StandoffCountdown", UiFactory.CardColor);
             UiFactory.Anchor(pill.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, StandoffPillY), StandoffPillSize);
             pill.raycastTarget = false;
+            // See-through, so a stone sitting under the pill (a white one especially) still shows.
+            pill.gameObject.AddComponent<CanvasGroup>().alpha = StandoffPillAlpha;
             var pillText = UiFactory.CreateText(pill.transform, "Text", string.Empty, StandoffPillFontSize, TextAlignmentOptions.Center, StandoffPillSize, bold: true, color: UiFactory.InkColor);
             UiFactory.Stretch(pillText.rectTransform);
             pillText.raycastTarget = false;
