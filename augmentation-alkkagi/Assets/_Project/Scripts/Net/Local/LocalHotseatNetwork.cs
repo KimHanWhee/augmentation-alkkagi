@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Alkkagi.Core;
 using Alkkagi.Core.Augments;
@@ -22,6 +23,8 @@ namespace Alkkagi.Net.Local
         private readonly List<string> _pendingPickers = new List<string>();
         private bool _pumping;
         private string _currentTurnPlayer;
+        // 가위바위보 결판: the two, in seat order, who still owe an answer or a hand.
+        private readonly List<string> _pendingStandoff = new List<string>();
 
         public event Action<RoomStateMsg> OnRoomState;
         public event Action<AugmentOfferMsg> OnAugmentOffer;
@@ -41,6 +44,7 @@ namespace Alkkagi.Net.Local
         public event Action<MatchEndMsg> OnMatchEnd;
         public event Action<ErrorMsg> OnError;
         public event Action<EndVoteStateMsg> OnEndVote { add { } remove { } }
+        public event Action<StandoffStateMsg> OnStandoff;
         // Everyone sees the same screen; there is nobody to send an emote to.
         public event Action<EmoteMsg> OnEmote { add { } remove { } }
 
@@ -87,6 +91,21 @@ namespace Alkkagi.Net.Local
         }
 
         public void SendEmote(string emoteId) { }
+
+        public void SendStandoffVote(bool agree)
+        {
+            _authority.VoteStandoff(NextStandoffPlayer(), agree);
+            Pump();
+        }
+
+        public void SendRpsPick(string hand)
+        {
+            _authority.PickHand(NextStandoffPlayer(), new RpsPickMsg { hand = hand });
+            Pump();
+        }
+
+        // With nobody pending, send as p1 so the authority answers with a proper WRONG_PHASE error.
+        private string NextStandoffPlayer() => _pendingStandoff.Count > 0 ? _pendingStandoff[0] : PlayerIds[0];
 
         public void SendPickAugment(string augmentId)
         {
@@ -183,6 +202,12 @@ namespace Alkkagi.Net.Local
                 case RoundEndMsg m: OnRoundEnd?.Invoke(m); break;
                 case MatchEndMsg m: OnMatchEnd?.Invoke(m); break;
                 case ErrorMsg m: OnError?.Invoke(m); break;
+                case StandoffStateMsg m:
+                    _pendingStandoff.Clear();
+                    bool open = m.stage == StandoffStages.Vote || m.stage == StandoffStages.Rps;
+                    if (open) _pendingStandoff.AddRange(m.playerIds.Where(id => !m.answered.Contains(id)));
+                    OnStandoff?.Invoke(m);
+                    break;
             }
         }
     }

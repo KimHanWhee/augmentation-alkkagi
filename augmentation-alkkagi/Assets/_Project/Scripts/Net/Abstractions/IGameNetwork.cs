@@ -27,6 +27,8 @@ namespace Alkkagi.Net
         event Action<ErrorMsg> OnError;
         /// <summary>An end-match vote opened, changed, or closed (online only).</summary>
         event Action<EndVoteStateMsg> OnEndVote;
+        /// <summary>가위바위보 결판: the vote or the throw opened, changed, or closed.</summary>
+        event Action<StandoffStateMsg> OnStandoff;
         /// <summary>Someone sent an emote (online only).</summary>
         event Action<EmoteMsg> OnEmote;
         /// <summary>The link to the authority or the other player is gone; the reason is player-facing text.</summary>
@@ -57,6 +59,10 @@ namespace Alkkagi.Net
         void SendSnapshot(SnapshotMsg msg);
         void SendUseAugment(UseAugmentMsg msg);
         void SendPlaceStone(PlaceStoneMsg msg);
+        /// <summary>가위바위보 결판 vote. Same device: counts for the first of the two who hasn't answered yet.</summary>
+        void SendStandoffVote(bool agree);
+        /// <summary>가위바위보 결판 hand (one of RpsHands). Same device: counts for the first of the two who hasn't picked yet.</summary>
+        void SendRpsPick(string hand);
         /// <summary>Online only; a no-op on one device. Spam is dropped by the authority.</summary>
         void SendEmote(string emoteId);
     }

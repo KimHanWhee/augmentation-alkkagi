@@ -53,7 +53,10 @@ namespace Alkkagi.Bootstrap
 
         private async Task StartLocal()
         {
-            var net = new LocalHotseatNetwork(_gameConfig.ToMatchSettings(_physicsConfig.StoneRadius), CreateAugmentSetup());
+            var settings = _gameConfig.ToMatchSettings(_physicsConfig.StoneRadius);
+            // 가위바위보 결판 needs two people to vote and throw, so a bot match plays on without it.
+            if (MatchLaunch.Mode != MatchMode.VsBot) settings = settings.WithStandoff(_gameConfig.ToStandoffRules(timed: false));
+            var net = new LocalHotseatNetwork(settings, CreateAugmentSetup());
             _match.Bind(net, _augmentLibrary);
 
             if (MatchLaunch.Mode == MatchMode.VsBot)
@@ -83,7 +86,8 @@ namespace Alkkagi.Bootstrap
                 return;
             }
 
-            var net = _online.CreateNetwork(_gameConfig.ToMatchSettings(_physicsConfig.StoneRadius), CreateAugmentSetup(),
+            var settings = _gameConfig.ToMatchSettings(_physicsConfig.StoneRadius).WithStandoff(_gameConfig.ToStandoffRules());
+            var net = _online.CreateNetwork(settings, CreateAugmentSetup(),
                 _gameConfig.ToRoomRules(), _gameConfig.DefaultRoomSettings());
             // Online names come from ROOM_STATE nicknames (docs/GDD.md §2.2), so no labels here.
             _match.Bind(net, _augmentLibrary);

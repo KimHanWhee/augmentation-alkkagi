@@ -33,6 +33,7 @@ namespace Alkkagi.Net.Online
         public event Action<MatchEndMsg> OnMatchEnd;
         public event Action<ErrorMsg> OnError;
         public event Action<EndVoteStateMsg> OnEndVote;
+        public event Action<StandoffStateMsg> OnStandoff;
         public event Action<EmoteMsg> OnEmote;
         public event Action<string> OnConnectionLost;
 
@@ -63,6 +64,8 @@ namespace Alkkagi.Net.Online
         public void SendRoomSettings(RoomSettingsMsg msg) => Send(msg);
         public void SendStartMatch() => Send(new StartMatchMsg());
         public void SendEndVote(bool agree) => Send(new EndVoteMsg { agree = agree });
+        public void SendStandoffVote(bool agree) => Send(new StandoffVoteMsg { agree = agree });
+        public void SendRpsPick(string hand) => Send(new RpsPickMsg { hand = hand });
         public void SendEmote(string emoteId) => Send(new SendEmoteMsg { emoteId = emoteId });
         public void SendPickAugment(string augmentId) => Send(new PickAugmentMsg { augmentId = augmentId });
         public void SendReroll() => Send(new RerollAugmentMsg());
@@ -120,6 +123,7 @@ namespace Alkkagi.Net.Online
                 case RoundEndMsg m: OnRoundEnd?.Invoke(m); break;
                 case MatchEndMsg m: OnMatchEnd?.Invoke(m); break;
                 case EndVoteStateMsg m: OnEndVote?.Invoke(m); break;
+                case StandoffStateMsg m: OnStandoff?.Invoke(m); break;
                 case EmoteMsg m: OnEmote?.Invoke(m); break;
                 case ErrorMsg m:
                     OnError?.Invoke(m);

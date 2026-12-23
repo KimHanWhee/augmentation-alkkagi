@@ -108,7 +108,8 @@ namespace Alkkagi.UI
             bool inTurn = _match.View == MatchView.Aiming
                 || _match.View == MatchView.Simulating
                 || _match.View == MatchView.WaitingForResult;
-            if (!inTurn || _match.CurrentPlayer == MatchState.NoPlayer)
+            // During 가위바위보 결판 nobody's turn is running; its card says what is happening.
+            if (!inTurn || _match.CurrentPlayer == MatchState.NoPlayer || _match.Standoff != null)
             {
                 _turnText.text = string.Empty;
                 _turnBadge.gameObject.SetActive(false);

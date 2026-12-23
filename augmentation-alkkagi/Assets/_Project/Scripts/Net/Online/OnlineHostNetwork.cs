@@ -43,6 +43,7 @@ namespace Alkkagi.Net.Online
         public event Action<MatchEndMsg> OnMatchEnd;
         public event Action<ErrorMsg> OnError;
         public event Action<EndVoteStateMsg> OnEndVote;
+        public event Action<StandoffStateMsg> OnStandoff;
         public event Action<EmoteMsg> OnEmote;
         public event Action<string> OnConnectionLost;
 
@@ -79,6 +80,8 @@ namespace Alkkagi.Net.Online
         public void SendStartMatch() => Act(() => _authority.StartMatch(HostPlayerId));
         public void SendEndVote(bool agree) => Act(() => _authority.EndVote(HostPlayerId, agree));
         public void SendEmote(string emoteId) => Act(() => _authority.Emote(HostPlayerId, emoteId));
+        public void SendStandoffVote(bool agree) => Act(() => _authority.VoteStandoff(HostPlayerId, agree));
+        public void SendRpsPick(string hand) => Act(() => _authority.PickHand(HostPlayerId, new RpsPickMsg { hand = hand }));
         public void SendPickAugment(string augmentId) => Act(() => _authority.PickAugment(HostPlayerId, new PickAugmentMsg { augmentId = augmentId }));
         public void SendReroll() => Act(() => _authority.RerollAugment(HostPlayerId));
         public void SendShoot(ShootMsg msg) => Act(() => _authority.Shoot(HostPlayerId, msg));
@@ -134,6 +137,8 @@ namespace Alkkagi.Net.Online
                 case UseAugmentMsg m: _authority.UseAugment(player, m); break;
                 case PlaceStoneMsg m: _authority.PlaceStone(player, m); break;
                 case SnapshotMsg m: _authority.RelaySnapshot(player, m); break;
+                case StandoffVoteMsg m: _authority.VoteStandoff(player, m.agree); break;
+                case RpsPickMsg m: _authority.PickHand(player, m); break;
             }
             Pump();
         }
@@ -230,6 +235,7 @@ namespace Alkkagi.Net.Online
                 case MatchEndMsg m: OnMatchEnd?.Invoke(m); break;
                 case ErrorMsg m: OnError?.Invoke(m); break;
                 case EndVoteStateMsg m: OnEndVote?.Invoke(m); break;
+                case StandoffStateMsg m: OnStandoff?.Invoke(m); break;
                 case EmoteMsg m: OnEmote?.Invoke(m); break;
             }
         }
