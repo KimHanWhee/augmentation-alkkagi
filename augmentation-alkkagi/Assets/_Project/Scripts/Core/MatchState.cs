@@ -16,6 +16,10 @@ namespace Alkkagi.Core
         MatchEnd,
         /// <summary>The shooter earned a stone (진.보) and is choosing where to put it; the turn ends after.</summary>
         Placing,
+        /// <summary>가위바위보 결판: the last two players vote on settling the round by rock-paper-scissors.</summary>
+        StandoffVote,
+        /// <summary>가위바위보 결판: both agreed; each picks a hand. The winner takes the round.</summary>
+        Rps,
     }
 
     public enum CommandResult
@@ -81,6 +85,10 @@ namespace Alkkagi.Core
         /// they simulate and commit it like a normal shot, and the order goes on from them.
         /// </summary>
         ReservedShot,
+        /// <summary>가위바위보 결판: the vote opened (<see cref="MatchState.StandoffPlayers"/>). The next turn waits for it.</summary>
+        StandoffVote,
+        /// <summary>가위바위보 결판: a throw starts (both agreed, or the last one was a tie; see <see cref="MatchState.LastRps"/>).</summary>
+        Rps,
     }
 
     /// <summary>A shot stored during a reserving turn (늦게 내는 권리), played later exactly as aimed.</summary>
@@ -168,6 +176,14 @@ namespace Alkkagi.Core
         private int _shotStoneId = -1;
         // 늦게 내는 권리: who passed their turn (NoPlayer = nobody), and whether their turn has come back around.
         private int _lateHolder = NoPlayer;
+        // 가위바위보 결판: turns spent with the last two players on one stone each, and the open vote or throw.
+        private int _standoffTurns;
+        private bool _inStandoff;
+        private int _standoffForced = NoPlayer;
+        private int[] _standoffPlayers = Array.Empty<int>();
+        private readonly Dictionary<int, bool> _standoffVotes = new Dictionary<int, bool>();
+        private readonly Dictionary<int, RpsHand> _rpsPicks = new Dictionary<int, RpsHand>();
+        private Random _standoffRandom;
         private bool _lateReturned;
         private AugmentDef _lateDef;
         private readonly List<ReservedShot> _reserved = new List<ReservedShot>();
@@ -216,6 +232,20 @@ namespace Alkkagi.Core
         public int Round { get; private set; }
         /// <summary>1-based turn number within the current round.</summary>
         public int Turn { get; private set; }
+
+        /// <summary>가위바위보 결판: the last two players are on one stone each (the turn count is running).</summary>
+        public bool InStandoff => _inStandoff;
+        /// <summary>Turns played so far in the standoff (starts over after a declined vote).</summary>
+        public int StandoffTurns => _standoffTurns;
+        /// <summary>Turns left before the vote opens, or -1 when there is no standoff (or the rule is off).</summary>
+        public int StandoffTurnsLeft => _inStandoff && _settings.Standoff != null ? Math.Max(0, _settings.Standoff.Turns - _standoffTurns) : -1;
+        /// <summary>The two players of the open vote or throw; empty otherwise.</summary>
+        public IReadOnlyList<int> StandoffPlayers => _standoffPlayers;
+        /// <summary>Vote answers so far (player → agreed).</summary>
+        public IReadOnlyDictionary<int, bool> StandoffVotes => _standoffVotes;
+        public bool HasPickedHand(int player) => _rpsPicks.ContainsKey(player);
+        /// <summary>The last throw that was resolved (a tie, or the one that decided the round), or null.</summary>
+        public RpsResult? LastRps { get; private set; }
         public int CurrentPlayer { get; private set; } = NoPlayer;
         /// <summary>Sole 1st place of the last finished round, or NoPlayer for a draw (or a shared 1st).</summary>
         public int RoundWinner { get; private set; } = NoPlayer;
@@ -258,6 +288,7 @@ namespace Alkkagi.Core
         {
             _settings = settings;
             _augments = augments;
+            _standoffRandom = augments?.Random ?? new Random();
             _scores = new int[settings.PlayerCount];
             _ranks = new int[settings.PlayerCount];
             _roundPoints = new int[settings.PlayerCount];
@@ -321,6 +352,7 @@ namespace Alkkagi.Core
                 throw new InvalidOperationException("Already in the lobby.");
             Phase = MatchPhase.Lobby;
             CurrentPlayer = NoPlayer;
+            ClearStandoff();
         }
 
         /// <summary>Online rooms go back to the waiting room after a match instead of rematching directly.</summary>
@@ -525,7 +557,16 @@ namespace Alkkagi.Core
         /// dropped (see <see cref="LastTurnEndResult"/>): the commit itself still goes through.
         /// </param>
         public CommandResult CommitTurn(int player, IReadOnlyList<StoneData> stones, IReadOnlyCollection<int> outStoneIds,
-            IReadOnlyList<ChargeUse> chargeUses, IReadOnlyList<StoneContact> contacts, TurnEndUse? turnEndUse, out TurnOutcome outcome)
+            IReadOnlyList<ChargeUse> chargeUses, IReadOnlyList<StoneContact> contacts, TurnEndUse? turnEndUse, out TurnOutcome outcome) =>
+            CommitTurn(player, stones, outStoneIds, chargeUses, contacts, turnEndUse, Array.Empty<int>(), out outcome);
+
+        /// <param name="revealedStoneIds">
+        /// Stones the shooter saw given away in ways only the motion shows (an afterimage passed over); their
+        /// touch-ended effects end like a touch. Unknown ids are ignored.
+        /// </param>
+        public CommandResult CommitTurn(int player, IReadOnlyList<StoneData> stones, IReadOnlyCollection<int> outStoneIds,
+            IReadOnlyList<ChargeUse> chargeUses, IReadOnlyList<StoneContact> contacts, TurnEndUse? turnEndUse,
+            IReadOnlyCollection<int> revealedStoneIds, out TurnOutcome outcome)
         {
             outcome = TurnOutcome.None;
             if (Phase != MatchPhase.Simulating) return CommandResult.WrongPhase;
@@ -585,6 +626,8 @@ namespace Alkkagi.Core
             LevelUpShotStone(player, ownerBefore, outStoneIds, rewound);
             StackCleanShot(player, ownerBefore, outStoneIds, contacts);
             AbsorbTouchedStones(player, beforeTurn, contacts);
+            // Before the turn-end move, so a stone hidden at this turn's end isn't given away by this turn's shot.
+            EndTouchedEffects(contacts, revealedStoneIds);
 
             LastTurnEndMove = null;
             LastTurnEndResult = turnEndUse.HasValue ? ApplyTurnEndUse(player, turnEndUse.Value) : CommandResult.Ok;
@@ -704,7 +747,7 @@ namespace Alkkagi.Core
             instance.Consume();
             _stones[stone.Id] = stone.WithMotion(use.Spot, Vector2.Zero);
             if (def.TargetEffectId != null)
-                AddEffect(_stones[stone.Id], new StoneEffect(def.TargetEffectId, Turn + def.TargetEffectTurns));
+                AddEffect(_stones[stone.Id], new StoneEffect(def.TargetEffectId, def.TargetEffectForRound ? int.MaxValue : Turn + def.TargetEffectTurns));
             LastTurnEndMove = new TurnEndMove(player, def.Id, stone.Id, stone.Position, use.Spot, instance.ChargesLeft);
             return CommandResult.Ok;
         }
@@ -1136,6 +1179,19 @@ namespace Alkkagi.Core
 
         private TurnOutcome AdvanceTurn(int forcedNext)
         {
+            if (CountStandoffTurn())
+            {
+                // The next turn waits for the vote; a declined vote picks up from here.
+                _standoffForced = forcedNext;
+                _standoffVotes.Clear();
+                Phase = MatchPhase.StandoffVote;
+                return TurnOutcome.StandoffVote;
+            }
+            return StepToNextTurn(forcedNext);
+        }
+
+        private TurnOutcome StepToNextTurn(int forcedNext)
+        {
             // 늦게 내는 권리: the holder's returning turn is over, however it ended. The stored shots go now.
             if (_lateReturned && CurrentPlayer == _lateHolder)
             {
@@ -1317,6 +1373,10 @@ namespace Alkkagi.Core
             _zones.Clear();
             _portals.Clear();
             ClearLate();
+            ClearStandoff();
+            _standoffTurns = 0;
+            _inStandoff = false;
+            LastRps = null;
             _replay.Clear();
             _replaying = false;
             ReplayingShot = null;
@@ -1351,6 +1411,150 @@ namespace Alkkagi.Core
         private bool WindowMatches(AugmentWindow window) =>
             (window == AugmentWindow.Aim && Phase == MatchPhase.Aim)
             || (window == AugmentWindow.Simulating && Phase == MatchPhase.Simulating);
+
+        /// <summary>
+        /// 가위바위보 결판: one more turn is over. Counts the turns played with the last two players on one stone each
+        /// (the turn that brought them there doesn't count; anything else, such as either getting a second stone back,
+        /// starts over) and says whether the vote is due. The vote waits while 늦게 내는 권리's shots are pending.
+        /// </summary>
+        private bool CountStandoffTurn()
+        {
+            var rules = _settings.Standoff;
+            if (rules == null) return false;
+            var pair = new List<int>();
+            for (int player = 0; player < _settings.PlayerCount; player++)
+            {
+                if (IsStillIn(player)) pair.Add(player);
+            }
+            if (pair.Count != 2 || AliveCount(pair[0]) != 1 || AliveCount(pair[1]) != 1)
+            {
+                _inStandoff = false;
+                _standoffTurns = 0;
+                return false;
+            }
+            if (!_inStandoff)
+            {
+                _inStandoff = true;
+                _standoffTurns = 0;
+                return false;
+            }
+            _standoffTurns++;
+            if (_standoffTurns < rules.Turns || _lateHolder != NoPlayer || _replaying) return false;
+            _standoffPlayers = pair.ToArray();
+            return true;
+        }
+
+        /// <summary>One of the two answers the standoff vote. A no ends it at once (the count starts over).</summary>
+        public CommandResult VoteStandoff(int player, bool agree, out TurnOutcome outcome)
+        {
+            outcome = TurnOutcome.None;
+            if (Phase != MatchPhase.StandoffVote) return CommandResult.WrongPhase;
+            if (Array.IndexOf(_standoffPlayers, player) < 0) return CommandResult.NotYourTurn;
+            if (_standoffVotes.ContainsKey(player)) return CommandResult.WrongPhase;
+            _standoffVotes[player] = agree;
+            if (!agree)
+            {
+                outcome = DeclineStandoff();
+                return CommandResult.Ok;
+            }
+            if (_standoffVotes.Count < _standoffPlayers.Length) return CommandResult.Ok;
+            _rpsPicks.Clear();
+            LastRps = null;
+            Phase = MatchPhase.Rps;
+            outcome = TurnOutcome.Rps;
+            return CommandResult.Ok;
+        }
+
+        /// <summary>The vote ran out of time: whoever hasn't answered declines.</summary>
+        public CommandResult ExpireStandoffVote(out TurnOutcome outcome)
+        {
+            outcome = TurnOutcome.None;
+            if (Phase != MatchPhase.StandoffVote) return CommandResult.WrongPhase;
+            outcome = DeclineStandoff();
+            return CommandResult.Ok;
+        }
+
+        private TurnOutcome DeclineStandoff()
+        {
+            int forced = _standoffForced;
+            ClearStandoff();
+            _standoffTurns = 0;
+            return StepToNextTurn(forced);
+        }
+
+        /// <summary>One of the two picks a hand. Once both have, the throw is resolved: a tie throws again.</summary>
+        public CommandResult PickHand(int player, RpsHand hand, out TurnOutcome outcome)
+        {
+            outcome = TurnOutcome.None;
+            if (Phase != MatchPhase.Rps) return CommandResult.WrongPhase;
+            if (Array.IndexOf(_standoffPlayers, player) < 0) return CommandResult.NotYourTurn;
+            if (_rpsPicks.ContainsKey(player)) return CommandResult.WrongPhase;
+            _rpsPicks[player] = hand;
+            if (_rpsPicks.Count == _standoffPlayers.Length) outcome = ResolveThrow();
+            return CommandResult.Ok;
+        }
+
+        /// <summary>Picking ran out of time: whoever hasn't picked gets a random hand, then the throw is resolved.</summary>
+        public CommandResult ExpireRps(out TurnOutcome outcome)
+        {
+            outcome = TurnOutcome.None;
+            if (Phase != MatchPhase.Rps) return CommandResult.WrongPhase;
+            foreach (int player in _standoffPlayers)
+            {
+                if (!_rpsPicks.ContainsKey(player)) _rpsPicks[player] = (RpsHand)_standoffRandom.Next(RpsRules.HandCount);
+            }
+            outcome = ResolveThrow();
+            return CommandResult.Ok;
+        }
+
+        private TurnOutcome ResolveThrow()
+        {
+            int a = _standoffPlayers[0], b = _standoffPlayers[1];
+            var result = new RpsResult(a, _rpsPicks[a], b, _rpsPicks[b]);
+            LastRps = result;
+            _rpsPicks.Clear();
+            if (result.IsTie) return TurnOutcome.Rps;
+            int loser = result.Winner == a ? b : a;
+            ClearStandoff();
+            _standoffTurns = 0;
+            // The loser places as if their last stone had gone; the winner takes the round's top open placing.
+            return Eliminate(new List<int> { loser });
+        }
+
+        private void ClearStandoff()
+        {
+            _standoffPlayers = Array.Empty<int>();
+            _standoffVotes.Clear();
+            _rpsPicks.Clear();
+            _standoffForced = NoPlayer;
+        }
+
+        /// <summary>Touch-ended effects (미스디렉션) end on stones that touched, were shot, or were reported given away.</summary>
+        private void EndTouchedEffects(IReadOnlyList<StoneContact> contacts, IReadOnlyCollection<int> revealedStoneIds)
+        {
+            var effectIds = new HashSet<string>();
+            foreach (var loadout in _loadouts)
+            {
+                foreach (var instance in loadout.Items)
+                {
+                    if (instance.Def.TargetEffectEndsOnTouch) effectIds.Add(instance.Def.TargetEffectId);
+                }
+            }
+            if (effectIds.Count == 0) return;
+
+            var disturbed = new HashSet<int>(revealedStoneIds) { _shotStoneId };
+            foreach (var contact in contacts)
+            {
+                disturbed.Add(contact.A);
+                disturbed.Add(contact.B);
+            }
+            foreach (int id in disturbed)
+            {
+                if (!_stones.TryGetValue(id, out var stone)) continue;
+                var kept = stone.Effects.Where(e => !effectIds.Contains(e.Id)).ToList();
+                if (kept.Count != stone.Effects.Count) _stones[id] = stone.WithEffects(kept);
+            }
+        }
 
         private void AddEffect(StoneData target, StoneEffect effect)
         {

@@ -127,6 +127,11 @@ namespace Alkkagi.Core.Augments
         public int TargetEffectTurns { get; }
         /// <summary>The target effect lasts until the round ends (TargetEffectTurns is then ignored).</summary>
         public bool TargetEffectForRound { get; }
+        /// <summary>
+        /// The target effect also ends the moment its stone is disturbed: it touches another stone, its owner shoots it,
+        /// or the shooter reports it given away (미스디렉션's afterimage passed over).
+        /// </summary>
+        public bool TargetEffectEndsOnTouch { get; }
         /// <summary>Applied by the authority when the turn this augment was used in is committed.</summary>
         public AugmentTurnEffect TurnEffect { get; }
         public AugmentRule Rule { get; }
@@ -177,7 +182,7 @@ namespace Alkkagi.Core.Augments
             bool replacesShot = false, float launchReachWidths = 0f, float launchCornerZone = 0f, int maxLevel = 0,
             bool defersShots = false, float randomShotMinPower = 0f, float randomShotMaxPower = 0f,
             IReadOnlyList<(float BoardHalfSize, float ZoneSize)> ruleZoneByBoard = null, int maxStacks = 0,
-            float absorbGrowth = 1f, bool targetEffectForRound = false)
+            float absorbGrowth = 1f, bool targetEffectForRound = false, bool targetEffectEndsOnTouch = false)
         {
             if (string.IsNullOrEmpty(id)) throw new ArgumentException("Augment id is required.", nameof(id));
             if (chargesPerRound < 0) throw new ArgumentOutOfRangeException(nameof(chargesPerRound));
@@ -194,6 +199,8 @@ namespace Alkkagi.Core.Augments
                 throw new ArgumentException($"Active augment '{id}' cannot have a passive rule.", nameof(rule));
             if (targetEffectForRound && targetEffectId == null)
                 throw new ArgumentException($"Augment '{id}' keeps a target effect for the round but has none.", nameof(targetEffectForRound));
+            if (targetEffectEndsOnTouch && targetEffectId == null)
+                throw new ArgumentException($"Augment '{id}' ends a target effect on touch but has none.", nameof(targetEffectEndsOnTouch));
             if (rule == AugmentRule.CornerWin && (ruleZone <= 0f || ruleTurns < 1))
                 throw new ArgumentException($"Augment '{id}' needs a corner zone size and turn count.");
             ruleZoneByBoard = ruleZoneByBoard ?? Array.Empty<(float, float)>();
@@ -249,6 +256,7 @@ namespace Alkkagi.Core.Augments
             TargetEffectId = targetEffectId;
             TargetEffectTurns = targetEffectTurns;
             TargetEffectForRound = targetEffectForRound;
+            TargetEffectEndsOnTouch = targetEffectEndsOnTouch;
             TurnEffect = turnEffect;
             Rule = rule;
             RuleZone = ruleZone;

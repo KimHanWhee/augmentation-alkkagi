@@ -142,11 +142,10 @@ namespace Alkkagi.Editor
                     so.FindProperty("_window").enumValueIndex = (int)AugmentWindow.Aim;
                 }));
             augments.Add(Make<MisdirectionAugment>("misdirection", "미스디렉션",
-                "조준 시 사용 · 라운드 1회\n내 턴이 종료될 때, 지정한 내 돌 하나를 빈자리로 상대 몰래 옮깁니다(모서리 구역 제외).\n잔상을 상대 돌이 지나가거나, 숨은 돌이 부딪히거나, 다음 턴이 끝나면 들통납니다.",
+                "조준 시 사용 · 라운드 1회\n내 턴이 종료될 때, 지정한 내 돌 하나를 빈자리로 상대 몰래 옮깁니다(모서리 구역 제외).\n잔상 위를 돌이 지나가거나, 숨은 돌이 부딪히거나, 내가 그 돌을 직접 쏘기 전까지 계속 숨어 있습니다.",
                 so =>
                 {
                     SetInt(so, "_chargesPerRound", 1);
-                    SetInt(so, "_targetEffectTurns", 1);
                     so.FindProperty("_targetEffectId").stringValue = StoneEffects.Misdirection;
                 }));
             augments.Add(Make<LevelUpAugment>("level_up", "나혼자만 레벨업",

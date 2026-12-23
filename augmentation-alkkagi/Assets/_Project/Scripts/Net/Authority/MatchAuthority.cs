@@ -28,6 +28,7 @@ namespace Alkkagi.Net.Authority
         private float _selectionElapsed;
         private float _turnElapsed;
         private float _placementElapsed;
+        private float _standoffElapsed;
         // Open end-match vote: proposer and each answer so far. Null proposer = no vote.
         private string _voteProposer;
         private readonly Dictionary<string, bool> _votes = new Dictionary<string, bool>();
@@ -310,7 +311,161 @@ namespace Alkkagi.Net.Authority
             if (_state.Phase == MatchPhase.Aim) TickTurn(deltaSeconds);
             else if (_state.Phase == MatchPhase.Placing) TickPlacement(deltaSeconds);
             else if (_state.Phase == MatchPhase.AugmentSelect) TickSelection(deltaSeconds);
+            else if (_state.Phase == MatchPhase.StandoffVote || _state.Phase == MatchPhase.Rps) TickStandoff(deltaSeconds);
         }
+
+        // ---- 가위바위보 결판 ----
+
+        private StandoffRules Standoff => _state.Settings.Standoff;
+
+        private void TickStandoff(float deltaSeconds)
+        {
+            bool voting = _state.Phase == MatchPhase.StandoffVote;
+            float limit = voting ? Standoff.VoteSeconds : Standoff.PickSeconds;
+            if (limit <= 0f) return;
+            _standoffElapsed += deltaSeconds;
+            if (_standoffElapsed < limit) return;
+            var pair = _state.StandoffPlayers.ToArray();
+            if (voting)
+            {
+                _state.ExpireStandoffVote(out var declined);
+                AnnounceStandoffVote(declined, pair);
+            }
+            else
+            {
+                _state.ExpireRps(out var thrown);
+                AnnounceThrow(thrown, pair);
+            }
+        }
+
+        /// <summary>One of the last two answers the 가위바위보 결판 vote.</summary>
+        public void VoteStandoff(string playerId, bool agree)
+        {
+            int index = IndexOf(playerId);
+            if (index < 0)
+            {
+                SendError(playerId, ErrorCodes.UnknownPlayer, "Join the room first.");
+                return;
+            }
+            var pair = _state.StandoffPlayers.ToArray();
+            var result = _state.VoteStandoff(index, agree, out var outcome);
+            if (result != CommandResult.Ok)
+            {
+                SendRejection(playerId, result);
+                return;
+            }
+            AnnounceStandoffVote(outcome, pair);
+        }
+
+        private void AnnounceStandoffVote(TurnOutcome outcome, IReadOnlyList<int> pair)
+        {
+            if (outcome == TurnOutcome.None)
+            {
+                BroadcastStandoff(StandoffStages.Vote, pair);
+                return;
+            }
+            // A no (or time out) goes straight on to the next turn, which may bring its own turn-start effects.
+            if (outcome != TurnOutcome.Rps)
+            {
+                BroadcastStandoff(StandoffStages.Declined, pair);
+                AnnouncePass(outcome);
+                return;
+            }
+            BroadcastOutcome(outcome);
+        }
+
+        /// <summary>One of the last two picks a hand.</summary>
+        public void PickHand(string playerId, RpsPickMsg msg)
+        {
+            int index = IndexOf(playerId);
+            if (index < 0)
+            {
+                SendError(playerId, ErrorCodes.UnknownPlayer, "Join the room first.");
+                return;
+            }
+            if (!TryParseHand(msg.hand, out var hand))
+            {
+                SendError(playerId, ErrorCodes.InvalidHand, $"Unknown hand '{msg.hand}'.");
+                return;
+            }
+            var pair = _state.StandoffPlayers.ToArray();
+            var result = _state.PickHand(index, hand, out var outcome);
+            if (result != CommandResult.Ok)
+            {
+                SendRejection(playerId, result);
+                return;
+            }
+            AnnounceThrow(outcome, pair);
+        }
+
+        private void AnnounceThrow(TurnOutcome outcome, IReadOnlyList<int> pair)
+        {
+            if (outcome == TurnOutcome.None)
+            {
+                BroadcastStandoff(StandoffStages.Rps, pair);
+                return;
+            }
+            if (outcome == TurnOutcome.Rps)
+            {
+                // A tie: show it and throw again.
+                BroadcastOutcome(outcome);
+                return;
+            }
+            BroadcastStandoff(StandoffStages.Decided, pair);
+            // TURN_RESULT carries the new placings before ROUND_END, as after a shot.
+            BroadcastBoard();
+            BroadcastOutcome(outcome);
+        }
+
+        // The pair is passed in because a closed vote or throw has already left the state.
+        private void BroadcastStandoff(string stage, IReadOnlyList<int> pair)
+        {
+            var msg = new StandoffStateMsg { stage = stage };
+            foreach (int player in pair) msg.playerIds.Add(_players[player].Id);
+            if (stage == StandoffStages.Vote)
+            {
+                foreach (var vote in _state.StandoffVotes)
+                {
+                    msg.answered.Add(_players[vote.Key].Id);
+                    if (vote.Value) msg.agreed.Add(_players[vote.Key].Id);
+                }
+                msg.deadlineMs = DeadlineMs(Standoff.VoteSeconds);
+            }
+            else if (stage == StandoffStages.Rps)
+            {
+                foreach (int player in pair)
+                {
+                    if (_state.HasPickedHand(player)) msg.answered.Add(_players[player].Id);
+                }
+                msg.deadlineMs = DeadlineMs(Standoff.PickSeconds);
+            }
+            var last = _state.LastRps;
+            // RPS with nobody picked yet right after a throw = a tie to show; DECIDED = the winning throw.
+            bool showThrow = stage == StandoffStages.Decided || (stage == StandoffStages.Rps && msg.answered.Count == 0);
+            if (last.HasValue && showThrow)
+            {
+                msg.hands[_players[last.Value.PlayerA].Id] = ToWire(last.Value.HandA);
+                msg.hands[_players[last.Value.PlayerB].Id] = ToWire(last.Value.HandB);
+                if (!last.Value.IsTie) msg.winnerId = _players[last.Value.Winner].Id;
+            }
+            Broadcast(msg);
+        }
+
+        private int DeadlineMs(float limit) => limit > 0f ? (int)((limit - _standoffElapsed) * 1000f) : 0;
+
+        private static bool TryParseHand(string wire, out RpsHand hand)
+        {
+            switch (wire)
+            {
+                case RpsHands.Rock: hand = RpsHand.Rock; return true;
+                case RpsHands.Paper: hand = RpsHand.Paper; return true;
+                case RpsHands.Scissors: hand = RpsHand.Scissors; return true;
+                default: hand = default; return false;
+            }
+        }
+
+        private static string ToWire(RpsHand hand) =>
+            hand == RpsHand.Rock ? RpsHands.Rock : hand == RpsHand.Paper ? RpsHands.Paper : RpsHands.Scissors;
 
         private void TickPlacement(float deltaSeconds)
         {
@@ -545,7 +700,8 @@ namespace Alkkagi.Net.Authority
                 var use = msg.turnEndAugment;
                 turnEndUse = new TurnEndUse(use.augmentId, use.targetStoneId, new Vector2(use.targetX, use.targetY));
             }
-            var result = _state.CommitTurn(index, stones, msg.outStoneIds, chargeUses, contacts, turnEndUse, out var outcome);
+            var result = _state.CommitTurn(index, stones, msg.outStoneIds, chargeUses, contacts, turnEndUse,
+                (IReadOnlyCollection<int>)msg.revealedStoneIds ?? Array.Empty<int>(), out var outcome);
             if (result != CommandResult.Ok)
             {
                 SendRejection(playerId, result);
@@ -599,6 +755,14 @@ namespace Alkkagi.Net.Authority
                         playerId = _players[shot.Player].Id, stoneId = shot.StoneId,
                         dirX = shot.Direction.X, dirY = shot.Direction.Y, power = shot.Power,
                     });
+                    break;
+                case TurnOutcome.StandoffVote:
+                    _standoffElapsed = 0f;
+                    BroadcastStandoff(StandoffStages.Vote, _state.StandoffPlayers);
+                    break;
+                case TurnOutcome.Rps:
+                    _standoffElapsed = 0f;
+                    BroadcastStandoff(StandoffStages.Rps, _state.StandoffPlayers);
                     break;
                 case TurnOutcome.AwaitingPlacement:
                     _placementElapsed = 0f;
@@ -687,6 +851,7 @@ namespace Alkkagi.Net.Authority
                 }
             }
             msg.reserving = _state.IsReserving;
+            msg.standoffTurnsLeft = _state.StandoffTurnsLeft;
             foreach (var shot in _state.ReservedShotsToShow)
             {
                 msg.reservedShots.Add(new ReservedShotDto

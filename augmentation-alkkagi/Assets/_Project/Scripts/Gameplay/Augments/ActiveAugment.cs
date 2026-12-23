@@ -53,6 +53,7 @@ namespace Alkkagi.Gameplay.Augments
         protected virtual float AbsorbGrowth => 1f;
         /// <summary>The target effect lasts until the round ends instead of a number of turns.</summary>
         protected virtual bool TargetEffectForRound => false;
+        protected virtual bool TargetEffectEndsOnTouch => false;
         /// <summary>Using it is the turn's shot (메테오 잼): the shooter's client simulates from the approval on.</summary>
         public bool LaunchesStone => _target == AugmentTarget.OwnStoneAndPoint && _window == AugmentWindow.Aim;
         /// <summary>Picked after the shooter's stones stop and sent with TURN_COMMIT (미스디렉션); pressing it only reserves it.</summary>
@@ -63,7 +64,8 @@ namespace Alkkagi.Gameplay.Augments
             zoneRadius: _zoneRadius, zoneTurns: _zoneTurns, suppressPassiveTurns: _suppressPassiveTurns,
             replacesShot: ReplacesShot, launchReachWidths: LaunchReachWidths, launchCornerZone: LaunchCornerZone,
             defersShots: DefersShots, randomShotMinPower: RandomShotMinPower, randomShotMaxPower: RandomShotMaxPower,
-            rule: Rule, absorbGrowth: AbsorbGrowth, targetEffectForRound: TargetEffectForRound);
+            rule: Rule, absorbGrowth: AbsorbGrowth, targetEffectForRound: TargetEffectForRound,
+                targetEffectEndsOnTouch: TargetEffectEndsOnTouch);
 
         /// <summary>Called after the authority approved the use (AUGMENT_USED). Target is null when not needed.</summary>
         public abstract void Apply(AugmentContext context, Stone target);

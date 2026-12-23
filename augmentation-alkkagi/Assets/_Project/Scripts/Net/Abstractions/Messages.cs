@@ -22,6 +22,8 @@ namespace Alkkagi.Net
         public const string UseAugment = "USE_AUGMENT";
         public const string PlaceStone = "PLACE_STONE";
         public const string SendEmote = "SEND_EMOTE";
+        public const string StandoffVote = "STANDOFF_VOTE";
+        public const string RpsPick = "RPS_PICK";
 
         public const string RoomState = "ROOM_STATE";
         public const string AugmentOffer = "AUGMENT_OFFER";
@@ -38,6 +40,28 @@ namespace Alkkagi.Net
         public const string MatchEnd = "MATCH_END";
         public const string Error = "ERROR";
         public const string Emote = "EMOTE";
+        public const string StandoffState = "STANDOFF_STATE";
+    }
+
+    /// <summary>가위바위보 결판 hands on the wire.</summary>
+    public static class RpsHands
+    {
+        public const string Rock = "ROCK";
+        public const string Paper = "PAPER";
+        public const string Scissors = "SCISSORS";
+    }
+
+    /// <summary>Where a 가위바위보 결판 stands (STANDOFF_STATE.stage).</summary>
+    public static class StandoffStages
+    {
+        /// <summary>The two are voting; answered[] holds who has, agreed[] who said yes.</summary>
+        public const string Vote = "VOTE";
+        /// <summary>Someone said no or time ran out: play goes on (TURN_START follows) and the count starts over.</summary>
+        public const string Declined = "DECLINED";
+        /// <summary>Both agreed: picking hands; answered[] holds who has picked. After a tie, hands{} shows the tied throw.</summary>
+        public const string Rps = "RPS";
+        /// <summary>The throw decided it: hands{} and winnerId. TURN_RESULT and ROUND_END follow.</summary>
+        public const string Decided = "DECIDED";
     }
 
     /// <summary>The emotes a player can send (docs/NETWORK.md). Anything else is ignored by the authority.</summary>
@@ -69,6 +93,7 @@ namespace Alkkagi.Net
         public const string NotHost = "NOT_HOST";
         public const string NotReady = "NOT_READY";
         public const string InvalidSettings = "INVALID_SETTINGS";
+        public const string InvalidHand = "INVALID_HAND";
     }
 
     [Serializable]
@@ -282,6 +307,46 @@ namespace Alkkagi.Net
         public EndVoteMsg() : base(MessageTypes.EndVote) { }
     }
 
+    /// <summary>가위바위보 결판: one of the two answers the vote.</summary>
+    [Serializable]
+    public sealed class StandoffVoteMsg : NetMessage
+    {
+        public bool agree;
+
+        public StandoffVoteMsg() : base(MessageTypes.StandoffVote) { }
+    }
+
+    /// <summary>가위바위보 결판: one of the two picks a hand (one of RpsHands).</summary>
+    [Serializable]
+    public sealed class RpsPickMsg : NetMessage
+    {
+        public string hand;
+
+        public RpsPickMsg() : base(MessageTypes.RpsPick) { }
+    }
+
+    /// <summary>가위바위보 결판 opened, changed, or closed. Sent to everyone; picks stay hidden until both are in.</summary>
+    [Serializable]
+    public sealed class StandoffStateMsg : AuthorityMessage
+    {
+        /// <summary>One of StandoffStages.</summary>
+        public string stage;
+        /// <summary>The two players settling it.</summary>
+        public List<string> playerIds = new List<string>();
+        /// <summary>VOTE: who has answered. RPS: who has picked.</summary>
+        public List<string> answered = new List<string>();
+        /// <summary>VOTE: who said yes.</summary>
+        public List<string> agreed = new List<string>();
+        /// <summary>Milliseconds left to answer or pick (VOTE / RPS), 0 for no limit.</summary>
+        public int deadlineMs;
+        /// <summary>The last resolved throw (RPS after a tie, DECIDED): player id → one of RpsHands. Empty otherwise.</summary>
+        public Dictionary<string, string> hands = new Dictionary<string, string>();
+        /// <summary>DECIDED: who won the round.</summary>
+        public string winnerId;
+
+        public StandoffStateMsg() : base(MessageTypes.StandoffState) { }
+    }
+
     /// <summary>Show an emote over the sender's panel on every screen (online, any time during a match).</summary>
     [Serializable]
     public sealed class SendEmoteMsg : NetMessage
@@ -335,6 +400,8 @@ namespace Alkkagi.Net
         public List<ContactDto> contacts = new List<ContactDto>();
         /// <summary>Turn-end active (미스디렉션), or null. A bad one is dropped; the commit still applies.</summary>
         public TurnEndAugmentDto turnEndAugment;
+        /// <summary>Hidden stones (미스디렉션) given away by a stone passing over their afterimage; the authority ends their hiding.</summary>
+        public List<int> revealedStoneIds = new List<int>();
 
         public TurnCommitMsg() : base(MessageTypes.TurnCommit) { }
     }
@@ -568,6 +635,8 @@ namespace Alkkagi.Net
         public bool reserving;
         /// <summary>늦게 내는 권리: on the holder's returning turn, the shots stored for them, in the order they will play.</summary>
         public List<ReservedShotDto> reservedShots = new List<ReservedShotDto>();
+        /// <summary>가위바위보 결판: turns left before the vote opens while the last two are on one stone each; -1 otherwise.</summary>
+        public int standoffTurnsLeft = -1;
 
         public TurnStartMsg() : base(MessageTypes.TurnStart) { }
     }

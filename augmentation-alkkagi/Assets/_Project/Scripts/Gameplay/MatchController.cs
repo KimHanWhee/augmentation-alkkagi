@@ -162,6 +162,39 @@ namespace Alkkagi.Gameplay
         /// <summary>Raised when a vote closes, with its EndVoteOutcomes value.</summary>
         public event Action<string> EndVoteClosed;
 
+        /// <summary>가위바위보 결판: the open vote or throw (stage VOTE / RPS), or null.</summary>
+        public StandoffStateMsg Standoff { get; private set; }
+        /// <summary>Seconds left to answer or pick, or -1 with nothing open or no limit.</summary>
+        public float StandoffSecondsLeft => Standoff == null || _standoffDeadlineAt < 0f ? -1f : Mathf.Max(0f, _standoffDeadlineAt - Time.time);
+        private float _standoffDeadlineAt = -1f;
+        /// <summary>Turns left before the 가위바위보 vote opens, or -1 when the last two aren't on one stone each.</summary>
+        public int StandoffTurnsLeft { get; private set; } = -1;
+        /// <summary>Every STANDOFF_STATE, open or closed (DECLINED / DECIDED), after Standoff is updated.</summary>
+        public event Action<StandoffStateMsg> StandoffChanged;
+
+        /// <summary>
+        /// The seat on this device that should answer or pick now, or -1. Same device: the first of the two who
+        /// hasn't yet (the network attributes the next answer the same way); online: this player, if still owing.
+        /// </summary>
+        public int StandoffActingSeat
+        {
+            get
+            {
+                if (Standoff == null) return -1;
+                foreach (var id in Standoff.playerIds)
+                {
+                    if (Standoff.answered.Contains(id)) continue;
+                    int seat = _playerIds.IndexOf(id);
+                    if (seat >= 0 && IsLocalPlayer(seat) && !IsBot(seat)) return seat;
+                }
+                return -1;
+            }
+        }
+
+        public void VoteStandoff(bool agree) => _net.SendStandoffVote(agree);
+        /// <summary>One of RpsHands.</summary>
+        public void PickHand(string hand) => _net.SendRpsPick(hand);
+
         /// <summary>Why the match stopped, when View is ConnectionLost.</summary>
         public string ConnectionLostReason { get; private set; }
 
@@ -262,6 +295,7 @@ namespace Alkkagi.Gameplay
             _net.OnConnectionLost += HandleConnectionLost;
             _net.OnEndVote += HandleEndVote;
             _net.OnEmote += HandleEmote;
+            _net.OnStandoff += HandleStandoff;
         }
 
         /// <summary>Lobby: start. Round over: next round. Match over: rematch.</summary>
@@ -440,6 +474,7 @@ namespace Alkkagi.Gameplay
             _net.OnSnapshot -= HandleSnapshot;
             _net.OnConnectionLost -= HandleConnectionLost;
             _net.OnEndVote -= HandleEndVote;
+            _net.OnStandoff -= HandleStandoff;
             _net.OnEmote -= HandleEmote;
         }
 
@@ -732,6 +767,7 @@ namespace Alkkagi.Gameplay
             foreach (var s in _liveBuffer) msg.stones.Add(ToDto(s));
             msg.outStoneIds.AddRange(_outBuffer);
             msg.contacts.AddRange(_turnContacts);
+            msg.revealedStoneIds.AddRange(_board.RevealedThisShot);
             msg.turnEndAugment = turnEnd;
             if (_augments != null)
             {
@@ -782,7 +818,32 @@ namespace Alkkagi.Gameplay
             _shotUnconfirmed = false;
             _offers.Clear();
             _board.SetRemoteControlled(false);
+            ClearStandoff();
             SetView(MatchView.Lobby);
+        }
+
+        private void HandleStandoff(StandoffStateMsg msg)
+        {
+            if (!Accept(msg)) return;
+            bool open = msg.stage == StandoffStages.Vote || msg.stage == StandoffStages.Rps;
+            Standoff = open ? msg : null;
+            _standoffDeadlineAt = open && msg.deadlineMs > 0 ? Time.time + msg.deadlineMs / 1000f : -1f;
+            if (open)
+            {
+                // Nobody aims while the two settle it; TURN_START (a no) or ROUND_END (a throw) moves on from here.
+                _turnDeadlineAt = -1f;
+                StandoffTurnsLeft = -1;
+                if (View == MatchView.Aiming || View == MatchView.Simulating) SetView(MatchView.WaitingForResult);
+            }
+            StandoffChanged?.Invoke(msg);
+            StateChanged?.Invoke();
+        }
+
+        private void ClearStandoff()
+        {
+            Standoff = null;
+            _standoffDeadlineAt = -1f;
+            StandoffTurnsLeft = -1;
         }
 
         private void HandleEndVote(EndVoteStateMsg msg)
@@ -829,6 +890,7 @@ namespace Alkkagi.Gameplay
         {
             if (!Accept(msg)) return;
             _offers.Clear();
+            ClearStandoff();
             Round = msg.round;
             RoundWinner = MatchState.NoPlayer;
             MatchWinner = MatchState.NoPlayer;
@@ -863,6 +925,8 @@ namespace Alkkagi.Gameplay
             CurrentPlayer = _playerIds.IndexOf(msg.playerId);
             SetTargeting(null);
             EndPlacement();
+            Standoff = null;
+            StandoffTurnsLeft = msg.standoffTurnsLeft;
             _turnDeadlineAt = msg.deadlineMs > 0 ? Time.time + msg.deadlineMs / 1000f : -1f;
             foreach (var skipped in msg.skippedPlayerIds)
                 Notice?.Invoke($"{GetPlayerLabel(_playerIds.IndexOf(skipped))}: 쏠 수 있는 돌이 없어 턴을 넘겨요");

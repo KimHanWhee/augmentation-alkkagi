@@ -284,6 +284,8 @@ namespace Alkkagi.Editor
             CreateEmotes(canvas.transform, match);
             CreateAugmentHud(canvas.transform, match);
             CreateAugmentPopups(canvas.transform, Camera.main);
+            // Above the round-end card so a decided throw stays readable as the round ends.
+            CreateStandoff(canvas.transform, match);
             CreateInGameMenu(canvas.transform, match);
             // Covers the HUD while it is open.
             CreateWaitingRoom(canvas.transform, match, gameConfig);
@@ -1134,6 +1136,80 @@ namespace Alkkagi.Editor
             so.FindProperty("_agreeButton").objectReferenceValue = agree;
             so.FindProperty("_declineButton").objectReferenceValue = decline;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // ---- 가위바위보 결판 ----
+
+        private static readonly Vector2 StandoffPillSize = new Vector2(640f, 64f);
+        // Below the end-vote card, which shares the spot under the round line.
+        private const float StandoffPillY = UnderPillY - 110f;
+        private const float StandoffPillFontSize = 32f;
+        private static readonly Vector2 StandoffCardSize = new Vector2(1100f, 420f);
+        private static readonly Vector2 StandoffTextSize = new Vector2(1020f, 80f);
+        private static readonly Vector2 StandoffButtonSize = new Vector2(220f, 110f);
+        private const float StandoffTitleSize = 52f;
+        private const float StandoffBodySize = 36f;
+        private const float StandoffButtonSpacing = 40f;
+        private const float StandoffButtonsY = 70f;
+        private const float StandoffHandFontSize = 48f;
+
+        private static void CreateStandoff(Transform canvas, MatchController match)
+        {
+            var pill = UiFactory.CreateRoundedImage(canvas, "StandoffCountdown", UiFactory.CardColor);
+            UiFactory.Anchor(pill.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, StandoffPillY), StandoffPillSize);
+            pill.raycastTarget = false;
+            var pillText = UiFactory.CreateText(pill.transform, "Text", string.Empty, StandoffPillFontSize, TextAlignmentOptions.Center, StandoffPillSize, bold: true, color: UiFactory.InkColor);
+            UiFactory.Stretch(pillText.rectTransform);
+            pillText.raycastTarget = false;
+
+            var card = UiFactory.CreateRoundedImage(canvas, "Standoff", UiFactory.CardColor);
+            UiFactory.Anchor(card.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, StandoffCardSize);
+            var shadow = card.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = UiFactory.ShadowColor;
+            shadow.effectDistance = new Vector2(0f, -8f);
+            var group = card.gameObject.AddComponent<CanvasGroup>();
+            var title = UiFactory.CreateText(card.transform, "Title", string.Empty, StandoffTitleSize, TextAlignmentOptions.Center, StandoffTextSize, bold: true, color: UiFactory.InkColor);
+            UiFactory.Anchor(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -70f), StandoffTextSize);
+            var body = UiFactory.CreateText(card.transform, "Body", string.Empty, StandoffBodySize, TextAlignmentOptions.Center, StandoffTextSize, color: UiFactory.InkColor);
+            UiFactory.Anchor(body.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -160f), StandoffTextSize);
+
+            var voteRow = UiFactory.CreateRect(card.transform, "VoteRow");
+            UiFactory.Anchor(voteRow, new Vector2(0.5f, 0f), new Vector2(0f, StandoffButtonsY), new Vector2(StandoffCardSize.x, StandoffButtonSize.y));
+            var agree = StandoffButton(voteRow, "Agree", "찬성", -0.5f, ButtonFontSize);
+            var decline = StandoffButton(voteRow, "Decline", "반대", 0.5f, ButtonFontSize);
+
+            var handRow = UiFactory.CreateRect(card.transform, "HandRow");
+            UiFactory.Anchor(handRow, new Vector2(0.5f, 0f), new Vector2(0f, StandoffButtonsY), new Vector2(StandoffCardSize.x, StandoffButtonSize.y));
+            var scissors = StandoffButton(handRow, "Scissors", "가위", -1f, StandoffHandFontSize);
+            var rock = StandoffButton(handRow, "Rock", "바위", 0f, StandoffHandFontSize);
+            var paper = StandoffButton(handRow, "Paper", "보", 1f, StandoffHandFontSize);
+
+            var hud = canvas.gameObject.AddComponent<StandoffHud>();
+            var so = new SerializedObject(hud);
+            so.FindProperty("_match").objectReferenceValue = match;
+            so.FindProperty("_countdown").objectReferenceValue = pill.gameObject;
+            so.FindProperty("_countdownLabel").objectReferenceValue = pillText;
+            so.FindProperty("_panel").objectReferenceValue = card.gameObject;
+            so.FindProperty("_panelGroup").objectReferenceValue = group;
+            so.FindProperty("_title").objectReferenceValue = title;
+            so.FindProperty("_body").objectReferenceValue = body;
+            so.FindProperty("_voteRow").objectReferenceValue = voteRow.gameObject;
+            so.FindProperty("_agreeButton").objectReferenceValue = agree;
+            so.FindProperty("_declineButton").objectReferenceValue = decline;
+            so.FindProperty("_handRow").objectReferenceValue = handRow.gameObject;
+            so.FindProperty("_rockButton").objectReferenceValue = rock;
+            so.FindProperty("_scissorsButton").objectReferenceValue = scissors;
+            so.FindProperty("_paperButton").objectReferenceValue = paper;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // slot: horizontal position in button widths (plus spacing) from the row's center.
+        private static Button StandoffButton(Transform row, string name, string label, float slot, float fontSize)
+        {
+            var button = UiFactory.CreateButton(row, name, label, StandoffButtonSize, fontSize);
+            float x = slot * (StandoffButtonSize.x + StandoffButtonSpacing);
+            UiFactory.Anchor((RectTransform)button.transform, new Vector2(0.5f, 0.5f), new Vector2(x, 0f), StandoffButtonSize);
+            return button;
         }
 
         // ---- Augment popups ----

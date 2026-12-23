@@ -65,6 +65,13 @@ namespace Alkkagi.Gameplay.Config
         [SerializeField, Min(0)] private int _turnWarningSeconds = 10;
         [Tooltip("Seconds an end-match vote stays open before it lapses.")]
         [SerializeField, Min(1f)] private float _endVoteSeconds = 20f;
+        [Header("가위바위보 결판")]
+        [Tooltip("Turns (both players' shots together) the last two may play on one stone each before the vote opens. 0 = off.")]
+        [SerializeField, Min(0)] private int _standoffTurns = 5;
+        [Tooltip("Seconds to answer the vote; no answer counts as no.")]
+        [SerializeField, Min(0f)] private float _standoffVoteSeconds = 10f;
+        [Tooltip("Seconds to pick rock, paper or scissors; no pick gets a random hand.")]
+        [SerializeField, Min(0f)] private float _rpsPickSeconds = 10f;
         [Tooltip("Online: a player's emotes closer together than this are dropped by the host.")]
         [SerializeField, Min(0f)] private float _emoteCooldownSeconds = 1.5f;
         [Tooltip("The host cannot switch off augments below this many.")]
@@ -130,5 +137,11 @@ namespace Alkkagi.Gameplay.Config
 
         public MatchSettings ToMatchSettings(float stoneRadius) =>
             new MatchSettings(_stonesPerPlayer, _roundsToWin, _spawnRowOffset, _spawnSpacing, stoneRadius, _boardHalfSize);
+
+        /// <summary>가위바위보 결판 rules, or null when switched off. Untimed on one device, where people answer in turn.</summary>
+        public StandoffRules ToStandoffRules(bool timed = true) =>
+            _standoffTurns <= 0 ? null
+            : timed ? new StandoffRules(_standoffTurns, _standoffVoteSeconds, _rpsPickSeconds)
+            : new StandoffRules(_standoffTurns, 0f, 0f);
     }
 }

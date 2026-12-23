@@ -28,6 +28,9 @@ namespace Alkkagi.Net.Codec
             [MessageTypes.TurnCommit] = typeof(TurnCommitMsg),
             [MessageTypes.UseAugment] = typeof(UseAugmentMsg),
             [MessageTypes.PlaceStone] = typeof(PlaceStoneMsg),
+            [MessageTypes.StandoffVote] = typeof(StandoffVoteMsg),
+            [MessageTypes.RpsPick] = typeof(RpsPickMsg),
+            [MessageTypes.StandoffState] = typeof(StandoffStateMsg),
 
             [MessageTypes.RoomState] = typeof(RoomStateMsg),
             [MessageTypes.AugmentOffer] = typeof(AugmentOfferMsg),
